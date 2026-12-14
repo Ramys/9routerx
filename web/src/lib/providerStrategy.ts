@@ -4,25 +4,28 @@ import { api, type Settings } from '../api/client'
 
 // GET /api/settings returns raw entries. The parsed ProviderStrategy shape
 // also has connRotateStrategy and can derive rotateStrategy from it.
-
 export type ProviderStrategyEntry = Record<string, unknown>
+export const DEFAULT_CONNECTION_STRATEGY = 'round-robin'
+export const DEFAULT_STICKY_LIMIT = 5
 
-// isConnectionRoundRobin reports whether the entry rotates connections.
-// ConnRotateStrategy is the parsed field; fallbackStrategy is the raw one.
-export function isConnectionRoundRobin(entry: ProviderStrategyEntry | undefined | null): boolean {
-  if (!entry) return false
-  return (entry.fallbackStrategy ?? entry.connRotateStrategy) === 'round-robin'
+export function isConnectionRoundRobin(entry: ProviderStrategyEntry | undefined | null, fallback?: string): boolean {
+  // The stored choice wins over any stale parsed value. An empty choice inherits.
+  const strategy = (entry?.fallbackStrategy ?? entry?.connRotateStrategy) || fallback
+  // A bare rotateStrategy can belong to a proxy pool. Only keyed connection
+  // cards pass that legacy field as a fallback ahead of the profile.
+  if (!strategy) return !entry?.rotateStrategy
+  return strategy === DEFAULT_CONNECTION_STRATEGY || strategy === 'roundrobin' ||
+    strategy === 'sticky' || strategy === 'sticky-round-robin'
 }
 
 // stickyLimitOf reads the sticky limit from either shape, defaulting to the
 // backend's default (5) rather than pinning a single account.
-export function stickyLimitOf(entry: ProviderStrategyEntry | undefined | null, fallback = 5): number {
-  if (!entry) return fallback
-  for (const raw of [entry.stickyLimit, entry.stickyRoundRobinLimit]) {
+export function stickyLimitOf(entry: ProviderStrategyEntry | undefined | null, fallback?: number): number {
+  for (const raw of [entry?.stickyLimit, entry?.stickyRoundRobinLimit, fallback]) {
     const n = Number(raw)
     if (Number.isFinite(n) && n > 0) return n
   }
-  return fallback
+  return DEFAULT_STICKY_LIMIT
 }
 
 // rawStrategyEntry folds a parsed entry back into the raw settings shape.
@@ -63,9 +66,9 @@ export function withConnectionRotation(
 // PATCH only the fields owned by this control. Omission keeps the old value,
 // so disabling rotation must explicitly clear both sticky keys.
 export function connectionRotationPatch(enabled: boolean, sticky: number) {
-  const limit = Number.isFinite(sticky) && sticky > 0 ? sticky : 5
+  const limit = stickyLimitOf({ stickyLimit: sticky })
   return {
-    fallbackStrategy: enabled ? 'round-robin' : 'fill-first',
+    fallbackStrategy: enabled ? DEFAULT_CONNECTION_STRATEGY : 'fill-first',
     stickyLimit: enabled ? limit : null,
     stickyRoundRobinLimit: enabled ? limit : null,
   }

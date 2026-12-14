@@ -31,6 +31,7 @@
     writeCallback,
   } from '../../lib/oauth-handoff'
   import { getModelsByProviderId, PROVIDER_ID_TO_ALIAS } from '../../lib/models'
+  import { DEFAULT_STICKY_LIMIT } from '../../lib/providerStrategy'
   import { createProviderStrategy } from '../../lib/providerStrategyState.svelte'
   import { copyToClipboard } from '../../lib/clipboard'
   import { parseModelIds } from '../../lib/bulk-models'
@@ -454,7 +455,7 @@
   // Settings & Strategies
   let settings = $state<Settings | null>(null)
   let thinkingLevel = $state('auto')
-  const strategy = createProviderStrategy(() => providerId, (data) => {
+  const strategy = createProviderStrategy(() => ({ id: providerId, noAuth: isNoAuth }), (data) => {
     settings = data
     thinkingLevel = (data as any).providerThinking?.[providerId]?.mode || 'auto'
   })
@@ -3565,7 +3566,7 @@
                 bind:value={strategy.state.sticky}
                 disabled={strategy.state.busy}
                 onchange={(e) => strategy.changeSticky(e.currentTarget.valueAsNumber)}
-                placeholder="1"
+                placeholder={String(DEFAULT_STICKY_LIMIT)}
                 class="w-14 px-2 py-1 text-xs border border-border rounded-md bg-background focus:outline-none focus:border-primary"
               />
             </div>

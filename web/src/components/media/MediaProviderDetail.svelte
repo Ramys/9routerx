@@ -61,7 +61,7 @@
   let kindTitle = $derived(KIND_LABELS[kind] || MEDIA_KIND_INFO[kind]?.title || kind)
   let parentPath = $derived(KIND_PATHS[kind] || `/dashboard/media-providers/${kind}`)
 
-  const strategy = createProviderStrategy(() => provider.id)
+  const strategy = createProviderStrategy(() => provider)
 
   // Connections state
   let providerConns = $derived(connections.filter((c) => c.provider === provider.id))
