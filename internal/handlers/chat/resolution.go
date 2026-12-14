@@ -567,7 +567,7 @@ func (h *ChatHandler) resolvePrefixProvider(prefix string, model string) *ModelI
 		if _, blocked := h.providerNodeBlocked(ctx, nil, node.ID, h.providerLimitsFor(ctx, nil, node.ID)); blocked {
 			return info
 		}
-		if ineligible, _ := h.pinnedConnectionIneligible(conn, nil, model); !ineligible {
+		if ineligible, _ := h.pinnedConnectionIneligible(conn, nil, model, false); !ineligible {
 			info.ConnectionID = conn.ID
 		}
 		return info
