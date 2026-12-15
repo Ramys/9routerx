@@ -186,7 +186,10 @@ func ProvideServer(p ServerParams) *http.Server {
 			// Fase 5 (port(serenhope)): web-session executors are grey-zone
 			// ToS surface and ship OFF. One switch re-enables them; see
 			// executor.CheckWebExecutorAllowed for the per-request gate.
-			executor.SetWebExecutorsEnabled(p.Config.EnableWebExecutors)
+			// Seed only when ENABLE_WEB_EXECUTORS is explicit: NewChatHandler
+			// already restored the dashboard toggle, and an unconditional
+			// seed would overwrite it on every restart.
+			executor.SeedWebExecutorsFromEnv(p.Config.EnableWebExecutors)
 			freemilk.SetEnabled(p.Config.FreeMilkEnabled)
 			// FASE 10.1 free-tier tracking: seed the catalog budgets the
 			// tracking needs (INSERT OR IGNORE, so operator overrides

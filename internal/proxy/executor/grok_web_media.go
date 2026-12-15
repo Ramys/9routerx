@@ -219,7 +219,7 @@ func grokMediaHeaders(cookieHeader, requestID string) [][2]string {
 // reference carries the connection's proxy assignment.
 func GenerateGrokMedia(ctx context.Context, reference *http.Client, cookieRaw, prompt, kind, size string, duration float64, n int) ([]GrokMediaResult, error) {
 	if !WebExecutorsEnabled() {
-		return nil, fmt.Errorf("grok-web is disabled by policy (set ENABLE_WEB_EXECUTORS=true to enable)")
+		return nil, fmt.Errorf("grok-web is disabled by policy (enable Web Executors globally in the dashboard, or set ENABLE_WEB_EXECUTORS=true)")
 	}
 	if kind != "image" && kind != "video" {
 		return nil, fmt.Errorf("grok-web supports image and video generation only")
