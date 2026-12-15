@@ -21,6 +21,7 @@ import (
 	"github.com/chromedp/chromedp"
 
 	"9routerx/proxy/internal/browserfetch"
+	"9routerx/proxy/internal/constants"
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/proxy"
@@ -874,9 +875,14 @@ func musatResolveImageRef(ctx context.Context, ref string) (*musatResolvedImage,
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, nil
 	}
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(data) > constants.MaxUpstreamBodyBytes {
+		// The ref is client-supplied, so the server behind it is too: cap the
+		// read instead of buffering whatever it streams.
+		return nil, fmt.Errorf("image ref exceeds %d bytes", constants.MaxUpstreamBodyBytes)
 	}
 	mime := strings.TrimSpace(strings.SplitN(resp.Header.Get("Content-Type"), ";", 2)[0])
 	if mime == "" {

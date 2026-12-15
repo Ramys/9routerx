@@ -3,6 +3,7 @@ package chat
 
 import (
 	"9routerx/proxy/internal/changelogfrag"
+	"9routerx/proxy/internal/constants"
 	json "9routerx/proxy/internal/fastjson"
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
@@ -642,9 +643,9 @@ func (h *ChatHandler) HandleChangelog(w http.ResponseWriter, r *http.Request) {
 		}
 		resp, err := client.Do(req)
 		if err == nil && resp.StatusCode == http.StatusOK {
-			data, readErr := io.ReadAll(resp.Body)
+			data, readErr := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
 			_ = resp.Body.Close()
-			if readErr == nil && len(data) > 0 {
+			if readErr == nil && len(data) > 0 && len(data) <= constants.MaxUpstreamBodyBytes {
 				w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write(data)
