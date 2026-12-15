@@ -235,8 +235,8 @@ type toolParam struct {
 
 // toolDef is one tool definition in the tools/list response.
 type toolDef struct {
-	Name        string     `json:"name"`
-	Description string     `json:"description"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 	InputSchema struct {
 		Type       string      `json:"type"`
 		Properties []toolParam `json:"properties"`
@@ -279,3 +279,7 @@ func toolDefinitions() []toolDef {
 		def("get_settings", "Current gateway settings"),
 	}
 }
+
+// ToolCount reports how many tools the MCP server exposes. Generated docs use
+// it as the single source for the "N MCP tools" claim.
+func ToolCount() int { return len(toolDefinitions()) }

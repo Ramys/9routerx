@@ -6,11 +6,11 @@
 
 ## Ringkasan
 
-9RouterX adalah alternatif **self-hosted** untuk 9Router dan LiteLLM — satu binary Go native yang Anda miliki sendiri: tata kelola keuangan per-kunci, semantic cache, dan 245 model gratis (24 tanpa kunci) yang berjalan lokal di port `20128`.
+9RouterX adalah alternatif **self-hosted** untuk 9Router dan LiteLLM — satu binary Go native yang Anda miliki sendiri: tata kelola keuangan per-kunci, semantic cache, dan <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> model gratis (24 tanpa kunci) yang berjalan lokal di port `20128`.
 
 - Potong konsumsi token output tool sebesar **20–40%**.
 - Otomatisasi failover bertingkat (**Langganan → Murah → Gratis**).
-- Routing ke **394 penyedia AI** dan **245 model gratis** tanpa overhead runtime Node.js.
+- Routing ke **<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> penyedia AI** dan **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> model gratis** tanpa overhead runtime Node.js.
 
 ## Quick Start
 
@@ -91,7 +91,7 @@ Buat combo di dashboard (**Combos → Create**), pilih model-modelnya, lalu arah
 
 ## Katalog Penyedia AI Gratis & Model Tanpa Kunci
 
-9RouterX mendukung **394 penyedia AI** dan **245 model gratis** (24 di antaranya tanpa kunci). Model gratis bisa dipakai tanpa kunci API berbayar — berguna untuk mencoba gateway tanpa biaya.
+9RouterX mendukung **<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> penyedia AI** dan **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> model gratis** (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> di antaranya tanpa kunci). Model gratis bisa dipakai tanpa kunci API berbayar — berguna untuk mencoba gateway tanpa biaya.
 
 Buka **Free Providers** di dashboard untuk melihat katalog lengkap, atau lihat bagian [Free AI Providers and Keyless Models Catalog](../../../README.md#free-ai-providers-and-keyless-models-catalog) di README Inggris.
 

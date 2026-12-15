@@ -20,7 +20,7 @@ want its SDK inside your own Python code.
 |---|---|---|
 | Runtime | Single native Go binary | Python (SDK + proxy server) |
 | Install | One binary / npm wrapper / Docker | `pip`/`uv`, Docker, Helm/Terraform |
-| Providers | 395 registry entries | 100+ (per its README) |
+| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> registry entries | 100+ (per its README) |
 | Embedded dashboard | Yes (Svelte 5, in the binary) | Admin dashboard (separate UI) |
 | Per-key budgets | Yes (`internal/budget`, per-key USD ceilings) | Yes (virtual keys, spend tracking) |
 | Caching | Semantic + prompt + sticky-TTL | Per-project caching |
