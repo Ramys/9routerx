@@ -391,7 +391,7 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 		candidates = agResp.Candidates
 	}
 
-	var answerText string
+	var answerText strings.Builder
 	sourcesMap := make(map[string]*antigravitySearchSource)
 	var sourceOrder []string
 
@@ -399,7 +399,7 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 		c := candidates[0]
 		if c.Content != nil {
 			for _, p := range c.Content.Parts {
-				answerText += p.Text
+				answerText.WriteString(p.Text)
 			}
 		}
 
@@ -429,7 +429,7 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 				expanded := ""
 				if s.Segment != nil {
 					grounded = s.Segment.Text
-					expanded = expandSegment(answerText, s.Segment.StartIndex, s.Segment.EndIndex)
+					expanded = expandSegment(answerText.String(), s.Segment.StartIndex, s.Segment.EndIndex)
 					if expanded == "" {
 						expanded = grounded
 					}
@@ -514,7 +514,7 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 		Results:  results,
 		Answer: &SearchAnswer{
 			Source: "antigravity",
-			Text:   answerText,
+			Text:   answerText.String(),
 			Model:  model,
 		},
 		Usage: SearchUsage{
