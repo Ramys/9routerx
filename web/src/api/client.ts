@@ -264,6 +264,7 @@ export interface WebExecStatus {
 
 export interface WebExecStatusResponse {
   providers: WebExecStatus[]
+  globalEnabled?: boolean
 }
 
 /** One account's outcome in a manual health pass (POST /api/webexec/{provider}/test). */
