@@ -442,7 +442,7 @@ func doRequestOnce(ctx context.Context, client *http.Client, method, url string,
 	switch {
 	case isProxyAuthFailure(err, resp):
 		if resp != nil && resp.Body != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		return nil, proxyAuthError(proxyURLFor(client), err)
 	case isCertificateFailure(err):

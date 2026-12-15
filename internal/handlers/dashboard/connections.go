@@ -483,7 +483,7 @@ func (h *DashboardHandler) normalizeProxyPoolIDs(raw any) ([]string, error) {
 		}
 		pool, err := h.Repo.GetProxyPool(id)
 		if err != nil || pool == nil {
-			return nil, fmt.Errorf("Proxy pool not found: %s", id)
+			return nil, fmt.Errorf("proxy pool not found: %s", id)
 		}
 		out = append(out, id)
 	}
