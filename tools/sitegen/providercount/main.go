@@ -144,12 +144,17 @@ func generatedDocs() []string {
 }
 
 func writeDocs(c counts, extra map[string]string) error {
+	competitors := loadCompetitorData()
 	for _, path := range generatedDocs() {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
 		updated, err := replaceMarkers(string(raw), c, extra)
+		if err != nil {
+			return fmt.Errorf("update %s: %w", path, err)
+		}
+		updated, err = replaceCompetitorMarkers(updated, competitors)
 		if err != nil {
 			return fmt.Errorf("update %s: %w", path, err)
 		}

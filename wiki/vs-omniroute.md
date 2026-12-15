@@ -22,14 +22,14 @@ an embedded dashboard and no runtime dependencies.
 |---|---|---|
 | Runtime | Single native Go binary | TypeScript / Node.js |
 | Install | One binary / npm wrapper / Docker | npm / Docker / pnpm |
-| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> registry entries | 423 (per its repo description) |
-| Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | 284 free models (per its description) |
+| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> registry entries | <!-- GEN:COMP:omniroute:providers -->516<!-- /GEN --> (per its README) |
+| Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | <!-- GEN:COMP:omniroute:freeModels -->304<!-- /GEN --> free models (per its README) |
 | Dashboard | Svelte 5, embedded in the binary | Desktop / PWA |
 | Caching | Semantic + prompt + sticky-TTL | Yes |
 | Token compression | Token Saver suite + reversible compaction | Yes |
 | Per-key budgets | Yes | Yes |
 | License | MIT | MIT |
-→ Sources: OmniRoute repo description via gh on 2026-12-08; 9RouterX counts from
+→ Sources: OmniRoute README and repository metadata via gh; catalog audited <!-- GEN:COMP:omniroute:catalogChecked -->2026-12-13<!-- /GEN -->; Last verified: <!-- GEN:COMP:omniroute:checked -->2026-12-15<!-- /GEN -->; 9RouterX counts from
 its own registry. Catalog sizes change often; re-check before deciding.
 ## Where OmniRoute is bigger
 - More provider entries and more free models in its catalog.

@@ -22,13 +22,13 @@ list.
 |---|---|---|
 | Runtime | Single native Go binary + embedded Svelte 5 dashboard | JavaScript / Node.js + Next.js |
 | Install | One binary (~48 MB linux-amd64), zero runtime deps | `npm i -g 9router` (needs Node.js) |
-| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> built-in registry entries (categories, not auth-flow counts) | 40+ (per its README) |
-| Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | 100+ (per its README) |
+| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> built-in registry entries (categories, not auth-flow counts) | <!-- GEN:COMP:9router:providers -->40+<!-- /GEN --> (per its README) |
+| Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | <!-- GEN:COMP:9router:models -->100+<!-- /GEN --> (per its README) |
 | Dashboard | Svelte 5 + Vite + Tailwind 4, embedded in the binary | Next.js React app |
 | Database | Embedded SQLite, drop-in schema-compatible | Same SQLite schema |
 | License | MIT | MIT |
 | Token saving | Token Saver suite + reversible compaction | RTK token compression (-40% claim) |
-→ Sources: 9Router README and repo metadata read live on 2026-12-08; 9RouterX
+→ Sources: 9Router README and repo metadata via gh; Last verified: <!-- GEN:COMP:9router:checked -->2026-12-15<!-- /GEN -->; 9RouterX
 counts from its own registry (`tools/sitegen/providercount`). Star counts move
 constantly and are deliberately omitted here.
 ## When NOT to use 9RouterX
