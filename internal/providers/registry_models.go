@@ -1020,6 +1020,9 @@ func IsFreeTierModel(modelID string) bool {
 
 // GetProviderModels returns the list of models for a provider or alias.
 func GetProviderModels(aliasOrID string) []string {
+	if isCommandCodeGoatProvider(aliasOrID) {
+		return CommandcodeGoatModels()
+	}
 	if models, ok := ProviderModels[aliasOrID]; ok {
 		return models
 	}

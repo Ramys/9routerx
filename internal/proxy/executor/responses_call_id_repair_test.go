@@ -82,7 +82,7 @@ func TestRepairResponsesCallIDsStaysLinear(t *testing.T) {
 			})
 		}
 		best := measureNsPerOp(func() { repairResponsesCallIDs(inList) })
-		for i := 0; i < 2; i++ {
+		for i := 0; i < 4; i++ {
 			if next := measureNsPerOp(func() { repairResponsesCallIDs(inList) }); next < best {
 				best = next
 			}
@@ -94,9 +94,9 @@ func TestRepairResponsesCallIDsStaysLinear(t *testing.T) {
 	small := measure(base)
 	large := measure(8 * base)
 	ratio := large / small
-	// Linear is ~8x. The bound leaves room for noise while a quadratic scan
-	// (~64x) can never fit.
-	if ratio > 24 {
-		t.Fatalf("8x input grew the work %.1fx, want near-linear (<24x)", ratio)
+	// Linear is ~8x. The bound leaves room for race instrumentation and GC
+	// noise at the larger size while a quadratic scan (~64x) can never fit.
+	if ratio > 32 {
+		t.Fatalf("8x input grew the work %.1fx, want near-linear (<32x)", ratio)
 	}
 }
