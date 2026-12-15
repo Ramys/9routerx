@@ -448,6 +448,48 @@ type createConnectionRequest struct {
 	Replace bool `json:"replace"`
 }
 
+// normalizeProxyPoolIDs validates an ordered multi-pool binding:
+// providerSpecificData.proxyPoolIds is an array of existing pool ids, at most
+// 16 after deduplication. Order is preserved (it is the rotation order), empty
+// and "__none__" entries are dropped, and an empty result is a valid unbind.
+func (h *DashboardHandler) normalizeProxyPoolIDs(raw any) ([]string, error) {
+	var entries []string
+	switch v := raw.(type) {
+	case nil:
+		return nil, nil
+	case []string:
+		entries = v
+	case []any:
+		for _, e := range v {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("proxyPoolIds must be an array of strings")
+			}
+			entries = append(entries, s)
+		}
+	default:
+		return nil, fmt.Errorf("proxyPoolIds must be an array of strings")
+	}
+	out := make([]string, 0, len(entries))
+	seen := make(map[string]bool, len(entries))
+	for _, id := range entries {
+		id = strings.TrimSpace(id)
+		if id == "" || id == "__none__" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if len(out) >= 16 {
+			return nil, fmt.Errorf("proxyPoolIds exceeds 16 entries")
+		}
+		pool, err := h.Repo.GetProxyPool(id)
+		if err != nil || pool == nil {
+			return nil, fmt.Errorf("Proxy pool not found: %s", id)
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
 // isCompatibleNodeProviderID reports whether providerID names a custom
 // provider node rather than a registry provider.
 func isCompatibleNodeProviderID(providerID string) bool {
@@ -517,6 +559,18 @@ func (h *DashboardHandler) HandleCreateConnection(w http.ResponseWriter, r *http
 		dataMap["apiKey"] = apiKey
 	}
 	if len(req.ProviderSpecificData) > 0 {
+		if rawIDs, present := req.ProviderSpecificData["proxyPoolIds"]; present {
+			ids, verr := h.normalizeProxyPoolIDs(rawIDs)
+			if verr != nil {
+				handlerutil.WriteJSONError(w, http.StatusBadRequest, verr.Error())
+				return
+			}
+			if len(ids) == 0 {
+				delete(req.ProviderSpecificData, "proxyPoolIds")
+			} else {
+				req.ProviderSpecificData["proxyPoolIds"] = ids
+			}
+		}
 		dataMap["providerSpecificData"] = req.ProviderSpecificData
 	}
 	if req.TestStatus != "" {
@@ -905,6 +959,18 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 
 		if hasPSD {
 			if psd, ok := rawBody["providerSpecificData"].(map[string]any); ok {
+				if rawIDs, present := psd["proxyPoolIds"]; present {
+					ids, verr := h.normalizeProxyPoolIDs(rawIDs)
+					if verr != nil {
+						handlerutil.WriteJSONError(w, http.StatusBadRequest, verr.Error())
+						return
+					}
+					if len(ids) == 0 {
+						delete(psd, "proxyPoolIds")
+					} else {
+						psd["proxyPoolIds"] = ids
+					}
+				}
 				mergeMapField(dataMap, "providerSpecificData", psd)
 			}
 		}

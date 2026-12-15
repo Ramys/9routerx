@@ -80,7 +80,13 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 	// COSY signature answers 403 — not "a proxy must exist". With nothing
 	// configured those callers must keep working direct, so a strict flag
 	// alone may never turn into an error.
-	proxyIntended := connData.ProxyPoolID != ""
+	proxyIntended := connData.ProxyPoolID != "" || len(connData.ProxyPoolIDs) > 0
+
+	// 0. An ordered multi-pool binding wins over the single id: the dashboard
+	// wrote a richer binding, and a stale single id must not narrow it.
+	if len(connData.ProxyPoolIDs) > 0 {
+		return h.multiPoolClient(connData, strictProxy)
+	}
 
 	// 1. Resolve from ProxyPool. A pool that cannot serve traffic (deleted,
 	// inactive, or carrying no URL) makes the request fail: silently going
