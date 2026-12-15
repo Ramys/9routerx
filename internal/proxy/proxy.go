@@ -150,6 +150,47 @@ func isProxyFailure(err error, resp *http.Response) bool {
 	return false
 }
 
+// isProxyAuthFailure reports a 407: either the response itself, or the CONNECT
+// tunnel error Go hands back when a proxy demands authentication.
+func isProxyAuthFailure(err error, resp *http.Response) bool {
+	if resp != nil && resp.StatusCode == http.StatusProxyAuthRequired {
+		return true
+	}
+	if err != nil {
+		s := strings.ToLower(err.Error())
+		return strings.Contains(s, "proxy authentication required") || strings.Contains(s, "status code 407")
+	}
+	return false
+}
+
+// proxyAuthTarget formats the proxy for the 407 message. Credentials stay
+// visible so the operator can match the error to the pool entry, with the
+// password percent-encoded so it survives logs and JSON intact.
+func proxyAuthTarget(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "<unknown proxy>"
+	}
+	if u.User != nil {
+		user := u.User.Username()
+		pass, _ := u.User.Password()
+		u.User = url.UserPassword(user, pass)
+	}
+	return u.String()
+}
+
+// proxyAuthError translates a 407 into one actionable error instead of a raw
+// upstream 502. It always fails the request: a proxy that answered 407 will
+// not serve it, and replaying direct would answer from the host's real IP
+// while the connection is still marked proxied.
+func proxyAuthError(proxyURL string, err error) error {
+	const hint = "the proxy rejected its credentials or has no quota left; check the proxy pool's username/password and remaining balance"
+	if err != nil {
+		return fmt.Errorf("proxy authentication required (407) at %s: %s (%w): %w", proxyAuthTarget(proxyURL), hint, ErrStrictProxyRequired, err)
+	}
+	return fmt.Errorf("proxy authentication required (407) at %s: %s (%w)", proxyAuthTarget(proxyURL), hint, ErrStrictProxyRequired)
+}
+
 // strictProxyCtxKey carries the strict-proxy decision down to DoRequest.
 type strictProxyCtxKey struct{}
 
@@ -399,6 +440,11 @@ func doRequestOnce(ctx context.Context, client *http.Client, method, url string,
 	resp, err := send(client, req)
 
 	switch {
+	case isProxyAuthFailure(err, resp):
+		if resp != nil && resp.Body != nil {
+			resp.Body.Close()
+		}
+		return nil, proxyAuthError(proxyURLFor(client), err)
 	case isCertificateFailure(err):
 		if !insecureTLSRetryRequested() {
 			break

@@ -37,8 +37,22 @@ var (
 	proxyPoolLogged sync.Map
 )
 
+// redactProxyURL drops userinfo: scheme://host:port only. It is the one place
+// proxy URLs are formatted for logs, so every logProxyOnce caller is safe by
+// construction.
+func redactProxyURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "<invalid-proxy-url>"
+	}
+	if u.Scheme == "" {
+		return u.Host
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 // logProxyOnce records proxy usage once per pool at debug level, e.g.
-// proxy routing requests via proxy pool pool=abc123 url=http://... type=http
+// proxy routing requests via proxy pool pool=abc123 url=http://host:8080 type=http
 // Run with LOG_LEVEL=debug and grep for "proxy" to confirm traffic uses the pool.
 func logProxyOnce(poolID, proxyURLStr, proxyType string) {
 	if poolID == "" {
@@ -50,7 +64,7 @@ func logProxyOnce(poolID, proxyURLStr, proxyType string) {
 	if proxyType == "" {
 		proxyType = "http"
 	}
-	log.Debug("proxy", "routing requests via proxy pool", "pool", poolID, "url", proxyURLStr, "type", proxyType)
+	log.Debug("proxy", "routing requests via proxy pool", "pool", poolID, "url", redactProxyURL(proxyURLStr), "type", proxyType)
 }
 
 // GetClientForConnection returns an http.Client configured with ProxyPool transport if set.
