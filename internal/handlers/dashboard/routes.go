@@ -10,6 +10,7 @@ import (
 	"9routerx/proxy/internal/middleware"
 	"9routerx/proxy/internal/modelhealth"
 	"9routerx/proxy/internal/observ"
+	"9routerx/proxy/internal/proxyprobe"
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/semanticcache"
 	"9routerx/proxy/internal/webexec"
@@ -18,8 +19,8 @@ import (
 
 // Default probe URLs for proxy pool health checks.
 const (
-	DefaultPrimaryProbeURL   = "https://www.google.com/generate_204"
-	DefaultSecondaryProbeURL = "https://cloudflare.com/cdn-cgi/trace"
+	DefaultPrimaryProbeURL   = proxyprobe.DefaultPrimaryProbeURL
+	DefaultSecondaryProbeURL = proxyprobe.DefaultSecondaryProbeURL
 )
 
 // DashboardHandler handles dashboard REST API endpoints.

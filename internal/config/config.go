@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 
@@ -41,6 +42,12 @@ type Config struct {
 	EnableA2A           bool
 	EnableTLSStealth    bool
 	SeatAttemptBudgetMs int
+
+	// Proxy health sweeper (default OFF): periodic dual-target probes of every
+	// URL in every active proxy pool.
+	ProxyHealthSweeper   bool
+	ProxyHealthInterval  time.Duration
+	ProxyHealthThreshold int
 
 	// portRaw and dataDir keep the operator-supplied values behind the resolved
 	// ones, so Validate can reject what the silent fallbacks below would
@@ -73,6 +80,9 @@ func NewViperWithFile(configFile string) *viper.Viper {
 	v.SetDefault("ENABLE_WEB_EXECUTORS", false)
 	v.SetDefault("FREEMILK_ENABLED", false)
 	v.SetDefault("SEAT_ATTEMPT_BUDGET_MS", 0)
+	v.SetDefault("PROXY_HEALTH_SWEEPER", false)
+	v.SetDefault("PROXY_HEALTH_INTERVAL", "30m")
+	v.SetDefault("PROXY_HEALTH_THRESHOLD", 3)
 
 	if configFile != "" {
 		if err := v.ReadInConfig(); err != nil {
@@ -222,24 +232,36 @@ func LoadConfigFromViper(v *viper.Viper) *Config {
 	enableA2A := v.GetBool("ROUTERX_ENABLE_A2A")
 	enableTLSStealth := v.GetBool("ROUTERX_TLS_STEALTH")
 	seatAttemptBudgetMs := v.GetInt("SEAT_ATTEMPT_BUDGET_MS")
+	proxyHealthSweeper := v.GetBool("PROXY_HEALTH_SWEEPER")
+	proxyHealthInterval := 30 * time.Minute
+	if d, err := time.ParseDuration(v.GetString("PROXY_HEALTH_INTERVAL")); err == nil && d > 0 {
+		proxyHealthInterval = d
+	}
+	proxyHealthThreshold := v.GetInt("PROXY_HEALTH_THRESHOLD")
+	if proxyHealthThreshold < 1 {
+		proxyHealthThreshold = 3
+	}
 
 	return &Config{
-		Host:                host,
-		Port:                port,
-		DatabasePath:        dbPath,
-		JWTSecret:           loadJWTSecret(v, dataDir),
-		InitialPassword:     initialPassword,
-		RTKEnabled:          rtkEnabled,
-		CavemanEnabled:      cavemanEnabled,
-		PonytailEnabled:     ponytailEnabled,
-		ADHDEnabled:         adhdEnabled,
-		EnableWebExecutors:  enableWebExecutors,
-		FreeMilkEnabled:     v.GetBool("FREEMILK_ENABLED"),
-		EnableA2A:           enableA2A,
-		EnableTLSStealth:    enableTLSStealth,
-		SeatAttemptBudgetMs: seatAttemptBudgetMs,
-		portRaw:             strings.TrimSpace(v.GetString("PORT")),
-		dataDir:             dataDir,
+		Host:                 host,
+		Port:                 port,
+		DatabasePath:         dbPath,
+		JWTSecret:            loadJWTSecret(v, dataDir),
+		InitialPassword:      initialPassword,
+		RTKEnabled:           rtkEnabled,
+		CavemanEnabled:       cavemanEnabled,
+		PonytailEnabled:      ponytailEnabled,
+		ADHDEnabled:          adhdEnabled,
+		EnableWebExecutors:   enableWebExecutors,
+		FreeMilkEnabled:      v.GetBool("FREEMILK_ENABLED"),
+		EnableA2A:            enableA2A,
+		EnableTLSStealth:     enableTLSStealth,
+		SeatAttemptBudgetMs:  seatAttemptBudgetMs,
+		ProxyHealthSweeper:   proxyHealthSweeper,
+		ProxyHealthInterval:  proxyHealthInterval,
+		ProxyHealthThreshold: proxyHealthThreshold,
+		portRaw:              strings.TrimSpace(v.GetString("PORT")),
+		dataDir:              dataDir,
 	}
 }
 

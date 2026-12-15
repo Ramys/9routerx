@@ -538,6 +538,12 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			connData.ProxyPoolID = poolID
 		}
 	}
+	// The ordered multi-pool binding lives beside the single id in
+	// providerSpecificData. It wins over the single id at dispatch time, so a
+	// dashboard that writes both never dilutes the richer binding.
+	if ids := proxyPoolIDsFromPSD(connData.ProviderSpecificData); len(ids) > 0 {
+		connData.ProxyPoolIDs = ids
+	}
 
 	// providerSpecificData.baseUrl is where the dashboard stores a per-connection
 	// endpoint override (the Ollama Local host field, an Azure endpoint, the
