@@ -91,15 +91,12 @@ type liveFrame struct {
 // goAway advisories cost.
 type liveSTTSession struct {
 	wsURL    string
-	token    string
 	model    string
 	audio    []byte
 	mimeType string
 	system   string
 	form     map[string]string
 
-	text       string
-	chunks     []string
 	sent       int // audio prefix already handed to the current socket
 	streamed   bool
 	goAwayLeft int

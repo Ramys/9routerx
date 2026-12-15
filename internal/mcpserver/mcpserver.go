@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 
 	"9routerx/proxy/internal/auth"
 	"9routerx/proxy/internal/db"
@@ -62,7 +61,6 @@ const (
 type MCPServer struct {
 	repo  *db.Repo
 	token string
-	mu    sync.Mutex
 }
 
 // NewMCPServer builds an MCP server over the given repo. The auth token is
