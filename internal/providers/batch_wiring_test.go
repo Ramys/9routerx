@@ -67,7 +67,7 @@ func TestProviderBatchAliasesRoundTrip(t *testing.T) {
 	if goatCfg.BaseURL != "https://api.commandcode.ai/provider/v1/chat/completions" || goatCfg.SystemoneURL != "https://api.commandcode.ai/provider/v1/systemone" || goatCfg.AuthScheme != "bearer" {
 		t.Errorf("commandcode-goat config = %+v", goatCfg)
 	}
-	if len(ProviderModels["commandcode-goat"]) != 97 || len(ProviderModels["cmc-goat"]) != 97 {
+	if len(ProviderModels["commandcode-goat"]) != 115 || len(ProviderModels["cmc-goat"]) != 115 {
 		t.Errorf("commandcode-goat catalog = %d/%d models", len(ProviderModels["commandcode-goat"]), len(ProviderModels["cmc-goat"]))
 	}
 	if got := ResolveAlias("cmc-goat"); got != "commandcode-goat" {
