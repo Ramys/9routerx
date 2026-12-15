@@ -13,7 +13,7 @@ How 9RouterX relates to **9Router** (decolua — the JavaScript project it was p
 | Metric | 9RouterX | 9Router (decolua) | OmniRoute (cheaper-inference) |
 |---|---|---|---|
 | Runtime | Single native Go binary + embedded Svelte 5 dashboard | JavaScript / Node.js + Next.js | TypeScript / Node.js |
-| Install | One binary (~48 MB linux-amd64), zero runtime deps | `npm i -g 9router` (6 deps, needs Node) | npm (~105 deps) / Docker / pnpm |
+| Install | One binary (~56 MB linux-amd64), zero runtime deps | `npm i -g 9router` (6 deps, needs Node) | npm (~105 deps) / Docker / pnpm |
 | Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> built-in entries (<!-- GEN:PROVIDERCOUNT apikey -->317<!-- /GEN --> API category · <!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN --> OAuth category · <!-- GEN:PROVIDERCOUNT freeAll -->34<!-- /GEN --> free · <!-- GEN:PROVIDERCOUNT webCookie -->13<!-- /GEN --> cookie; categories are not authentication-flow counts) | <!-- GEN:COMP:9router:providers -->40+<!-- /GEN --> | <!-- GEN:COMP:omniroute:providers -->516<!-- /GEN --> (<!-- GEN:COMP:omniroute:freeProviders -->78<!-- /GEN --> free) |
 | Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | <!-- GEN:COMP:9router:models -->100+<!-- /GEN --> | <!-- GEN:COMP:omniroute:freeModels -->304<!-- /GEN --> free models, <!-- GEN:COMP:omniroute:freeTokensPerMonth -->~11.8B<!-- /GEN --> free tokens/mo |
 | Dashboard | Svelte 5 + Vite + Tailwind 4, embedded (1 dashboard dep) | Next.js React app | Desktop / PWA |
@@ -34,7 +34,7 @@ OmniRoute's catalog is larger, stated plainly: <!-- GEN:COMP:omniroute:providers
 
 ## Go + Svelte vs a Node stack
 
-Measured against the legacy Next.js path (2026-12-08 run, `hey`, mock OpenAI-compatible upstream with 5 ms simulated latency, SQLite WAL): 9RouterX peaked at **5,920 RPS non-stream** (505 on Next.js, 11.7x) and **5,437 RPS stream** (429, 12.6x), at **42.5 MB RSS vs 270.9 MB**, with a 16 MB binary. These are mock-upstream numbers under `hey`, not your production traffic shape — measure on your workload. Full method and per-concurrency tables: [benchmark/RESULTS.md](https://github.com/yanstd888/9routerx/blob/main/benchmark/RESULTS.md).
+Measured against the legacy Next.js path (2026-12-08 run, `hey`, mock OpenAI-compatible upstream with 5 ms simulated latency, SQLite WAL): 9RouterX peaked at **5,920 RPS non-stream** (505 on Next.js, 11.7x) and **5,437 RPS stream** (429, 12.6x), at **42.5 MB RSS vs 270.9 MB**, with a 56 MB binary (v1.9.0, linux-amd64). These are mock-upstream numbers under `hey`, not your production traffic shape — measure on your workload. Full method and per-concurrency tables: [benchmark/RESULTS.md](https://github.com/yanstd888/9routerx/blob/main/benchmark/RESULTS.md).
 
 Beyond throughput, a Go binary distributes as one file per platform (linux x64/arm64, macOS x64/arm64, Windows x64) instead of `npm install` with a runtime and `node_modules`; it serves the first request right after boot instead of warming up a runtime; and `9routerx update` swaps a single file instead of a package-manager update plus restart.
 

@@ -21,7 +21,7 @@ list.
 | Aspect | 9RouterX | 9Router (decolua) |
 |---|---|---|
 | Runtime | Single native Go binary + embedded Svelte 5 dashboard | JavaScript / Node.js + Next.js |
-| Install | One binary (~48 MB linux-amd64), zero runtime deps | `npm i -g 9router` (needs Node.js) |
+| Install | One binary (~56 MB linux-amd64), zero runtime deps | `npm i -g 9router` (needs Node.js) |
 | Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> built-in registry entries (categories, not auth-flow counts) | <!-- GEN:COMP:9router:providers -->40+<!-- /GEN --> (per its README) |
 | Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | <!-- GEN:COMP:9router:models -->100+<!-- /GEN --> (per its README) |
 | Dashboard | Svelte 5 + Vite + Tailwind 4, embedded in the binary | Next.js React app |
