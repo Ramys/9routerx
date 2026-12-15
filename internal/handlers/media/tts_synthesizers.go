@@ -162,9 +162,14 @@ func SynthesizeEdgeTTS(ctx context.Context, client *http.Client, text, voice str
 		return nil, fmt.Errorf("bing speech returned %d: %s", resp.StatusCode, string(errText))
 	}
 
-	audio, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes))
+	audio, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("read speech response: %w", err)
+	}
+	if len(audio) > constants.MaxUpstreamBodyBytes {
+		// The size check below would pass on a truncated prefix and the
+		// caller would serve partial audio as a complete 200.
+		return nil, fmt.Errorf("bing speech response exceeds %d bytes", constants.MaxUpstreamBodyBytes)
 	}
 	// Upstream parity (edgeTts.js): payloads under 1KiB are error pages, not audio.
 	if len(audio) < 1024 {

@@ -262,9 +262,15 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 	defer resp.Body.Close()
 
 	if sub == "dashboard" && strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
-		html, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes))
+		html, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
 		if err != nil {
 			writeHeadroomError(w, http.StatusInternalServerError, err.Error(), "")
+			return
+		}
+		if len(html) > constants.MaxUpstreamBodyBytes {
+			// A truncated dashboard would be rewritten and served as a
+			// successful page: refuse instead of returning a prefix.
+			writeHeadroomError(w, http.StatusBadGateway, "dashboard response exceeds the upstream body limit", "")
 			return
 		}
 		resp.Header.Del("Content-Length")

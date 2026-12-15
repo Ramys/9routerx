@@ -112,7 +112,14 @@ func (h *OAuthHandler) HandleFreebuffInitiate(w http.ResponseWriter, r *http.Req
 			if doErr == nil {
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
-					respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes))
+					respBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
+					if readErr != nil || len(respBytes) > constants.MaxUpstreamBodyBytes {
+						// Truncated JSON would fail to parse and the handler
+						// would report success with locally generated fields
+						// that the upstream never issued.
+						handlerutil.WriteJSONError(w, http.StatusBadGateway, "freebuff initiation response exceeds the upstream body limit")
+						return
+					}
 					var data struct {
 						FingerprintID   string `json:"fingerprintId"`
 						FingerprintHash string `json:"fingerprintHash"`
