@@ -22,8 +22,8 @@ an embedded dashboard and no runtime dependencies.
 |---|---|---|
 | Runtime | Single native Go binary | TypeScript / Node.js |
 | Install | One binary / npm wrapper / Docker | npm / Docker / pnpm |
-| Providers | 395 registry entries | 423 (per its repo description) |
-| Free models | 245 across 37 providers (24 keyless) | 284 free models (per its description) |
+| Providers | <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> registry entries | 423 (per its repo description) |
+| Free models | <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless) | 284 free models (per its description) |
 | Dashboard | Svelte 5, embedded in the binary | Desktop / PWA |
 | Caching | Semantic + prompt + sticky-TTL | Yes |
 | Token compression | Token Saver suite + reversible compaction | Yes |
