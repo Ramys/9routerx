@@ -106,7 +106,7 @@ func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
 		if err != nil || pool == nil || !pool.IsActive {
 			continue
 		}
-		if len(pool.URLs) == 0 {
+		if len(pool.UsableURLs()) == 0 {
 			continue
 		}
 		pools = append(pools, pool)
@@ -125,7 +125,7 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 	}
 	idx := t.counter.Add(1) - 1
 	pool := pools[idx%uint64(len(pools))]
-	proxyURLStr := pool.NextURL()
+	proxyURLStr := pool.NextUsableURL()
 	if proxyURLStr == "" {
 		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", pool.ID)
 	}

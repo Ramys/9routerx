@@ -31,6 +31,7 @@ import (
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
 	"9routerx/proxy/internal/proxypool_daemon"
+	"9routerx/proxy/internal/proxypool_sweeper"
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/schedule"
 	"9routerx/proxy/internal/shutdown"
@@ -168,6 +169,14 @@ func ProvideServer(p ServerParams) *http.Server {
 					log.Printf("[config] proxy harvester enabled target=%d loop=%v", settings.ProxyHarvestTarget, interval)
 				}
 			}
+			// Proxy pool health sweeper: default OFF (probes every URL of
+			// every active pool). The gate, interval and threshold are
+			// resolved in config; a disabled config starts nothing.
+			proxypool_sweeper.Start(shutdown.Context(), p.Repo, proxypool_sweeper.Config{
+				Enabled:   p.Config.ProxyHealthSweeper,
+				Interval:  p.Config.ProxyHealthInterval,
+				Threshold: p.Config.ProxyHealthThreshold,
+			})
 			// The Gemini Web session cookie is renewed by the site every few
 			// minutes, and the renewed value is what keeps a signed-in
 			// account reaching the models it pays for. Without this loop the
