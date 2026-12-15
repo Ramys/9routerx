@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"9routerx/proxy/internal/constants"
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/proxy/executor"
@@ -111,7 +112,7 @@ func (h *OAuthHandler) HandleFreebuffInitiate(w http.ResponseWriter, r *http.Req
 			if doErr == nil {
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
-					respBytes, _ := io.ReadAll(resp.Body)
+					respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes))
 					var data struct {
 						FingerprintID   string `json:"fingerprintId"`
 						FingerprintHash string `json:"fingerprintHash"`

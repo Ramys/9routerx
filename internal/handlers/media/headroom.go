@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"9routerx/proxy/internal/config"
+	"9routerx/proxy/internal/constants"
 	"9routerx/proxy/internal/db"
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/headroom"
@@ -261,7 +262,7 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 	defer resp.Body.Close()
 
 	if sub == "dashboard" && strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
-		html, err := io.ReadAll(resp.Body)
+		html, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes))
 		if err != nil {
 			writeHeadroomError(w, http.StatusInternalServerError, err.Error(), "")
 			return

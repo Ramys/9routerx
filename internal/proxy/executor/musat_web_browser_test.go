@@ -19,7 +19,35 @@ import (
 	json "encoding/json/v2"
 
 	"github.com/chromedp/chromedp"
+
+	"9routerx/proxy/internal/constants"
 )
+
+// TestMusatResolveImageRefCapsClientSuppliedBody pins the read cap on the
+// image fetcher: the ref comes from the client, so the server behind it is the
+// client's too, and it must not be able to make the gateway buffer without
+// bound. Without the cap this reads the whole body and returns an image.
+func TestMusatResolveImageRefCapsClientSuppliedBody(t *testing.T) {
+	const overshoot = 1 << 20
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		chunk := make([]byte, 64<<10)
+		for sent := 0; sent < constants.MaxUpstreamBodyBytes+overshoot; sent += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	resolved, err := musatResolveImageRef(context.Background(), srv.URL+"/huge.png")
+	if err == nil {
+		t.Fatalf("oversized image ref must be refused, got image %d bytes", len(resolved.B64))
+	}
+	if !strings.Contains(err.Error(), "exceeds") {
+		t.Errorf("error should name the size condition, got %v", err)
+	}
+}
 
 // TestFlattenMessagesParity pins prompt.js: single user turn verbatim, richer
 // histories with role headers and the [Instruction] suffix, image refs
