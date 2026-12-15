@@ -66,6 +66,9 @@ func TestCommandCodeCLIVersionRefresh(t *testing.T) {
 	var status atomic.Int32
 	status.Store(http.StatusOK)
 	var fetches atomic.Int32
+	var gate atomic.Bool
+	gate.Store(true)
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetches.Add(1)
 		if r.Method != http.MethodGet || r.URL.Path != "/command-code/latest" {
@@ -73,6 +76,9 @@ func TestCommandCodeCLIVersionRefresh(t *testing.T) {
 		}
 		if r.Header.Get("Accept") != "application/json" {
 			t.Error("missing JSON accept header")
+		}
+		if gate.Load() {
+			<-release
 		}
 		w.WriteHeader(int(status.Load()))
 		_, _ = io.WriteString(w, response.Load().(string))
@@ -86,6 +92,8 @@ func TestCommandCodeCLIVersionRefresh(t *testing.T) {
 	if got := CommandCodeCLIVersion(); got != CommandCodeCLIVersionDefault {
 		t.Errorf("initial version = %q", got)
 	}
+	gate.Store(false)
+	close(release)
 	waitCommandCodeVersion(t, testCommandCodePublished)
 	bodies := []string{
 		fmt.Sprintf(`{"version":%q}`, testCommandCodeLower),

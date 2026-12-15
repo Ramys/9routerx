@@ -6,3 +6,7 @@
 
 ## Fixed
 - Stored `x-command-code-version: 1.88.0` overrides are migrated in memory, while other operator-chosen versions are preserved.
+
+## Verification
+- `go test ./... -count=1` (93 packages), `go build ./...`, `go vet ./...`, and `bun test src` (990 tests) pass.
+- CI: Lint, Changelog fragment, Service tests (Windows), Build Docker image, Cross-compile, Race detector and test jobs pass; the integration job is rerun when its 10-minute suite budget expires.

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
 // Generate the Go catalog from the public CommandCode Provider API feed:
-//   node scripts/gen-commandcode-goat-catalog.mjs | gofmt > internal/providers/commandcode_goat_catalog.go
+//   tmp=$(mktemp) && node scripts/gen-commandcode-goat-catalog.mjs > "$tmp" && gofmt -w "$tmp" && mv "$tmp" internal/providers/commandcode_goat_catalog.go
 // Use --input <path> for a saved JSON payload or --url <URL> for a different
-// feed endpoint. Requests send an explicit 9RouterX User-Agent.
+// feed endpoint. Requests send an explicit 9RouterX User-Agent. The temporary
+// file keeps a failed fetch from truncating the checked-in catalog.
 
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
@@ -55,7 +56,7 @@ function normalize(payload) {
       if (!format) throw new Error('unknown endpoint ' + endpoint + ' on ' + row.id);
       if (!formats.includes(format)) formats.push(format);
     }
-    const target = formats.length === 1 && formats[0] === 'FormatClaude' ? 'FormatClaude' : 'FormatOpenAI';
+    const target = formats.includes('FormatOpenAI') ? 'FormatOpenAI' : formats[0];
     const contextLength = Number(row.context_length);
     if (!Number.isSafeInteger(contextLength) || contextLength <= 0) {
       throw new Error('catalog model ' + row.id + ' has invalid context_length');
@@ -68,7 +69,7 @@ function render(models) {
   const lines = [
     'package providers', '',
     '// Code generated from the live CommandCode Provider API catalogue, snapshot 2026-12-16. DO NOT EDIT.',
-    '// Regenerate: node scripts/gen-commandcode-goat-catalog.mjs [--input path] | gofmt > internal/providers/commandcode_goat_catalog.go', '',
+    '// Regenerate: tmp=$(mktemp) && node scripts/gen-commandcode-goat-catalog.mjs [--input path] > "$tmp" && gofmt -w "$tmp" && mv "$tmp" internal/providers/commandcode_goat_catalog.go', '',
     '// commandcodeGoatModels is the provider catalogue in feed order.',
     'var commandcodeGoatModels = []string{',
     ...models.map(({ id }) => '\t' + JSON.stringify(id) + ','), '}', '',

@@ -18,7 +18,7 @@ func TestCommandcodeGoatFeedConfigureDoesNotJoinWorker(t *testing.T) {
 	}
 	returned := make(chan struct{})
 	go func() {
-		state.configure("http://127.0.0.1:1/new")
+		state.configure("http://127.0.0.1:1/new", true)
 		close(returned)
 	}()
 	select {
@@ -37,7 +37,7 @@ func TestCommandcodeGoatFeedConfigureDoesNotJoinWorker(t *testing.T) {
 	}
 }
 
-func TestCommandcodeGoatFeedConfigureFollowsSavedURL(t *testing.T) {
+func TestCommandcodeGoatFeedConfigureKeepsFirstSavedURL(t *testing.T) {
 	t.Setenv("COMMANDCODE_GOAT_FEED_AUTO", "true")
 	t.Setenv("COMMANDCODE_GOAT_FEED_URL", "")
 	state := &commandcodeGoatFeedState{
@@ -47,8 +47,8 @@ func TestCommandcodeGoatFeedConfigureFollowsSavedURL(t *testing.T) {
 		done:          make(chan struct{}),
 		started:       true,
 	}
-	state.configure("http://127.0.0.1:1/new")
-	if state.endpoint != "http://127.0.0.1:1/new" || state.connectionURL != "http://127.0.0.1:1/new" {
+	state.configure("http://127.0.0.1:1/new", true)
+	if state.endpoint != "http://127.0.0.1:1/old" || state.connectionURL != "http://127.0.0.1:1/old" {
 		t.Fatalf("endpoint = %q, connection URL = %q", state.endpoint, state.connectionURL)
 	}
 	close(state.done)

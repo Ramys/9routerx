@@ -32,7 +32,7 @@ func TestCommandcodeGoatFeedEndpointChangeRestartsRefresh(t *testing.T) {
 	state := &commandcodeGoatFeedState{}
 	t.Cleanup(state.reset)
 	t.Setenv("COMMANDCODE_GOAT_FEED_URL", oldServer.URL)
-	state.configure("")
+	state.configure("", true)
 	select {
 	case <-oldStarted:
 	case <-time.After(time.Second):
@@ -40,7 +40,7 @@ func TestCommandcodeGoatFeedEndpointChangeRestartsRefresh(t *testing.T) {
 	}
 
 	t.Setenv("COMMANDCODE_GOAT_FEED_URL", "")
-	state.configure(newServer.URL)
+	state.configure(newServer.URL, true)
 	releaseOld()
 	deadline := time.NewTimer(3 * time.Second)
 	defer deadline.Stop()

@@ -54,18 +54,26 @@ type commandcodeGoatFeedModel struct {
 // COMMANDCODE_GOAT_FEED_URL overrides the saved connection URL.
 // Readers return the last valid snapshot and never wait for a network request.
 func ConfigureCommandcodeGoatFeed(url string) {
-	commandcodeGoatFeed.configure(url)
+	commandcodeGoatFeed.configure(url, true)
 }
 
-func (state *commandcodeGoatFeedState) configure(connectionURL string) {
+// configure takes the saved connection URL. The process-wide feed keeps the
+// first non-empty URL; explicit clears (a saved empty value) release it. Lazy
+// calls from lookups pass explicit=false so they never erase a saved URL.
+func (state *commandcodeGoatFeedState) configure(connectionURL string, explicit bool) {
 	if !commandcodeGoatFeedAutoEnabled() {
 		return
 	}
 	state.lifecycle.Lock()
 	defer state.lifecycle.Unlock()
 	endpoint := strings.TrimSpace(os.Getenv("COMMANDCODE_GOAT_FEED_URL"))
-	if saved := strings.TrimSpace(connectionURL); saved != "" {
-		state.connectionURL = saved
+	saved := strings.TrimSpace(connectionURL)
+	if saved != "" {
+		if state.connectionURL == "" {
+			state.connectionURL = saved
+		}
+	} else if explicit {
+		state.connectionURL = ""
 	}
 	if endpoint == "" {
 		endpoint = state.connectionURL
@@ -220,9 +228,9 @@ func commandcodeGoatEndpointFormats(endpoints []string) (ModelFormats, bool) {
 			formats = append(formats, format)
 		}
 	}
-	target := FormatOpenAI
-	if len(formats) == 1 && formats[0] == FormatClaude {
-		target = FormatClaude
+	target := formats[0]
+	if slices.Contains(formats, FormatOpenAI) {
+		target = FormatOpenAI
 	}
 	return ModelFormats{TargetFormat: target, SupportedFormats: formats}, true
 }
@@ -235,7 +243,7 @@ func commandcodeGoatCurrentSnapshot() *commandcodeGoatSnapshot {
 	started := commandcodeGoatFeed.started
 	commandcodeGoatFeed.mu.RUnlock()
 	if !started {
-		commandcodeGoatFeed.configure("")
+		commandcodeGoatFeed.configure("", false)
 	}
 	commandcodeGoatFeed.mu.RLock()
 	defer commandcodeGoatFeed.mu.RUnlock()

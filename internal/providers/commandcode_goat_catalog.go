@@ -1,7 +1,7 @@
 package providers
 
 // Code generated from the live CommandCode Provider API catalogue, snapshot 2026-12-16. DO NOT EDIT.
-// Regenerate: node scripts/gen-commandcode-goat-catalog.mjs [--input path] | gofmt > internal/providers/commandcode_goat_catalog.go
+// Regenerate: tmp=$(mktemp) && node scripts/gen-commandcode-goat-catalog.mjs [--input path] > "$tmp" && gofmt -w "$tmp" && mv "$tmp" internal/providers/commandcode_goat_catalog.go
 
 // commandcodeGoatModels is the provider catalogue in feed order.
 var commandcodeGoatModels = []string{

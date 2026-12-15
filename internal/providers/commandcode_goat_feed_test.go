@@ -35,6 +35,36 @@ func waitGoatFeed(t *testing.T, condition func() bool) {
 	}
 }
 
+func TestCommandcodeGoatEndpointFormatsChoosesSupportedTarget(t *testing.T) {
+	tests := []struct {
+		name      string
+		endpoints []string
+		want      string
+	}{
+		{"chat preferred", []string{"/responses", "/chat/completions"}, FormatOpenAI},
+		{"responses only", []string{"/responses"}, FormatOpenAIResponses},
+		{"messages and responses", []string{"/messages", "/responses"}, FormatClaude},
+		{"messages only", []string{"/messages"}, FormatClaude},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			formats, ok := commandcodeGoatEndpointFormats(tt.endpoints)
+			if !ok {
+				t.Fatalf("endpoints %v rejected", tt.endpoints)
+			}
+			if formats.TargetFormat != tt.want {
+				t.Errorf("target = %s, want %s", formats.TargetFormat, tt.want)
+			}
+			if !slices.Contains(formats.SupportedFormats, formats.TargetFormat) {
+				t.Errorf("target %s is not supported by %v", formats.TargetFormat, formats.SupportedFormats)
+			}
+		})
+	}
+	if _, ok := commandcodeGoatEndpointFormats([]string{"/unknown"}); ok {
+		t.Error("unknown endpoint accepted")
+	}
+}
+
 func TestCommandcodeGoatSnapshotDecember(t *testing.T) {
 	if len(commandcodeGoatModels) != 115 {
 		t.Fatalf("snapshot has %d models, want 115", len(commandcodeGoatModels))
@@ -180,7 +210,7 @@ func TestCommandcodeGoatFeedDisabled(t *testing.T) {
 	}
 }
 
-func TestCommandcodeGoatFeedLatestConnection(t *testing.T) {
+func TestCommandcodeGoatFeedFirstConnection(t *testing.T) {
 	goatFeedTestState(t)
 	t.Setenv("COMMANDCODE_GOAT_FEED_URL", "")
 	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -193,10 +223,34 @@ func TestCommandcodeGoatFeedLatestConnection(t *testing.T) {
 	defer second.Close()
 	ConfigureCommandcodeGoatFeed(first.URL)
 	ConfigureCommandcodeGoatFeed(second.URL)
-	waitGoatFeed(t, func() bool { return slices.Contains(CommandcodeGoatModels(), "second-connection") })
-	if slices.Contains(CommandcodeGoatModels(), "first-connection") {
-		t.Fatal("kept the first connection instead of the latest")
+	waitGoatFeed(t, func() bool { return slices.Contains(CommandcodeGoatModels(), "first-connection") })
+	if slices.Contains(CommandcodeGoatModels(), "second-connection") {
+		t.Fatal("replaced the first connection URL")
 	}
+}
+
+func TestCommandcodeGoatFeedClearsSavedURL(t *testing.T) {
+	goatFeedTestState(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"env-feed","context_length":123,"supported_endpoints":["/chat/completions"]}]}`)
+	}))
+	defer srv.Close()
+	t.Setenv("COMMANDCODE_GOAT_FEED_URL", srv.URL)
+	ConfigureCommandcodeGoatFeed("http://127.0.0.1:1/saved")
+	commandcodeGoatFeed.configure("", false)
+	if got := savedCommandcodeGoatFeedURL(); got != "http://127.0.0.1:1/saved" {
+		t.Fatalf("lazy configure cleared the saved URL: %q", got)
+	}
+	ConfigureCommandcodeGoatFeed("")
+	if got := savedCommandcodeGoatFeedURL(); got != "" {
+		t.Fatalf("explicit clear kept the saved URL: %q", got)
+	}
+}
+
+func savedCommandcodeGoatFeedURL() string {
+	commandcodeGoatFeed.lifecycle.Lock()
+	defer commandcodeGoatFeed.lifecycle.Unlock()
+	return commandcodeGoatFeed.connectionURL
 }
 
 func TestCommandcodeGoatFeedConcurrentReaders(t *testing.T) {
