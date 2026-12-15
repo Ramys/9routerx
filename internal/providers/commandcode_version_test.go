@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,15 +12,21 @@ import (
 	"time"
 )
 
+const (
+	testCommandCodeOverride  = "1.99.9"
+	testCommandCodePublished = "1.97.4"
+	testCommandCodeLower     = "0.9.0"
+)
+
 func TestCommandCodeCLIVersionEnvironment(t *testing.T) {
 	t.Setenv("COMMAND_CODE_VERSION_AUTO", "false")
 	tests := []struct{ name, value, want string }{
 		{"floor", "", CommandCodeCLIVersionDefault},
-		{"override", "1.99.9", "1.99.9"},
-		{"trimmed", " 1.99.9 ", "1.99.9"},
-		{"lower explicit override", "0.9.0", "0.9.0"},
+		{"override", testCommandCodeOverride, testCommandCodeOverride},
+		{"trimmed", " " + testCommandCodeOverride + " ", testCommandCodeOverride},
+		{"lower explicit override", testCommandCodeLower, testCommandCodeLower},
 		{"leading zeroes", "01.099.009", "01.099.009"},
-		{"reject prerelease", "1.99.9-beta", CommandCodeCLIVersionDefault},
+		{"reject prerelease", testCommandCodeOverride + "-beta", CommandCodeCLIVersionDefault},
 		{"reject missing segment", "1.99", CommandCodeCLIVersionDefault},
 		{"reject unicode digits", "１.99.9", CommandCodeCLIVersionDefault},
 	}
@@ -37,25 +44,25 @@ func TestCommandCodeCLIVersionOverrideStartsAutoRefresh(t *testing.T) {
 	var fetches atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetches.Add(1)
-		_, _ = io.WriteString(w, `{"version":"1.97.4"}`)
+		_, _ = io.WriteString(w, fmt.Sprintf(`{"version":%q}`, testCommandCodePublished))
 	}))
 	defer server.Close()
-	t.Setenv("COMMAND_CODE_VERSION", "1.99.9")
+	t.Setenv("COMMAND_CODE_VERSION", testCommandCodeOverride)
 	t.Setenv("COMMAND_CODE_VERSION_AUTO", "true")
 	t.Setenv("COMMAND_CODE_NPM_REGISTRY", server.URL)
 	resetCommandCodeVersionForTest(t)
-	if got := CommandCodeCLIVersion(); got != "1.99.9" {
-		t.Fatalf("override = %q, want 1.99.9", got)
+	if got := CommandCodeCLIVersion(); got != testCommandCodeOverride {
+		t.Fatalf("override = %q, want %s", got, testCommandCodeOverride)
 	}
 	waitCommandCodeCondition(t, func() bool { return fetches.Load() > 0 })
-	if got := CommandCodeCLIVersion(); got != "1.99.9" {
-		t.Errorf("override after refresh = %q, want 1.99.9", got)
+	if got := CommandCodeCLIVersion(); got != testCommandCodeOverride {
+		t.Errorf("override after refresh = %q, want %s", got, testCommandCodeOverride)
 	}
 }
 
 func TestCommandCodeCLIVersionRefresh(t *testing.T) {
 	var response atomic.Value
-	response.Store(`{"version":"1.97.4"}`)
+	response.Store(fmt.Sprintf(`{"version":%q}`, testCommandCodePublished))
 	var status atomic.Int32
 	status.Store(http.StatusOK)
 	var fetches atomic.Int32
@@ -79,27 +86,33 @@ func TestCommandCodeCLIVersionRefresh(t *testing.T) {
 	if got := CommandCodeCLIVersion(); got != CommandCodeCLIVersionDefault {
 		t.Errorf("initial version = %q", got)
 	}
-	waitCommandCodeVersion(t, "1.97.4")
-	for _, body := range []string{`{"version":"0.9.0"}`, `{"version":"garbage"}`, `not json`, `{"version":"1.96.1"}`} {
+	waitCommandCodeVersion(t, testCommandCodePublished)
+	bodies := []string{
+		fmt.Sprintf(`{"version":%q}`, testCommandCodeLower),
+		fmt.Sprintf(`{"version":%q}`, "garbage"),
+		`not json`,
+		fmt.Sprintf(`{"version":%q}`, CommandCodeCLIVersionDefault),
+	}
+	for _, body := range bodies {
 		response.Store(body)
 		before := fetches.Load()
 		waitCommandCodeCondition(t, func() bool { return fetches.Load() > before })
-		if got := CommandCodeCLIVersion(); got != "1.97.4" {
+		if got := CommandCodeCLIVersion(); got != testCommandCodePublished {
 			t.Errorf("after rejected response: version = %q", got)
 		}
 	}
 	status.Store(http.StatusInternalServerError)
 	before := fetches.Load()
 	waitCommandCodeCondition(t, func() bool { return fetches.Load() > before })
-	if got := CommandCodeCLIVersion(); got != "1.97.4" {
+	if got := CommandCodeCLIVersion(); got != testCommandCodePublished {
 		t.Errorf("after 500: version = %q", got)
 	}
-	t.Setenv("COMMAND_CODE_VERSION", "1.99.9")
-	if got := CommandCodeCLIVersion(); got != "1.99.9" {
+	t.Setenv("COMMAND_CODE_VERSION", testCommandCodeOverride)
+	if got := CommandCodeCLIVersion(); got != testCommandCodeOverride {
 		t.Errorf("live override = %q", got)
 	}
 	t.Setenv("COMMAND_CODE_VERSION", "invalid")
-	if got := CommandCodeCLIVersion(); got != "1.97.4" {
+	if got := CommandCodeCLIVersion(); got != testCommandCodePublished {
 		t.Errorf("invalid override fallback = %q", got)
 	}
 }
@@ -115,7 +128,7 @@ func TestCommandCodeCLIVersionBackgroundAndConcurrent(t *testing.T) {
 		case <-r.Context().Done():
 			return
 		}
-		_, _ = io.WriteString(w, `{"version":"1.97.4"}`)
+		_, _ = io.WriteString(w, fmt.Sprintf(`{"version":%q}`, testCommandCodePublished))
 	}))
 	defer server.Close()
 	t.Setenv("COMMAND_CODE_VERSION", "")
@@ -150,14 +163,14 @@ func TestCommandCodeCLIVersionBackgroundAndConcurrent(t *testing.T) {
 	}
 	close(release)
 	group.Wait()
-	waitCommandCodeVersion(t, "1.97.4")
+	waitCommandCodeVersion(t, testCommandCodePublished)
 }
 
 func TestCommandCodeCLIVersionAutoOffAndRejectedVersions(t *testing.T) {
 	var fetches atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fetches.Add(1)
-		_, _ = io.WriteString(w, `{"version":"0.9.0"}`)
+		_, _ = io.WriteString(w, fmt.Sprintf(`{"version":%q}`, testCommandCodeLower))
 	}))
 	defer server.Close()
 	t.Setenv("COMMAND_CODE_VERSION", "")
