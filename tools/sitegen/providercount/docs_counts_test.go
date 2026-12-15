@@ -151,7 +151,9 @@ func checkNPMDescription(t *testing.T) {
 	if !strings.Contains(body, `require("./tools/sitegen/counts.json")`) {
 		t.Errorf("%s: npm description must read tools/sitegen/counts.json instead of hard-coding catalog numbers", rel)
 	}
-	if !strings.Contains(body, "description: `") {
-		t.Errorf("%s: npm description must be a template literal that interpolates counts.json", rel)
+	for _, field := range []string{"catalog.total", "catalog.oauth", "catalog.freeModels", "catalog.keyless"} {
+		if !strings.Contains(body, field) {
+			t.Errorf("%s: npm description must interpolate %s from counts.json", rel, field)
+		}
 	}
 }
