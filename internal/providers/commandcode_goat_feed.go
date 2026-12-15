@@ -51,7 +51,7 @@ type commandcodeGoatFeedModel struct {
 
 // ConfigureCommandcodeGoatFeed starts the optional background model refresh.
 // COMMANDCODE_GOAT_FEED_AUTO defaults to true; false/0/no/off disables it.
-// COMMANDCODE_GOAT_FEED_URL overrides the first nonempty saved connection URL.
+// COMMANDCODE_GOAT_FEED_URL overrides the saved connection URL.
 // Readers return the last valid snapshot and never wait for a network request.
 func ConfigureCommandcodeGoatFeed(url string) {
 	commandcodeGoatFeed.configure(url)
@@ -64,8 +64,8 @@ func (state *commandcodeGoatFeedState) configure(connectionURL string) {
 	state.lifecycle.Lock()
 	defer state.lifecycle.Unlock()
 	endpoint := strings.TrimSpace(os.Getenv("COMMANDCODE_GOAT_FEED_URL"))
-	if state.connectionURL == "" && strings.TrimSpace(connectionURL) != "" {
-		state.connectionURL = strings.TrimSpace(connectionURL)
+	if saved := strings.TrimSpace(connectionURL); saved != "" {
+		state.connectionURL = saved
 	}
 	if endpoint == "" {
 		endpoint = state.connectionURL

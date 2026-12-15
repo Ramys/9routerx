@@ -36,3 +36,20 @@ func TestCommandcodeGoatFeedConfigureDoesNotJoinWorker(t *testing.T) {
 		t.Fatal("connection resolve waited for the previous worker")
 	}
 }
+
+func TestCommandcodeGoatFeedConfigureFollowsSavedURL(t *testing.T) {
+	t.Setenv("COMMANDCODE_GOAT_FEED_AUTO", "true")
+	t.Setenv("COMMANDCODE_GOAT_FEED_URL", "")
+	state := &commandcodeGoatFeedState{
+		endpoint:      "http://127.0.0.1:1/old",
+		connectionURL: "http://127.0.0.1:1/old",
+		cancel:        func() {},
+		done:          make(chan struct{}),
+		started:       true,
+	}
+	state.configure("http://127.0.0.1:1/new")
+	if state.endpoint != "http://127.0.0.1:1/new" || state.connectionURL != "http://127.0.0.1:1/new" {
+		t.Fatalf("endpoint = %q, connection URL = %q", state.endpoint, state.connectionURL)
+	}
+	close(state.done)
+}

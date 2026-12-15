@@ -180,20 +180,22 @@ func TestCommandcodeGoatFeedDisabled(t *testing.T) {
 	}
 }
 
-func TestCommandcodeGoatFeedFirstConnection(t *testing.T) {
+func TestCommandcodeGoatFeedLatestConnection(t *testing.T) {
 	goatFeedTestState(t)
 	t.Setenv("COMMANDCODE_GOAT_FEED_URL", "")
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"data":[{"id":"first-connection","context_length":123,"supported_endpoints":["/chat/completions"]}]}`)
 	}))
-	defer srv.Close()
-	ConfigureCommandcodeGoatFeed(srv.URL)
-	ConfigureCommandcodeGoatFeed("http://127.0.0.1:1/ignored")
-	waitGoatFeed(t, func() bool { return slices.Contains(CommandcodeGoatModels(), "first-connection") })
-	if calls.Load() == 0 {
-		t.Fatal("connection feed was not used")
+	defer first.Close()
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":[{"id":"second-connection","context_length":123,"supported_endpoints":["/chat/completions"]}]}`)
+	}))
+	defer second.Close()
+	ConfigureCommandcodeGoatFeed(first.URL)
+	ConfigureCommandcodeGoatFeed(second.URL)
+	waitGoatFeed(t, func() bool { return slices.Contains(CommandcodeGoatModels(), "second-connection") })
+	if slices.Contains(CommandcodeGoatModels(), "first-connection") {
+		t.Fatal("kept the first connection instead of the latest")
 	}
 }
 
