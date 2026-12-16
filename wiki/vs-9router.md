@@ -28,9 +28,14 @@ list.
 | Database | Embedded SQLite, drop-in schema-compatible | Same SQLite schema |
 | License | MIT | MIT |
 | Token saving | Token Saver suite + reversible compaction | RTK token compression (-40% claim) |
+| Measured footprint (2026-12-16) | 54 MB on disk, 993 ms startup, 6.6 MB idle RSS | 63 MB, 4675 ms, 6.1 MB |
+| Measured throughput (mock, c10 / c100) | 23.4 / 11.3 req/s (193 and 284 of 500 failed at c50 / c100) | 190 / 188.4 req/s (0 failed) |
+| Measured p50 latency (c1 / c100) | 81.3 / 4417.4 ms | 12.7 / 510.1 ms |
 → Sources: 9Router README and repo metadata via gh; Last verified: <!-- GEN:COMP:9router:checked -->2026-12-15<!-- /GEN -->; 9RouterX
 counts from its own registry (`tools/sitegen/providercount`). Star counts move
-constantly and are deliberately omitted here.
+constantly and are deliberately omitted here. Performance rows are medians of 3
+runs on one Windows host against a mock upstream; method and full table in
+[Gateway benchmark](benchmark.html).
 ## When NOT to use 9RouterX
 - You need the exact JavaScript/Next.js stack for an existing deployment that
   already depends on it.
