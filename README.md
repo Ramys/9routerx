@@ -93,10 +93,10 @@ See [**Provider Compliance & Risk**](wiki/compliance.md) for which lane reaches 
 
 ## What's New
 
-**v1.8.0 (2026-12-07)** — full codebase audit round:
-- 19 audit fixes across SSRF, CSRF, Claude translator, updater safety, rate limiter, MITM and response compression.
-- `meta-web` (Meta AI) provider; `codebuddy-intl` identity unified to one constant.
-- README env-var names corrected (5 entries were wrong spellings that silently did nothing).
+**v1.8.4 (2026-12-14)**:
+- Provider test messages show the provider's nested error message, and a rejected catalog request keeps the dashboard session active. Nous Research checks use a one-token inference request and refresh rejected OAuth credentials.
+- gptme prompts are capped at 2000 characters, following the official client, while conversation history stays intact.
+- `musat-web` honors `CHROME_PATH` and reuses a verified Chrome runtime before downloading one. Both provider gates remain off by default.
 
 Earlier entries live in [CHANGELOG.md](CHANGELOG.md). This block is replaced each release, not stacked.
 
@@ -217,7 +217,7 @@ The Sponsorship section of the Providers page hosts up to four placements: Super
 
 These pages describe the reviewed source. Check `9routerx version` and the release history before assuming every change is in an older binary.
 
-### v1.2 Cost & Resilience Controls (Conservative Opt-In Defaults)
+### Cost & Resilience Controls (Conservative Opt-In Defaults)
 
 All advanced v1.2 cost-reduction and account-protection mechanisms ship **disabled (`OFF`) by default** to guarantee predictable baseline behavior until explicitly enabled by the operator:
 

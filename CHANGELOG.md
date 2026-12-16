@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Fixed
+
+- Release headings no longer carry a hard-coded version number, and the What's New block now describes the latest release instead of an older one.
+
 # Changelog
 
 ## [v1.8.4] - 2026-12-14
