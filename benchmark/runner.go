@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -280,7 +281,7 @@ func measureOnce(ctx context.Context, client *http.Client, target string, body [
 	if err != nil {
 		return sample{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	got := sample{HeaderLatency: time.Since(started), Status: resp.StatusCode}
 
 	const maxBody = 10 << 20
@@ -309,7 +310,7 @@ func measureOnce(ctx context.Context, client *http.Client, target string, body [
 		_, readErr = io.Copy(sink, limited)
 	}
 	got.Total = observedSince(started)
-	if readErr == nil || readErr == io.EOF {
+	if readErr == nil || errors.Is(readErr, io.EOF) {
 		readErr = nil
 	}
 	got.FirstBodyByte = clock.at

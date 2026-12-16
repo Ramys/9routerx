@@ -85,9 +85,9 @@ func detectMockFeatures(body []byte) mockFeatures {
 // is how the OpenAI chat wire carries its frames.
 func writeSSE(w http.ResponseWriter, flusher http.Flusher, event, data string) {
 	if event != "" {
-		fmt.Fprintf(w, "event: %s\n", event)
+		_, _ = fmt.Fprintf(w, "event: %s\n", event)
 	}
-	fmt.Fprintf(w, "data: %s\n\n", data)
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
 	if flusher != nil {
 		flusher.Flush()
 	}
@@ -158,7 +158,7 @@ func newMockMux() *http.ServeMux {
 			finish = "tool_calls"
 			toolCalls = `,"tool_calls":[{"id":"call_mock_1","type":"function","function":{"name":"mock_tool","arguments":"{\"city\":\"Paris\"}"}}]`
 		}
-		fmt.Fprintf(w, `{"id":"mock-1","choices":[{"message":%s%s,"finish_reason":%q,"index":0}],"model":"mock-model","usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}`, message, toolCalls, finish)
+		_, _ = fmt.Fprintf(w, `{"id":"mock-1","choices":[{"message":%s%s,"finish_reason":%q,"index":0}],"model":"mock-model","usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}`, message, toolCalls, finish)
 		countMockHit(r)
 	})
 
@@ -210,7 +210,7 @@ func newMockMux() *http.ServeMux {
 		if hasTools {
 			content = `[{"type":"tool_use","id":"toolu_mock_1","name":"mock_tool","input":{"city":"Paris"}}]`
 		}
-		fmt.Fprintf(w, `{"id":"mock-msg-1","type":"message","role":"assistant","content":%s,"model":"mock-model","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2}}`, content)
+		_, _ = fmt.Fprintf(w, `{"id":"mock-msg-1","type":"message","role":"assistant","content":%s,"model":"mock-model","stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":2}}`, content)
 		countMockHit(r)
 	})
 
@@ -247,7 +247,7 @@ func newMockMux() *http.ServeMux {
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(200)
-		fmt.Fprint(w, `{"id":"resp_mock-1","object":"response","status":"completed","model":"mock-model","output":[{"id":"msg_mock_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`)
+		_, _ = fmt.Fprint(w, `{"id":"resp_mock-1","object":"response","status":"completed","model":"mock-model","output":[{"id":"msg_mock_1","type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello world"}]}],"usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}`)
 		countMockHit(r)
 	})
 
