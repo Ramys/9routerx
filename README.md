@@ -477,6 +477,8 @@ export GEMINI_API_KEY="sk-YOUR-KEY"
 
 > Per-provider quotas, reset windows and sources: see [**docs/reference/FREE_TIERS.md**](docs/reference/FREE_TIERS.md).
 
+Looking beyond LLMs? The full catalog of free AI services across 13 categories (chat, coding, image, video, audio, GPU notebooks, credits and more), checked daily, is at [awesome-free-ai](https://github.com/yanstd888/awesome-free-ai).
+
 ### Complete Free Provider Directory (<!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> Providers · <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> Free Models)
 
 | Provider | Model free | Keyless | Quota / Access Regime |

@@ -95,6 +95,8 @@ Buat combo di dashboard (**Combos → Create**), pilih model-modelnya, lalu arah
 
 Buka **Free Providers** di dashboard untuk melihat katalog lengkap, atau lihat bagian [Free AI Providers and Keyless Models Catalog](../../../README.md#free-ai-providers-and-keyless-models-catalog) di README Inggris.
 
+Katalog lengkap layanan AI gratis di 13 kategori (bukan hanya LLM: chat, coding, gambar, video, audio, GPU, kredit, dan lainnya), dicek setiap hari, ada di [awesome-free-ai](https://github.com/yanstd888/awesome-free-ai).
+
 ## Variabel Lingkungan Opsional
 
 Beberapa perilaku bisa diatur lewat variabel lingkungan (env). Semua **default-OFF** — tidak di-set berarti perilaku lama dipertahankan:
