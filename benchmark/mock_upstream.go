@@ -260,7 +260,7 @@ func newMockMux() *http.ServeMux {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"hits":%d}`, mockHits.Load())
+		_, _ = fmt.Fprintf(w, `{"hits":%d}`, mockHits.Load())
 	})
 	mux.HandleFunc("/__reset", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -269,7 +269,7 @@ func newMockMux() *http.ServeMux {
 		}
 		mockHits.Store(0)
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"hits":0}`)
+		_, _ = fmt.Fprint(w, `{"hits":0}`)
 	})
 
 	return mux
