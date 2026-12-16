@@ -11,18 +11,21 @@ func TestReplaceCompetitorMarkers(t *testing.T) {
 	stars := 12345
 	data := competitorData{Competitors: map[string]competitorEntry{
 		"acme": {
-			Name:    "Acme",
-			Stars:   &stars,
-			Checked: "2026-01-02",
-			Metrics: map[string]string{"providers": "7"},
+			Name:         "Acme",
+			Stars:        &stars,
+			StarsChecked: "2026-01-02",
+			Checked:      "2026-01-02",
+			Metrics:      map[string]string{"providers": "7"},
 		},
 	}}
 	src := "<!-- GEN:COMP:acme:stars -->0<!-- /GEN --> " +
 		"<!-- GEN:COMP:acme:providers -->0<!-- /GEN --> " +
-		"<!-- GEN:COMP:acme:checked -->old<!-- /GEN -->"
+		"<!-- GEN:COMP:acme:checked -->old<!-- /GEN --> " +
+		"<!-- GEN:COMP:acme:starsChecked -->old<!-- /GEN -->"
 	want := "<!-- GEN:COMP:acme:stars -->12,345<!-- /GEN --> " +
 		"<!-- GEN:COMP:acme:providers -->7<!-- /GEN --> " +
-		"<!-- GEN:COMP:acme:checked -->2026-01-02<!-- /GEN -->"
+		"<!-- GEN:COMP:acme:checked -->2026-01-02<!-- /GEN --> " +
+		"<!-- GEN:COMP:acme:starsChecked -->2026-01-02<!-- /GEN -->"
 	got, err := replaceCompetitorMarkers(src, data)
 	if err != nil {
 		t.Fatalf("replaceCompetitorMarkers: %v", err)
@@ -82,6 +85,9 @@ func TestCompetitorDataDates(t *testing.T) {
 	for slug, entry := range data.Competitors {
 		if !date.MatchString(entry.Checked) {
 			t.Errorf("%s: checked = %q, want YYYY-MM-DD", slug, entry.Checked)
+		}
+		if entry.Repo != "" && !date.MatchString(entry.StarsChecked) {
+			t.Errorf("%s: starsChecked = %q, want YYYY-MM-DD", slug, entry.StarsChecked)
 		}
 	}
 }

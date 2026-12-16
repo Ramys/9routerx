@@ -27,9 +27,12 @@ for slug, entry in data["competitors"].items():
         ["gh", "api", f"repos/{repo}", "--jq", ".stargazers_count"], text=True
     ).strip()
     entry["stars"] = int(stars)
-    entry["checked"] = today
+    # This run only re-checks stars. Keep "checked" (the catalog verification
+    # date shown as "Last verified") untouched so it never claims more than was
+    # audited.
+    entry["starsChecked"] = today
 
-data["checked"] = today
+data["starsChecked"] = today
 with open(path, "w", encoding="utf-8", newline="\n") as fh:
     json.dump(data, fh, indent=2, ensure_ascii=False)
     fh.write("\n")

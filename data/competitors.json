@@ -1,4 +1,5 @@
 {
+  "starsChecked": "2026-12-15",
   "checked": "2026-12-15",
   "competitors": {
     "9routerx": {
@@ -6,6 +7,7 @@
       "repo": "yanstd888/9routerx",
       "url": "https://github.com/yanstd888/9routerx",
       "stars": 374,
+      "starsChecked": "2026-12-15",
       "checked": "2026-12-15",
       "metrics": {},
       "sources": {}
@@ -14,7 +16,8 @@
       "name": "9Router",
       "repo": "decolua/9router",
       "url": "https://github.com/decolua/9router",
-      "stars": 33473,
+      "stars": 33472,
+      "starsChecked": "2026-12-15",
       "checked": "2026-12-15",
       "metrics": {
         "providers": "40+",
@@ -29,7 +32,8 @@
       "name": "OmniRoute",
       "repo": "cheaper-inference/OmniRoute",
       "url": "https://github.com/cheaper-inference/OmniRoute",
-      "stars": 94283,
+      "stars": 94290,
+      "starsChecked": "2026-12-15",
       "checked": "2026-12-15",
       "catalogChecked": "2026-12-13",
       "metrics": {
@@ -51,7 +55,8 @@
       "name": "LiteLLM",
       "repo": "BerriAI/litellm",
       "url": "https://github.com/BerriAI/litellm",
-      "stars": 65091,
+      "stars": 65094,
+      "starsChecked": "2026-12-15",
       "checked": "2026-12-15",
       "metrics": {
         "providers": "100+"

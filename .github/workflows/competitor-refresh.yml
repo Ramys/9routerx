@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # web/dist must exist before the providercount generator compiles.
       - name: Set up Bun
@@ -47,6 +49,7 @@ jobs:
       - name: Open or update pull request
         uses: peter-evans/create-pull-request@v7
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           branch: chore/competitor-refresh
           title: "chore: refresh competitor data"
           commit-message: "chore: refresh competitor data"

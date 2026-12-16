@@ -16,6 +16,7 @@ type competitorEntry struct {
 	Repo           string            `json:"repo"`
 	URL            string            `json:"url"`
 	Stars          *int              `json:"stars"`
+	StarsChecked   string            `json:"starsChecked"`
 	Checked        string            `json:"checked"`
 	CatalogChecked string            `json:"catalogChecked"`
 	Metrics        map[string]string `json:"metrics"`
@@ -24,8 +25,9 @@ type competitorEntry struct {
 }
 
 type competitorData struct {
-	Checked     string                     `json:"checked"`
-	Competitors map[string]competitorEntry `json:"competitors"`
+	StarsChecked string                     `json:"starsChecked"`
+	Checked      string                     `json:"checked"`
+	Competitors  map[string]competitorEntry `json:"competitors"`
 }
 
 // competitorPattern is the second generated-marker family: the project name is
@@ -66,6 +68,8 @@ func (d competitorData) value(name, field string) (string, bool) {
 		return entry.URL, true
 	case "checked":
 		return entry.Checked, true
+	case "starsChecked":
+		return entry.StarsChecked, true
 	case "catalogChecked":
 		return entry.CatalogChecked, true
 	case "stars":
