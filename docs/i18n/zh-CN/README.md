@@ -91,6 +91,8 @@ curl http://127.0.0.1:20128/v1/chat/completions \
 
 9RouterX 支持 **<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> 个 AI 提供商** 和 **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> 个免费模型**（其中 <!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> 个无需密钥）。免费模型无需付费 API 密钥即可使用。
 
+想找 LLM 以外的免费服务？涵盖 13 个类别的完整免费 AI 服务目录（聊天、编程、图像、视频、音频、GPU、额度等）每日检查，见 [awesome-free-ai](https://github.com/yanstd888/awesome-free-ai)。
+
 ## 可选环境变量
 
 某些行为可以通过环境变量配置。所有变量**默认关闭** —— 未设置时保持原有行为：
