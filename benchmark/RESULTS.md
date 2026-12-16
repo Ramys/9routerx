@@ -14,6 +14,30 @@
 The release artifact is the source of truth for installation footprint. Older
 Go proxy builds were smaller, and quotes of those sizes are historical.
 
+## Gateway comparison (2026-12-16)
+
+Same host, same mock upstream (5 ms latency), same OpenAI-compatible load:
+500 requests per level, c1/10/50/100, both streaming and non-streaming, 100
+warm-up requests, median of 3 runs. Versions: 9RouterX 1.8.4 (latest npm release
+at run time; this repo was v1.9.0), OmniRoute 3.8.55, 9Router 0.6.3.
+
+| Metric (non-streaming) | 9RouterX | OmniRoute | 9Router |
+|---|---|---|---|
+| Install size on disk | 54 MB | 2033 MB | 63 MB |
+| Startup | 993 ms | 4457 ms | 4675 ms |
+| Idle RSS | 6.6 MB | 10.9 MB | 6.1 MB |
+| p50 at c1 | 81.3 ms | 350.9 ms | 12.7 ms |
+| Throughput at c10 | 23.4 req/s | 1 req/s | 190 req/s |
+| Throughput at c100 | 11.3 req/s | 0.4 req/s | 188.4 req/s |
+| p50 at c100 | 4417.4 ms | 11210.9 ms | 510.1 ms |
+| Failed at c100 (of 500) | 284 | 440 | 0 |
+
+9RouterX had the fastest startup and the smallest install, but lower sustained
+throughput than 9Router and 193/284 failures at c50/c100 in this default setup.
+Full per-level table: `benchmark/results/2026-12-16/SUMMARY.md`. Hardware: AMD
+Ryzen 5 7600X, 47.2 GB RAM, Windows 11, Go 1.27.5, Node.js 26.8.1. This measures
+gateway overhead against a mock upstream, not a live provider.
+
 ## Historical benchmark: Go proxy vs legacy Next.js (2026-12-08)
 
 - **9RouterX version:** v1.8.0 (tagged 2026-12-07; commit range not recorded)
@@ -23,9 +47,7 @@ Go proxy builds were smaller, and quotes of those sizes are historical.
 - **DB:** SQLite in WAL mode, shared between the Go proxy and Next.js
 - **Status:** historical. The legacy Next.js target is no longer the shipped
   product, and these numbers were taken before the gateway benchmark harness.
-  TODO: re-run the comparison on recorded hardware with
-  `benchmark/run_gateway_comparison.sh` (P1-A) before making a new performance
-  claim.
+  Superseded by the 2026-12-16 gateway comparison above; kept for context only.
 
 ### Headline results
 
@@ -105,7 +127,7 @@ Regenerate it on the current release before quoting any number.
 Start 9RouterX first, then point the runner at it:
 
 ```bash
-go run ./benchmark/runner.go \
+go run ./benchmark \
   -target http://127.0.0.1:20128/v1/chat/completions \
   -key "$BENCH_KEY" \
   -requests 500 \
@@ -122,7 +144,7 @@ payload unique, and `-warmup N` discards N warmup requests.
 bash benchmark/run_comparison.sh
 
 # Or manually:
-go run benchmark/mock_upstream.go &              # mock upstream on :20199
+go run ./benchmark mock &                       # mock upstream on :20199
 go build -o /tmp/9routerx ./proxy/cmd/9routerx/   # build 9RouterX
 DATA_DIR=<db_dir> PORT=20131 /tmp/9routerx &       # start 9RouterX
 

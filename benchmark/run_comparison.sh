@@ -53,7 +53,7 @@ echo ""
 # Step 1: Mock upstream
 echo -e "${GREEN}[1/5] Starting mock upstream on :$MOCK_PORT...${NC}"
 cd "$GO_PROXY_DIR"
-MOCK_PORT=$MOCK_PORT go run "$GO_PROXY_DIR/benchmark/mock_upstream.go" &
+MOCK_PORT=$MOCK_PORT go run ./benchmark mock &
 MOCK_PID=$!
 sleep 2
 
