@@ -4,7 +4,7 @@
 
 # 9RouterX — FREE AI Router & Token Saver (Single Binary)
 
-**High-performance local AI gateway and OpenAI/Anthropic-compatible LLM router compiled into a single Go binary.**
+**9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover.**
 
 Cut tool-output token consumption by **20–40%**, automate multi-tier failover (**Subscription → Cheap → Free**), and route across **<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> AI providers** and **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> free models** with zero Node.js runtime overhead.
 

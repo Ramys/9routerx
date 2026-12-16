@@ -236,7 +236,7 @@ const pageTemplate = `<!doctype html>
     <title>9RouterX — Local AI gateway &amp; token saver</title>
     <meta
       name="description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
+      content="{{ .Canonical }}"
     />
     <meta
       name="keywords"
@@ -247,7 +247,7 @@ const pageTemplate = `<!doctype html>
     <meta property="og:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       property="og:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
+      content="{{ .Canonical }}"
     />
     <meta property="og:url" content="https://yanstd888.github.io/9routerx/readme.html" />
     <meta property="og:type" content="website" />
@@ -255,7 +255,7 @@ const pageTemplate = `<!doctype html>
     <meta name="twitter:title" content="9RouterX — Local AI Gateway and Token Saver" />
     <meta
       name="twitter:description"
-      content="9RouterX is a single-binary local AI gateway in Go. One endpoint for Claude Code, Codex, Cursor and any OpenAI-compatible CLI: {{ if .Stats.Providers }}{{ .Stats.Providers }} providers, {{ end }}{{ if .Stats.FreeModels }}{{ .Stats.FreeModels }} free models, {{ end }}automatic fallback and 20-40% token savings."
+      content="{{ .Canonical }}"
     />
     <link rel="alternate" type="text/plain" title="LLM documentation map" href="llms.txt" />
     <link rel="alternate" type="text/plain" title="Full LLM documentation" href="llms-full.txt" />
