@@ -17,9 +17,16 @@ import (
 
 const siteBaseURL = "https://yanstd888.github.io/9routerx/"
 
-// gatewayDescription is the one tagline the provider page and the JSON-LD share.
-// The provider and free-model counts are derived from the catalog source so the
-// copy can never advertise a stale number.
+// canonicalSentence is the one-line definition of 9RouterX. It is repeated
+// verbatim in README.md, CITATION.cff, Dockerfile, site/llms.txt, the npm
+// package description and the generated site metadata; canonical_test.go keeps
+// every copy identical. It deliberately says "hundreds of providers" instead of
+// a count that would go stale between releases.
+const canonicalSentence = "9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover."
+
+// gatewayDescription is the long-form tagline with derived catalog counts.
+// The provider and free-model counts come from the catalog source so the copy
+// can never advertise a stale number.
 func gatewayDescription() string {
 	freeModels, _, _ := freeCatalogCounts()
 	return fmt.Sprintf(
@@ -181,7 +188,7 @@ func softwareSchema(version string) json.RawMessage {
 	data := map[string]any{
 		"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "9RouterX",
 		"applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows",
-		"description": gatewayDescription(),
+		"description": canonicalSentence,
 		"url":         siteBaseURL, "downloadUrl": "https://github.com/yanstd888/9routerx/releases",
 		"author":  map[string]any{"@type": "Person", "name": "Muhammad Dian", "url": "https://yanstd888.github.io/"},
 		"offers":  map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},

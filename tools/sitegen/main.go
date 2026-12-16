@@ -346,12 +346,13 @@ func renderPage(readmeBody []byte, repo string, stats heroStats) ([]byte, error)
 
 	var buf bytes.Buffer
 	data := struct {
-		Repo     string
-		Stats    heroStats
-		Software json.RawMessage
-		FAQ      json.RawMessage
-		Year     int
-	}{Repo: repo, Stats: stats, Software: softwareSchema(stats.Version), FAQ: faqSchema(string(readmeBody)), Year: time.Now().UTC().Year()}
+		Repo      string
+		Stats     heroStats
+		Canonical string
+		Software  json.RawMessage
+		FAQ       json.RawMessage
+		Year      int
+	}{Repo: repo, Stats: stats, Canonical: canonicalSentence, Software: softwareSchema(stats.Version), FAQ: faqSchema(string(readmeBody)), Year: time.Now().UTC().Year()}
 
 	if err := tmpl.Execute(&buf, data); err != nil {
 		return nil, fmt.Errorf("execute template: %w", err)
