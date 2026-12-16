@@ -90,6 +90,7 @@
   // The receiver modal is the only place a link is confirmed and written.
   let pendingAddLinks = $state<ProviderShareLink[]>([])
   let isImportOpen = $state(false)
+  let isFreeProvidersOpen = $state(false)
   let requireLogin = $state(false)
 
   // N13: the first-run setup card renders itself and decides from the
@@ -498,6 +499,24 @@
       />
       {/await}
     {/if}
+    {#if isFreeProvidersOpen}
+      {#await import('./components/connections/FreeProvidersModal.svelte')}
+        <span></span>
+      {:then mod}
+      <mod.default
+        isOpen
+        onClose={() => (isFreeProvidersOpen = false)}
+        onSelectBuiltIn={(providerId) => {
+          isFreeProvidersOpen = false
+          navigate('connections', false, providerId)
+        }}
+        onAddProvider={(link) => {
+          isFreeProvidersOpen = false
+          pendingAddLinks = [link]
+        }}
+      />
+      {/await}
+    {/if}
     <!-- C2: skip link — first focusable element, jumps past the sidebar to
          the main content column. Visually hidden until focused. -->
     <a
@@ -648,6 +667,7 @@
                   onSelectProvider={(id) => navigate('connections', false, id)}
                   onBackToOverview={() => navigate('connections', false, null)}
                   onImport={() => (isImportOpen = true)}
+                  onBrowseFreeProviders={() => (isFreeProvidersOpen = true)}
                 />
               {/await}
             {:else if activeTab === 'combos'}
