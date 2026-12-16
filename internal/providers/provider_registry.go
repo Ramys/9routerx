@@ -3328,7 +3328,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website: "https://freemilk.ai",
 		Notice: &Notice{
 			SignupURL: "https://freemilk.ai",
-			Text:      "Login Google memakai klien FreeMilk dan butuh FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
+			Text:      "Login Google memakai klien FreeMilk. Aktifkan lewat tombol FreeMilk di dashboard atau FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
 		},
 	},
 	"kiro": {

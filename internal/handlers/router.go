@@ -407,6 +407,7 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Get("/api/settings", dashH.HandleGetSettings)
 	r.Put("/api/settings", dashH.HandleUpdateSettings)
 	r.Patch("/api/settings", dashH.HandleUpdateSettings)
+	r.Put("/api/settings/freemilk-toggle", dashH.HandleToggleFreeMilk)
 	r.Put("/settings", dashH.HandleUpdateSettings)
 	r.Patch("/settings", dashH.HandleUpdateSettings)
 
