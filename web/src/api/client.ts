@@ -414,6 +414,7 @@ export interface Settings {
   cavemanLanguage?: string
   cavemanInputMode?: boolean
   cavemanPreserveKeywords?: string
+  freemilkEnabled?: boolean
   ponytailEnabled?: boolean
   ponytailLevel?: string
   adhdEnabled?: boolean
@@ -2231,6 +2232,11 @@ export const api = {
 
   // Settings
   getSettings: () => request<Settings>('/api/settings'),
+  setFreeMilkEnabled: (enabled: boolean) =>
+    request<{ enabled: boolean }>('/api/settings/freemilk-toggle', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
   getRoutingExplain: () => request<{ entries: Array<{ timestamp: string; provider: string; model: string; connectionId?: string; statusCode?: number; reason: string; outcome: string; latencyMs?: number }> }>('/api/routing-explain?limit=20'),
   updateSettings: (settings: Partial<Settings> | Record<string, unknown>) =>
     request<{ success: boolean }>('/api/settings', {
