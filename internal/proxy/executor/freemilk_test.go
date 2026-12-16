@@ -40,6 +40,31 @@ func TestFreeMilkExecutorGate(t *testing.T) {
 	}
 }
 
+func TestFreeMilkExecutorGateFollowsRuntimeProvider(t *testing.T) {
+	RegisterAll()
+	on := false
+	freemilk.SetEnabled(false)
+	freemilk.SetEnabledProvider(func() bool { return on })
+	t.Cleanup(func() {
+		freemilk.SetEnabledProvider(nil)
+		freemilk.SetEnabled(false)
+	})
+	if Get("freemilk") != nil {
+		t.Fatal("executor enabled while the runtime provider is off")
+	}
+	on = true
+	run := Get("freemilk")
+	if run == nil {
+		t.Fatal("executor missing after the runtime provider turned on")
+	}
+	on = false
+	err := run(httptest.NewRecorder(), &Request{Ctx: t.Context()})
+	var up *proxy.UpstreamError
+	if !errors.As(err, &up) || up.StatusCode != 403 {
+		t.Fatalf("gate off must return 403, got %v", err)
+	}
+}
+
 func freeMilkDB(t *testing.T) *db.Repo {
 	t.Helper()
 	sqlDB, err := sql.Open("sqlite", ":memory:")
