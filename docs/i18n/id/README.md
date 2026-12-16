@@ -6,7 +6,7 @@
 
 ## Ringkasan
 
-9RouterX adalah alternatif **self-hosted** untuk 9Router dan LiteLLM — satu binary Go native yang Anda miliki sendiri: tata kelola keuangan per-kunci, semantic cache, dan <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> model gratis (24 tanpa kunci) yang berjalan lokal di port `20128`.
+9RouterX adalah alternatif **self-hosted** untuk 9Router dan LiteLLM — satu binary Go native yang Anda miliki sendiri: tata kelola keuangan per-kunci, semantic cache, dan <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> model gratis (<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> tanpa kunci) yang berjalan lokal di port `20128`.
 
 - Potong konsumsi token output tool sebesar **20–40%**.
 - Otomatisasi failover bertingkat (**Langganan → Murah → Gratis**).

@@ -177,6 +177,9 @@ func TestPublishedCountsMatchSource(t *testing.T) {
 		if strings.HasSuffix(page, ".svg") {
 			scanned = regexp.MustCompile(`<[^>]*>`).ReplaceAllString(scanned, " ")
 		}
+		// Markdown emphasis between a number and its unit (**24** Keyless) must
+		// not hide an unmarked claim from the patterns below.
+		scanned = strings.NewReplacer("*", "", "`", "").Replace(scanned)
 		for _, claim := range publishedClaims {
 			for _, m := range claim.re.FindAllStringSubmatchIndex(scanned, -1) {
 				if claim.skip != nil && claim.skip(scanned, m) {
