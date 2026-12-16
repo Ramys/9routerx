@@ -131,6 +131,7 @@ func writeLLMFiles(readmePath, assetsDir, wikiDir, outDir string) error {
 
 var faqDetails = regexp.MustCompile(`(?s)<details>\s*<summary>(.*?)</summary>(.*?)</details>`)
 var inlineMarkdown = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
+var lastVerifiedRe = regexp.MustCompile(`Last verified:[^\d\n]*(\d{4}-\d{2}-\d{2})`)
 var faqHeading = regexp.MustCompile(`(?s)<h2(?:\s[^>]*)?>.*?</h2>`)
 
 func faqSchema(body string) json.RawMessage {
@@ -216,6 +217,13 @@ func breadcrumbSchema(p *page) json.RawMessage {
 // author is the same Person the landing's SoftwareApplication declares.
 func techArticleSchema(p *page) json.RawMessage {
 	builtAt := time.Now().UTC().Format(time.RFC3339)
+	// A page that publishes a verification date says so with "Last verified:
+	// YYYY-MM-DD"; reuse it so the structured data cannot outrun the visible
+	// claim. Pages without one keep the build time.
+	modifiedAt := builtAt
+	if m := lastVerifiedRe.FindStringSubmatch(p.Text); m != nil {
+		modifiedAt = m[1] + "T00:00:00Z"
+	}
 	data, _ := json.Marshal(map[string]any{
 		"@context":      "https://schema.org",
 		"@type":         "TechArticle",
@@ -223,7 +231,7 @@ func techArticleSchema(p *page) json.RawMessage {
 		"description":   p.Description,
 		"url":           siteBaseURL + p.Slug + ".html",
 		"datePublished": builtAt,
-		"dateModified":  builtAt,
+		"dateModified":  modifiedAt,
 		"inLanguage":    "en",
 		"author":        map[string]any{"@type": "Person", "name": "Muhammad Dian", "url": "https://yanstd888.github.io/"},
 		"publisher":     map[string]any{"@type": "Organization", "name": "9RouterX", "url": siteBaseURL},
