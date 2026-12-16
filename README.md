@@ -26,7 +26,7 @@ If 9RouterX helps your workflow, please give the repository a star — it helps 
 **Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md)
 
 
-**<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN -->** Built-in Providers · **<!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN -->** OAuth-category Entries · **<!-- GEN:PROVIDERCOUNT freeAll -->34<!-- /GEN -->** Free-category Entries · **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN -->** Cataloged Free Models (**24** Keyless) · **5** Build Targets · **1** Binary
+**<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN -->** Built-in Providers · **<!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN -->** OAuth-category Entries · **<!-- GEN:PROVIDERCOUNT freeAll -->34<!-- /GEN -->** Free-category Entries · **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN -->** Cataloged Free Models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** Keyless) · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** Build Targets · **1** Binary
 
 </div>
 
@@ -520,7 +520,7 @@ Looking beyond LLMs? The full catalog of free AI services across 13 categories (
 | `tencent` | 1 | — | Source-backed Go free catalog (`regimeRecurringUncapped`) |
 | `tokenharbor` | 2 | — | Source-backed Go free catalog (`regimeRecurringUncapped`) |
 | `tokenrouter` | 2 | — | Source-backed Go free catalog (`regimeRecurringUncapped`) |
-| **Total (<!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> Providers)** | **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN -->** | **24** | **Verified in `freemodels.go`** |
+| **Total (<!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> Providers)** | **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN -->** | **<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** | **Verified in `freemodels.go`** |
 
 ## Provider Categories Breakdown
 

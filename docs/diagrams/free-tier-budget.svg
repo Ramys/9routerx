@@ -36,7 +36,7 @@
     
     <text x="40" y="54" fill="#eceef2" font-size="24" font-weight="700" class="font-sans">Free catalog budget</text>
     <text x="1432" y="54" text-anchor="end" fill="#eceef2" font-size="18" font-weight="700" class="font-mono">
-      <tspan fill="#3b82f6">245</tspan> total  |  <tspan fill="#5fc58a">24</tspan> keyless  |  <tspan fill="#f97316">37</tspan> providers
+      <tspan fill="#3b82f6"><!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --></tspan> total  |  <tspan fill="#5fc58a"><!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --></tspan> keyless  |  <tspan fill="#f97316"><!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --></tspan> providers
     </text>
 
     

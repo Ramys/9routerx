@@ -135,6 +135,7 @@ func optionalField(field string) string {
 func generatedDocs() []string {
 	docs := []string{
 		"README.md",
+		"CITATION.cff",
 	}
 	for _, pattern := range []string{"docs/diagrams/*.svg", "wiki/*.md", "docs/i18n/*/README.md"} {
 		matches, _ := filepath.Glob(pattern)

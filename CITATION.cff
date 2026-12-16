@@ -3,7 +3,7 @@ message: "If you use 9RouterX in your work, please cite it as below."
 title: "9RouterX (9Router in Go)"
 abstract: >-
   A self-hosted LLM gateway in a single Go binary: OpenAI/Anthropic-compatible
-  routing across many providers, automatic failover, a token-saver suite with
+  routing across <!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN --> providers, automatic failover, a token-saver suite with
   reversible compaction, semantic caching, and per-key budgets and guardrails.
 type: software
 authors:
