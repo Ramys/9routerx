@@ -419,14 +419,14 @@ func runnerMain() {
 			res.RPS, res.P50, res.P95, res.P99, res.SuccessReqs, res.FailedReqs, res.SemanticErr)
 	}
 
-	printResultsTable(results)
-
 	if jsonPath != "" {
 		if err := writeJSONResults(jsonPath, results, cfg.Stream); err != nil {
 			fmt.Fprintf(os.Stderr, "could not write JSON results: %v\n", err)
 			os.Exit(1)
 		}
 	}
+
+	printResultsTable(results)
 }
 
 // runWarmup primes connections and caches with the same request shape as the
@@ -615,7 +615,9 @@ func printResultsTable(results []BenchResult) {
 // an extra user turn in every wire shape the runner drives.
 func uniquePayload(payload []byte, seq int) []byte {
 	var doc map[string]any
-	if err := json.Unmarshal(payload, &doc); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	dec.UseNumber() // keep large integers exact when the nonce is added
+	if err := dec.Decode(&doc); err != nil || doc == nil {
 		return payload
 	}
 	nonce := fmt.Sprintf(" #%d-%d", seq, rand.Uint64())
@@ -661,6 +663,7 @@ type jsonResult struct {
 	P99MS       float64 `json:"p99_ms"`
 	MaxMS       float64 `json:"max_ms"`
 	TTFTAvgMS   float64 `json:"ttft_avg_ms"`
+	TTFTSamples uint64  `json:"ttft_samples"`
 	Stream      bool    `json:"stream"`
 }
 
@@ -686,6 +689,7 @@ func writeJSONResults(path string, results []BenchResult, stream bool) error {
 			P99MS:       millis(r.P99),
 			MaxMS:       millis(r.MaxLatency),
 			TTFTAvgMS:   millis(r.TTFTAvg),
+			TTFTSamples: r.TTFTSamples,
 			Stream:      stream,
 		})
 	}

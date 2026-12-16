@@ -30,7 +30,7 @@ cd "$REPO_ROOT"
 DAY="$(date -u +%Y-%m-%d)"
 OUT_DIR_MSYS="$REPO_ROOT/benchmark/results/$DAY"
 mkdir -p "$OUT_DIR_MSYS"
-OUT_DIR="$(cd "$OUT_DIR_MSYS" && pwd -W)"
+OUT_DIR="$(cd "$OUT_DIR_MSYS" && (pwd -W 2>/dev/null || pwd))"
 OUT_DIR_NATIVE="$OUT_DIR"
 TOOLS="$(mktemp -d "$OUT_DIR_NATIVE/tools-XXXXXX")"
 
@@ -68,7 +68,7 @@ rss_kb() { # resident KB of one pid, 0 when the platform hides it
 }
 rss_mb() { # summed RSS of the process tree, MB
   local total=0 r
-  for p in "$1" $(descendants "$1"); do r=$(rss_kb "$p"); total=$((total + ${r:-0})); done
+  for p in $(descendants "$1"); do r=$(rss_kb "$p"); total=$((total + ${r:-0})); done
   python3 -c "print(round($total/1024,1))" 2>/dev/null || awk -v k="$total" 'BEGIN{printf "%.1f\n", k/1024}'
 }
 
@@ -307,7 +307,7 @@ env={"date_utc":"$DAY","os":platform.platform(),"cpu":sh("lscpu | sed -n 's/^Mod
           "LIVE_WS_PORT","QUOTA_PANEL_PORT","OMNIROUTE_SERVER_HOST=127.0.0.1",
           "OMNIROUTE_ALLOW_LOCAL_PROVIDER_URLS=true","OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS=true"],
         "9router":["PORT","DATA_DIR","NODE_ENV=production"]},
-     "rerun":"bash benchmark/run_gateway_comparison.sh"}
+     "rerun":"RUNS=$RUNS CONCURRENCY=$CONCURRENCY REQUESTS=$REQUESTS WARMUP=$WARMUP bash benchmark/run_gateway_comparison.sh"}
 if not env["cpu"]: env["cpu"]=sh('powershell.exe -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"')
 if not env["mem_total"]: env["mem_total"]=sh('powershell.exe -NoProfile -Command "\'{0:N1} GB\' -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB)"')
 json.dump(env,open(f"{out}/env.json","w"),indent=1)
@@ -320,7 +320,11 @@ for gw in gws:
         for i,lvl in enumerate(runs[0][mode]):
             c=lvl["concurrency"]
             for m in ("rps","p50_ms","p95_ms","p99_ms","ttft_avg_ms","failed"):
-                s[f"{mode}_c{c}_{m}"]=st.median(r[mode][i].get(m,0) for r in runs)
+                if m=="ttft_avg_ms":
+                    vals=[r[mode][i]["ttft_avg_ms"] for r in runs if r[mode][i].get("ttft_samples",0)>0]
+                    s[f"{mode}_c{c}_{m}"]=st.median(vals) if vals else "n/a"
+                else:
+                    s[f"{mode}_c{c}_{m}"]=st.median(r[mode][i].get(m,0) for r in runs)
     summary[gw]=s
 json.dump(summary,open(f"{out}/summary.json","w"),indent=1)
 names={"9routerx":"9RouterX","omniroute":"OmniRoute","9router":"9Router"}

@@ -25,10 +25,11 @@ of 3 runs, non-streaming mode.
 | p50 at c100 | 4417.4 ms | 11210.9 ms | 510.1 ms |
 | Failed at c100 (of 500) | 284 | 440 | 0 |
 
-Streaming results follow the same ordering: 9RouterX reached 20.9 req/s at c10
-and 7.2 req/s at c100, with 223 and 367 failures; 9Router reached 187.7 and
-141.8 req/s with no failures; OmniRoute stayed near 1 req/s with 222 and 362
-failures.
+Streaming results follow the same ordering. 9RouterX reached 20.9 req/s at c10
+with no failures, then 15.5 req/s at c50 (223 failed) and 7.2 req/s at c100 (367
+failed); 9Router reached 187.7, 197 and 141.8 req/s with no failures; OmniRoute
+stayed near 1 req/s with 70, 222 and 362 failures at c10, c50 and c100 (and 8 at
+c1).
 
 ## What the numbers say
 
@@ -43,14 +44,17 @@ failures.
   had no failures. Treat the high-concurrency numbers as a queueing limit of the
   default configuration, not as a hardware ceiling.
 - **OmniRoute is the heaviest and slowest here:** about 2 GB installed, 4.5 s
-  startup, roughly 1 req/s at every level, and hundreds of failures from c1
-  onward.
+  startup, roughly 1 req/s at every level, and failures at every level (8 at c1
+  rising to 440 at c100, non-streaming).
 
 ## Reproduce and raw data
 
-From the repository root: `bash benchmark/run_gateway_comparison.sh`. The full
-per-level table (streaming and non-streaming, all metrics) is in
+From the repository root:
+`REQUESTS=500 WARMUP=100 bash benchmark/run_gateway_comparison.sh`.
+The median summary table (streaming and non-streaming, all metrics) is in
 [SUMMARY.md](https://github.com/yanstd888/9routerx/blob/main/benchmark/results/2026-12-16/SUMMARY.md).
+Per-run JSON and the environment record stay local; raw results are not
+committed.
 
 Hardware: AMD Ryzen 5 7600X (12 cores), 47.2 GB RAM, Windows 11, Go 1.27.5,
 Node.js 26.8.1. Versions: 9RouterX 1.8.4 (latest on npm at run time), OmniRoute

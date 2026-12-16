@@ -452,6 +452,30 @@ func TestUniquePayloadAddsUserMessage(t *testing.T) {
 	}
 }
 
+// TestUniquePayloadPreservesLargeIntegers pins UseNumber: a seed above 2^53
+// must survive the decode/re-encode round trip exactly.
+func TestUniquePayloadPreservesLargeIntegers(t *testing.T) {
+	in := []byte(`{"seed":9007199254740993,"messages":[{"role":"user","content":"Hi"}]}`)
+	var doc struct {
+		Seed json.Number `json:"seed"`
+	}
+	if err := json.Unmarshal(uniquePayload(in, 1), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Seed.String() != "9007199254740993" {
+		t.Fatalf("seed = %s, want 9007199254740993", doc.Seed)
+	}
+}
+
+// TestUniquePayloadRejectsNull pins that a JSON null body is passed through
+// instead of being replaced by a synthesized user turn.
+func TestUniquePayloadRejectsNull(t *testing.T) {
+	in := []byte(`null`)
+	if got := uniquePayload(in, 1); !bytes.Equal(got, in) {
+		t.Fatalf("uniquePayload(null) = %s, want null", got)
+	}
+}
+
 // TestRunBenchmarkUniqueSendsDistinctBodies checks -unique end to end: every
 // request that reaches the server has different bytes.
 func TestRunBenchmarkUniqueSendsDistinctBodies(t *testing.T) {
@@ -519,6 +543,7 @@ func TestWriteJSONResults(t *testing.T) {
 		P99:         18300 * time.Microsecond,
 		MaxLatency:  40200 * time.Microsecond,
 		TTFTAvg:     6500 * time.Microsecond,
+		TTFTSamples: 4,
 	}}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -538,7 +563,7 @@ func TestWriteJSONResults(t *testing.T) {
 	for key, want := range map[string]float64{
 		"concurrency": 10, "total": 2000, "success": 1998, "failed": 2,
 		"rps": 1234.6, "avg_ms": 7.9, "p50_ms": 7.1, "p95_ms": 12,
-		"p99_ms": 18.3, "max_ms": 40.2, "ttft_avg_ms": 6.5,
+		"p99_ms": 18.3, "max_ms": 40.2, "ttft_avg_ms": 6.5, "ttft_samples": 4,
 	} {
 		if row[key] != want {
 			t.Fatalf("%s = %v, want %v (row %+v)", key, row[key], want, row)

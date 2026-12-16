@@ -19,7 +19,9 @@ harness is `run_gateway_comparison.sh`; results and raw tables are in
   database artifact.
 - **Tooling:** the zero-dependency native Go runner (`runner.go`) for the
   gateway comparison, and `hey` for the historical shell comparison.
-- **Cache check:** the mock hit counter is reset before every level. A run is
+- **Cache check:** the mock hit counter is reset once before each streaming
+  mode. After that mode finishes, the mock's hits are compared with the
+  runner's successes aggregated across all concurrency levels. A run is
   rejected when the mock saw fewer requests than the runner counted as
   successful. Extra mock hits (a gateway retry, or a client that timed out
   after the upstream answered) are logged, not treated as caching.

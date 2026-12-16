@@ -1,6 +1,6 @@
 # 9RouterX 1.8.4 vs OmniRoute 3.8.55 vs 9Router 0.6.3 — gateway overhead (2026-12-16)
 
-Hardware: AMD Ryzen 5 7600X 6-Core Processor, 12 cores, 47.2 GB RAM. Median of 3 runs, 500 requests per level, mock upstream with 5 ms latency. Rerun: `bash benchmark/run_gateway_comparison.sh`.
+Hardware: AMD Ryzen 5 7600X 6-Core Processor, 12 cores, 47.2 GB RAM. Median of 3 runs, 500 requests per level, mock upstream with 5 ms latency. Rerun: `RUNS=3 CONCURRENCY=1,10,50,100 REQUESTS=500 WARMUP=100 bash benchmark/run_gateway_comparison.sh`.
 
 | Metric | 9RouterX | OmniRoute | 9Router |
 |---|---|---|---|
@@ -12,25 +12,25 @@ Hardware: AMD Ryzen 5 7600X 6-Core Processor, 12 cores, 47.2 GB RAM. Median of 3
 | nonstream_c1_p50_ms | 81.3 | 350.9 | 12.7 |
 | nonstream_c1_p95_ms | 171.7 | 367.1 | 19.4 |
 | nonstream_c1_p99_ms | 232.6 | 9474.2 | 32.5 |
-| nonstream_c1_ttft_avg_ms | 0 | 0 | 0 |
+| nonstream_c1_ttft_avg_ms | n/a | n/a | n/a |
 | nonstream_c1_failed | 0 | 8 | 0 |
 | nonstream_c10_rps | 23.4 | 1 | 190 |
 | nonstream_c10_p50_ms | 403.8 | 3501.8 | 50 |
 | nonstream_c10_p95_ms | 719.3 | 12697.8 | 78.6 |
 | nonstream_c10_p99_ms | 943.2 | 12718.8 | 101.4 |
-| nonstream_c10_ttft_avg_ms | 0 | 0 | 0 |
+| nonstream_c10_ttft_avg_ms | n/a | n/a | n/a |
 | nonstream_c10_failed | 0 | 71 | 0 |
 | nonstream_c50_rps | 14.8 | 0.9 | 192.4 |
 | nonstream_c50_p50_ms | 2390.5 | 26659.3 | 249.8 |
 | nonstream_c50_p95_ms | 4718 | 26695.2 | 389.1 |
 | nonstream_c50_p99_ms | 5637.5 | 26709.7 | 412.4 |
-| nonstream_c50_ttft_avg_ms | 0 | 0 | 0 |
+| nonstream_c50_ttft_avg_ms | n/a | n/a | n/a |
 | nonstream_c50_failed | 193 | 250 | 0 |
 | nonstream_c100_rps | 11.3 | 0.4 | 188.4 |
 | nonstream_c100_p50_ms | 4417.4 | 11210.9 | 510.1 |
 | nonstream_c100_p95_ms | 9831.6 | 29450.1 | 713.6 |
 | nonstream_c100_p99_ms | 10729 | 29902.1 | 906.9 |
-| nonstream_c100_ttft_avg_ms | 0 | 0 | 0 |
+| nonstream_c100_ttft_avg_ms | n/a | n/a | n/a |
 | nonstream_c100_failed | 284 | 440 | 0 |
 | stream_c1_rps | 11.6 | 1 | 75 |
 | stream_c1_p50_ms | 73.3 | 351.1 | 12.4 |
