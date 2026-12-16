@@ -3,7 +3,6 @@ package proc
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -58,12 +57,3 @@ func sameExecutable(a, b string) bool {
 	return resolveImagePath(a) == resolveImagePath(b)
 }
 
-// selfExecutablePath is the cached answer for this process, since the daemon
-// compares every claim against the same binary it is running from.
-var selfExecutablePath = func() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	return resolveImagePath(exe)
-}()

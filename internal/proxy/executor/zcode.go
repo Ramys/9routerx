@@ -109,12 +109,6 @@ func zcodePlatform() string {
 	return zcodeEnvOr("ZCODE_IDENTITY_PLATFORM", runtime.GOOS+"-"+runtime.GOARCH)
 }
 
-func zcodeSDKUserAgent() string {
-	if ua := zcodeIdentityValues().SDKUserAgent; ua != "" {
-		return ua
-	}
-	return "ZCode/" + zcodeAppVer() + " runtime/go"
-}
 
 func zcodeRandomHex(n int) string {
 	b := make([]byte, n)
