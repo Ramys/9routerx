@@ -21,7 +21,7 @@ func (h *DashboardHandler) HandleToggleFreeMilk(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		Enabled *bool `json:"enabled"`
