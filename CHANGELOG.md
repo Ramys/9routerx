@@ -1,5 +1,282 @@
 # Changelog
 
+## [v1.10.0] - 2026-12-17
+
+### Docs
+
+- README release headings drop hard-coded version numbers and the What's New block now describes the latest release. The changelog gains an Unreleased section for these edits.
+
+## Added
+
+- FreeMilk (`fm/`) lists six candidate chat models. The executor uses the signed-in account's catalog to select a mode, reports exhausted daily allowance and retries once after a successful 401 refresh.
+- Access is off by default. Set `FREEMILK_ENABLED=true` and restart the gateway. In FreeMilk, choose **Login dengan Google**, sign in in the new tab, paste the full redirect URL and choose **Selesaikan login**.
+- Adapted from caigee-cmd/cli2api at `bdbb1a0b` (MIT) and keicodex/freemilk-bridge at `5b62c76` (MIT, pool architecture reference). The client sends the reference client's public identity headers; the iOS attestation path is not used.
+
+## Verification
+
+- Local HTTP fixtures cover PKCE, SQLite storage, model selection, SSE, refresh and quota classification. Live sign-in and end-to-end chat remain owner-gated and unverified.
+
+## Changed
+- Raised the race detector job timeout from 25 to 40 minutes and the `go test -race` timeout from 20m to 35m, so a contended runner no longer cancels the suite mid-run and reports it as a failure.
+
+## Verification
+- The previous timeout canceled the job while `internal/handlers/chat` was still running, after `internal/db` had already taken ~640s.
+
+## Changed
+- The optional Docker Hub mirror now copies the GHCR manifest with `docker buildx imagetools create` instead of rebuilding the image, so both registries serve the same digest and GHCR stays the source of truth; the README lists both pull commands (#314).
+
+## Verification
+- Parsed `release.yml` as YAML, checked the mirror step stays gated on the Docker Hub secrets and a successful login with `continue-on-error`, and exercised the `type=raw,value=...` tag parsing. The real push needs the owner's Docker Hub secrets.
+
+## Added
+- Homebrew formula (`Formula/routerx.rb`) installing the released macOS/Linux Intel and ARM64 binaries, pinned to a real release with per-artifact checksums, plus installation notes in the wiki (#312).
+
+## Verification
+- Matched every formula URL and `sha256` against the release's `SHA256SUMS.txt`; Homebrew is unavailable on Windows, so the formula was not executed locally.
+
+## Added
+- Railway template configuration (`railway.json`) for the Dockerfile, with a `/health` check, a single replica and restart-on-failure policy; the Railway deployment notes now cover the `20128` port, the `/data` volume and the required variables (#313).
+
+## Verification
+- Parsed `railway.json`, checked the referenced Dockerfile exists, and cross-checked the documented port, volume, health path and env vars against the Render deployment notes.
+
+## Added
+- Unraid Community Apps template for the published GHCR image (`packaging/unraid/9routerx.xml`), mapping port `20128` and persisting `/data` (#311).
+
+## Verification
+- Parsed the XML and asserted the port, volume and environment against `Dockerfile` and `docker-compose.yml`.
+
+## Added
+- Brazilian Portuguese README summary and quickstart, plus the language switcher entry (#309).
+
+## Verification
+- Checked that inline-code tokens, generated provider counts and code blocks match the existing locale READMEs and the English README.
+
+## Changed
+
+- Hardened mobile self-update: resume downloads with HTTP Range, bound attempts by idle and total timeouts, retry only transient failures, and require a verified SHA256 before install. Digest selection now handles per-platform `sha256s` with a flat/default fallback.
+- Backup and restore are now vault-safe: exports carry the three sealed credential column pairs verbatim and re-seal legacy plaintext slots when a vault is active; restore re-seals inside the same transaction and keeps credentials it cannot decrypt, reporting them instead of deleting them.
+- Web: one dismissible notice after a restore that left credentials sealed with another machine key or stored as plaintext, with Indonesian and Chinese copy.
+
+## Verification
+
+- `go build ./...`
+- `go test ./internal/updater ./internal/db ./internal/handlers/dashboard`
+- `go test ./...`
+- `go test -race ./internal/db/` and `go test -race ./internal/handlers/dashboard/` (Zig CC wrapper on Windows)
+- `bun test src scripts` (1017 pass), `bunx oxlint --deny-warnings`, `bun run ratchet:svelte`
+
+## Added
+
+- A FreeMilk runtime switch on `/providers/freemilk`: the lane can be enabled
+  or disabled from the dashboard without restarting, while
+  `FREEMILK_ENABLED` still seeds the first start.
+
+## Verification
+
+- `go test ./internal/... -count=1` (race detector unavailable locally: no C compiler)
+- `npm run build` and `npm run lint` in `web`
+
+## Fixed
+
+- Bump the web dev dependency `vite` from 8.3.5 to 8.3.7, clearing
+  GHSA-p4f5-76q4-ffq7 (remote code execution when the Vite dev server is
+  exposed to the network).
+
+## Verification
+
+- `bun install --frozen-lockfile`, `bun run build`, `bun test src scripts`,
+  `bunx oxlint --deny-warnings`, `bun run ratchet:svelte`
+- `go vet ./...` and `go test ./... -count=1`
+
+### Docs
+
+- Added a Spanish README (`docs/i18n/es/README.md`) and quickstart (`docs/i18n/es/quickstart.md`), with a language link from the root README.
+
+### Docs
+
+- Drafted the P2 GitHub surface checklist and eight good-first-issue drafts; no issues were created.
+
+### Docs
+
+- Added the monthly GEO baseline log template and linked it from the prompt set.
+
+### Docs
+
+- FAQ now answers the English GEO prompt set plus two Indonesian prompts; a test checks every answer reaches the FAQPage JSON-LD.
+
+### Docs
+
+- One canonical definition sentence is used across the README, citation, container labels, llms.txt, npm description, page metadata and JSON-LD; a test keeps the copies identical.
+
+### Docs
+
+- Remaining provider counts in the README, translations, diagrams and citation now come from the provider-count generator; the growth runbook no longer hard-codes a total.
+
+## Added
+- A **Free providers** browser in Providers, sourced from the awesome-free-ai catalog (`dist/providers.json`) with a 24-hour cache and a bundled fallback. Rows show verification status, limits, signup links, and either open the built-in provider's key form or hand an OpenAI-compatible link to the existing import review modal.
+
+## Verification
+- `bun test src/lib/freeProviders.test.ts` covers the 24h cache, stale-cache and bundled fallbacks, malformed payloads, and both action paths.
+- Catalog payload is validated as untrusted input; an invalid payload is never cached.
+
+## Changed
+- README and its id/ja/zh-CN translations link the free AI catalog at https://github.com/yanstd888/awesome-free-ai.
+
+## Verification
+- Documentation-only link; no runtime behaviour changed.
+
+## Changed
+
+- Every published project number (providers, free models, keyless, OAuth, build targets, MCP tools, combo strategies) is now rendered by `GEN:PROVIDERCOUNT` markers across the README, wiki pages, translated READMEs and diagram SVGs. `site/llms.txt` and the npm package description are rewritten from the same generator output.
+- MCP tool, build-target and combo-strategy counts are derived from their code (the MCP server, the Makefile and the dashboard strategy list) instead of being written by hand.
+
+## Added
+
+- `published_counts_test.go` fails when a published page carries an unmarked stale count, or when a marker is embedded inside a larger number such as a GitHub star count.
+
+## Added
+- `commandcode-goat` refreshes its model catalogue from the provider feed in the background, with a generator script for the checked-in snapshot.
+
+## Changed
+- Command Code version headers follow `COMMAND_CODE_VERSION`, then the npm registry cache, then the `1.96.0` compatibility floor instead of a pinned `1.88.0`.
+
+## Fixed
+- Stored `x-command-code-version: 1.88.0` overrides are migrated in memory, while other operator-chosen versions are preserved.
+
+## Verification
+- `go test ./... -count=1` (93 packages), `go build ./...`, `go vet ./...`, and `bun test src` (990 tests) pass.
+- CI: Lint, Changelog fragment, Service tests (Windows), Build Docker image, Cross-compile, Race detector and test jobs pass; the integration job is rerun when its 10-minute suite budget expires.
+
+## Changed
+- Loop-built strings in the notrack stream/completion assembly, Gemini response translation, `tool_result` content detection and antigravity search answers accumulate with `strings.Builder` instead of `s += chunk` (quadratic). Measured ~626x on 5000 chunks of 100B; output bytes unchanged.
+- Dropped a dead accumulator in `notrackFrames` and the pointless non-empty branch around the Gemini content append.
+
+## Verification
+- `go build ./...` clean; `go test ./internal/proxy/executor/ ./internal/translator/ ./internal/detection/ ./internal/handlers/media/` passes.
+
+## Changed
+- Removed unreferenced unexported declarations (helper functions, constants, struct fields) and the imports they kept alive, as flagged by `staticcheck` `U1000`. No behaviour changes.
+
+## Verification
+- `go build ./...` and `go vet ./...` are clean; every touched package passes `go test`; a `staticcheck -checks U1000` re-run reports no remaining non-test findings.
+
+## Fixed
+- Eight `io.ReadAll(resp.Body)` sites buffered an upstream response without a
+  ceiling: musat image refs, headroom dashboard HTML, Bing/Google TTS pages and
+  audio, the changelog fetch, the OAuth token refresh, and the Freebuff CLI code
+  exchange. A misbehaving or hostile upstream could stream until the gateway ran
+  out of memory. Each read is now bounded by `constants.MaxUpstreamBodyBytes`
+  (10MB), the cap the other upstream reads already use.
+- The musat image fetcher is the sharpest case: its ref is client-supplied, so
+  the server behind it is chosen by the caller. An oversized body is now refused
+  with an error that names the condition instead of being buffered.
+
+## Verification
+- `TestMusatResolveImageRefCapsClientSuppliedBody` serves 11MB from an httptest
+  server: without the cap the whole body is buffered and an image is returned
+  (15,379,116 base64 chars); with the cap the read is refused.
+- `go test ./internal/proxy/executor/ ./internal/handlers/media/ ./internal/auth/
+  ./internal/handlers/oauth/ ./internal/handlers/chat/` passes; `go build ./...`
+  is clean.
+
+## Fixed
+- Dashboard update banner no longer serves a stale answer for up to 6h after a
+  release: `/api/update/check` now uses `updater.RefreshCheck`, which bypasses
+  the freshness window (single-flight, enabled setting and failure-fallback to
+  the previous cache unchanged). Background ticker keeps cache-first behavior.
+
+## Verification
+- `TestRefreshCheck_BypassesFreshnessWindow` (internal/updater): fresh cache is
+  a hit for `EnsureFreshCheck`, a forced fetch for `RefreshCheck`, and a
+  disabled check never dials the channel.
+- `go test ./internal/updater/ ./internal/handlers/dashboard/ -count=1`
+
+## Fixed
+- Classify the zcode empty success envelope (`{"code":0,"msg":"","logid":…}` with no completion body, JSON and stream lanes alike) as a retryable 502 with a message naming the condition, instead of surfacing it as a generic "first choice carries no content" model fault. Envelopes that also carry `messages` or `content`, and bodies without a `code` member, pass through untouched.
+- Scope the empty-envelope 502's cooldown to the attempted model in the chat failover loop (`IsZcodeEmptyEnvelopeError`), instead of the account-wide rate-limit lock. An account cooldown here would park unrelated models, and a connection replaced in place while a stream attempt is outstanding would inherit the old credential's lock through the shared connection ID.
+
+## Verification
+- `TestZcodeEnvelopeError_emptySuccessEnvelopeIsARetryableFault` — two empty-envelope shapes report 502 with the named message.
+- `TestZcodeEnvelopeError_envelopeWithCompletionPassesThrough` and `TestZcodeEnvelopeError_codelessBodyIsNotAnEnvelope` — pass-through preserved.
+- `TestIsZcodeEmptyEnvelopeError_scopesOnlyTheEmptyEnvelope` — only the classified empty envelope is model-scoped; the generic empty-response 502 and other faults stay account-scoped.
+- `TestApplyBudgetDowngradeReroutesToCheapest` now also asserts the returned routing model and that the rewritten body carries it.
+- `go test ./internal/proxy/...`, `go test ./internal/handlers/chat/` and `go build ./...` clean.
+
+## Added
+- The Web Executors page can flip the global gate from the dashboard. The switch is stored (`webExecutorsEnabled`) and survives restarts; `ENABLE_WEB_EXECUTORS` still overrides two ways: `true` forces it on and `false` is the operator kill-switch.
+- `GET /api/webexec` reports `globalEnabled`, and every web-executor 403 message now names both the dashboard toggle and the env variable.
+
+## Verification
+- `go test ./internal/proxy/executor/ ./internal/handlers/dashboard/ ./internal/handlers/chat/`: env/setting matrix, env-gated startup seed, restart restore, global toggle endpoint, status field, the three 403 messages, and the old musat/claude switches unchanged.
+- `go build ./...`, `go vet`, and the full package gate stay green; the web build and bun tests pass.
+
+## Added
+- Connections can bind an ordered list of proxy pools (`providerSpecificData.proxyPoolIds`, max 16). Each request rotates to the next usable pool, and each pool keeps rotating across its own URLs, so rotation is hierarchical instead of picking one pool at apply time.
+- A gated periodic sweep re-probes the URLs of active proxy pools and drops the ones that keep failing (opt-in, off by default).
+
+## Fixed
+- A proxy answering `407 Proxy Authentication Required` is now reported as an explicit proxy error instead of a raw upstream 502, and the request is never replayed direct while a proxy is assigned.
+- Proxy URLs are redacted in debug logs (credentials and path removed).
+
+## Verification
+- `go test ./internal/handlers/chat/`: multi-pool dispatch, cache separation, pool dropout, hard error when nothing is usable.
+- Existing single-pool rotation, active-pool and relay tests stay green without assertion changes.
+
+## Fixed
+- `musatResolveImageRef` fetched client-supplied image ref URLs with
+  `http.DefaultClient`, so a caller could point the gateway at loopback,
+  private-network or cloud-metadata addresses and read the answer back through
+  the image it returns (SSRF). The fetch now uses an `http.Client` on
+  `proxy.NewSafeTransport()`, whose dialer refuses private/reserved targets
+  after DNS resolution, with the same `ALLOW_PRIVATE_NETWORKING` /
+  loopback-context carve-outs every other guarded fetch in the repo honors.
+
+## Verification
+- `TestMusatResolveImageRefRefusesPrivateTargets` serves a local `httptest`
+  image: without the fix the loopback fetch succeeds (test fails), with it the
+  default context is refused and `proxy.WithAllowLoopback` still works.
+- `go test ./internal/proxy/executor/` passes; `go build ./...` is clean.
+
+## Changed
+
+- The README badge that counts GitHub release asset downloads is now labelled "Downloads (release assets)" and links to the releases page, instead of claiming to count Docker pulls.
+- The runtime image carries OCI labels (`title`, `description`, `source`, `url`, `licenses`, `version`), so GHCR and Docker Hub show what 9RouterX is and where it comes from.
+- The release workflow passes the resolved version to the image build, keeping `org.opencontainers.image.version` in step with the tag.
+
+## Changed
+
+- Published competitor figures in the README, comparison wiki pages and diagram prose now come from `data/competitors.json`: a dated snapshot with the canonical repository, star count, catalog counts and the source for each number.
+- OmniRoute catalog claims were refreshed from its current README (516 providers, 78 with free access, 304 free models, 22 routing strategies) instead of the older 375–380 / 1,400+ figures.
+
+## Added
+
+- `scripts/refresh-competitors.sh` updates star counts with `gh api` and regenerates the marked docs; the weekly `Competitor refresh` workflow opens a pull request instead of pushing to `main`.
+- Comparison pages publish a visible `Last verified` date, and their TechArticle JSON-LD uses it as `dateModified`.
+
+### Benchmark
+
+- Added `benchmark/run_gateway_comparison.sh`: one command runs 9RouterX,
+  OmniRoute and 9Router against a local mock upstream with pinned gateway
+  versions, warmup, unique payloads, a mock hit counter, and median-of-runs
+  summaries in `benchmark/results/<date>/`.
+- `benchmark/runner.go` gained `-json`, `-unique` and `-warmup`; the mock
+  upstream exposes `/__stats` and `/__reset` so a run is rejected when the
+  mock saw fewer requests than the runner counted as successful (a cache or a
+  deduplicating layer). Extra mock hits from retries or abandoned requests are
+  reported instead of voiding the run.
+
+## Changed
+
+- `benchmark/RESULTS.md` now separates dated historical measurements from current release facts. Each table states its version, hardware (or that hardware was not recorded) and load generator.
+- The 5,920 RPS `hey` result and the 13,216 RPS `runner.go` sample are labelled as different tools with different request budgets, so they are no longer presented as one number.
+- Binary footprint is 56 MB for the v1.9.0 linux-amd64 release artifact, used consistently in the README, wiki and benchmark results. The obsolete 16 MB Go proxy figure was removed from the historical comparison.
+
+## Fixed
+
+- Removed the stale `cd go-proxy` instruction and updated the build path to `./proxy/cmd/9routerx/`.
+- Fixed the `$GO_PROXY_DI` typo in `benchmark/run_comparison.sh`.
+
 ## [v1.8.4] - 2026-12-14
 
 ### Fixed provider test messages and Nous Research model discovery
