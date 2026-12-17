@@ -17,6 +17,7 @@ set -euo pipefail
 : "${REQUESTS:=2000}"
 : "${CONCURRENCY:=1,10,50,100}"
 : "${WARMUP:=200}"
+: "${TIMEOUT:=120s}"     # per-request client timeout (Go duration); generous so slow gateways are measured, not counted as errors
 : "${MOCK_PORT:=20199}"
 : "${X_PORT:=20131}"
 : "${O_PORT:=20132}"
@@ -24,10 +25,11 @@ set -euo pipefail
 : "${GATEWAY_CPUS:=}"   # e.g. "0-1"  (only when the machine has >= 4 cores)
 : "${LOADGEN_CPUS:=}"   # e.g. "2-3"
 : "${ADMIN_PASSWORD:=bench-$(date +%s)}"
+: "${RESULTS_DAY:=$(date -u +%F)}"   # override to keep a trial run out of the published results dir
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO_ROOT"
-DAY="$(date -u +%Y-%m-%d)"
+DAY="$RESULTS_DAY"
 OUT_DIR_MSYS="$REPO_ROOT/benchmark/results/$DAY"
 mkdir -p "$OUT_DIR_MSYS"
 OUT_DIR="$(cd "$OUT_DIR_MSYS" && (pwd -W 2>/dev/null || pwd))"
@@ -215,20 +217,26 @@ sample_peak() { # background sampler: writes max RSS MB to $1
 }
 
 run_load() { # run_load <base_url> <key> <model> <stream:true|false> <json_out>
-  local hits expected
+  local hits successes failed
   mock_reset
   pin "$LOADGEN_CPUS" go run ./benchmark \
     -target "$1/v1/chat/completions" -key "$2" -model "$3" \
-    -stream="$4" -unique -warmup 0 \
+    -stream="$4" -unique -warmup 0 -timeout "$TIMEOUT" \
     -concurrency "$CONCURRENCY" -requests "$REQUESTS" -json "$5" >&2
   hits=$(mock_hits)
-  read -r expected failed <<<"$(python3 -c "import json;r=json.load(open('$5'));print(sum(x['success'] for x in r), sum(x['failed'] for x in r))")"
-  [ -n "$expected" ] && [ -n "$failed" ] || die "could not read success/failed counts from $5"
-  if [ "$hits" -lt "$expected" ]; then
-    die "INVALID RUN: mock saw $hits hits but runner counted $expected successes (cache/dedup?)"
+  read -r successes failed <<<"$(python3 -c "import json;r=json.load(open('$5'));print(sum(x['success'] for x in r), sum(x['failed'] for x in r))")"
+  [ -n "$successes" ] && [ -n "$failed" ] || die "could not read success/failed counts from $5"
+  # Fairness rule 4: fewer mock hits than successes means a retry, cache or
+  # dedup answered part of the load, so the run is invalid. More hits than
+  # successes is the opposite case: the mock finished a response after the
+  # client had already given up (the gateway did not cancel upstream work).
+  # That costs the gateway extra work and cannot inflate its result, so it is
+  # recorded, not treated as an invalid run.
+  if [ "$hits" -lt "$successes" ]; then
+    die "INVALID RUN: mock saw $hits hits but runner counted $successes successes ($failed failures) — cache/dedup answered requests"
   fi
-  if [ "$hits" -ne "$expected" ]; then
-    log "note: mock saw $hits hits, runner counted $expected successes and $failed failures (retries or abandoned requests)"
+  if [ "$hits" -gt "$successes" ]; then
+    log "note: $((hits - successes)) upstream responses completed after the client gave up (hits=$hits successes=$successes failures=$failed)"
   fi
 }
 
@@ -247,8 +255,8 @@ bench_one() { # bench_one <name> <port> <run#>
   [ "$(mock_hits)" = "1" ] || die "[$name] smoke request did not reach the mock upstream"
 
   # warmup (discarded)
-  go run ./benchmark -target "$base/v1/chat/completions" -key "$KEY" -model "$MODEL" \
-    -stream=false -unique -concurrency 10 -requests "$WARMUP" >/dev/null
+  pin "$LOADGEN_CPUS" go run ./benchmark -target "$base/v1/chat/completions" -key "$KEY" -model "$MODEL" \
+    -stream=false -unique -timeout "$TIMEOUT" -concurrency 10 -requests "$WARMUP" >/dev/null
 
   peak_file=$(mktemp "$OUT_DIR/peak-XXXXXX"); sample_peak "$GW_PID" "$peak_file" & SAMPLER_PID=$!
   run_load "$base" "$KEY" "$MODEL" false "$OUT_DIR/$name-run$run-nonstream.json"
@@ -307,7 +315,7 @@ env={"date_utc":"$DAY","os":platform.platform(),"cpu":sh("lscpu | sed -n 's/^Mod
           "LIVE_WS_PORT","QUOTA_PANEL_PORT","OMNIROUTE_SERVER_HOST=127.0.0.1",
           "OMNIROUTE_ALLOW_LOCAL_PROVIDER_URLS=true","OMNIROUTE_ALLOW_PRIVATE_PROVIDER_URLS=true"],
         "9router":["PORT","DATA_DIR","NODE_ENV=production"]},
-     "rerun":"RUNS=$RUNS CONCURRENCY=$CONCURRENCY REQUESTS=$REQUESTS WARMUP=$WARMUP bash benchmark/run_gateway_comparison.sh"}
+     "rerun":"RUNS=$RUNS CONCURRENCY=$CONCURRENCY REQUESTS=$REQUESTS WARMUP=$WARMUP TIMEOUT=$TIMEOUT RESULTS_DAY=$RESULTS_DAY bash benchmark/run_gateway_comparison.sh"}
 if not env["cpu"]: env["cpu"]=sh('powershell.exe -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"')
 if not env["mem_total"]: env["mem_total"]=sh('powershell.exe -NoProfile -Command "\'{0:N1} GB\' -f ((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB)"')
 json.dump(env,open(f"{out}/env.json","w"),indent=1)
