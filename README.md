@@ -55,6 +55,8 @@ docker run -p 20128:20128 ghcr.io/yanstd888/9routerx:latest
 
 Termux (Android): `pkg install golang git && go install 9routerx/proxy/cmd/9routerx@latest`.
 
+On Termux/Android, `9routerx update` tolerates a sleeping mobile link: the asset download resumes with HTTP Range, a stall with no bytes for `UPDATE_IDLE_TIMEOUT_SECS` (default 60) retries instead of failing, and `UPDATE_DOWNLOAD_TIMEOUT_SECS` (default 600) bounds the whole download. The SHA256 is always verified before install; a release without one is refused with manual steps. Set `UPDATE_USE_PROXY=true` to honour `HTTP(S)_PROXY` for update traffic.
+
 **2. Start and create a key:**
 
 ```bash

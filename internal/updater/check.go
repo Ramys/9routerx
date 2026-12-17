@@ -18,11 +18,29 @@ import (
 	"9routerx/proxy/internal/log"
 )
 
-// FetchTimeout bounds one update-check fetch. The check runs against a
-// far-away CDN; a check that cannot finish in five seconds is a failure and
-// must be treated as one (the banner degrades to nothing) rather than hanging
-// a dashboard request or a scheduler cycle.
+// FetchTimeout bounds one update-check fetch by default. The check runs
+// against a far-away CDN; a check that cannot finish in five seconds is a
+// failure and must be treated as one (the banner degrades to nothing) rather
+// than hanging a dashboard request or a scheduler cycle. Setting
+// UPDATE_CHECK_TIMEOUT_SECS explicitly raises this overall cap: the mobile
+// path needs several attempts and a per-attempt budget larger than five
+// seconds, while the default keeps the historical behaviour.
 const FetchTimeout = 5 * time.Second
+
+// overallCheckTimeout is the deadline for one instrumented check. The default
+// stays FetchTimeout; an explicit UPDATE_CHECK_TIMEOUT_SECS covers both
+// manifest and checksum fetches, each with its retries.
+func overallCheckTimeout() time.Duration {
+	if strings.TrimSpace(os.Getenv("UPDATE_CHECK_TIMEOUT_SECS")) == "" {
+		return FetchTimeout
+	}
+	attempts := time.Duration(len(checkRetryDelays) + 1)
+	var retryGap time.Duration
+	for _, d := range checkRetryDelays {
+		retryGap += d
+	}
+	return 2 * (updateCheckTimeout()*attempts + retryGap)
+}
 
 // startupCheckDelay separates the first background check from process boot so
 // the gateway's listening socket is always up before the check dials out.
@@ -194,7 +212,7 @@ func instrumentedCheck(ctx context.Context, trigger string) (*UpdateInfo, error)
 	start := time.Now()
 	debugStep("update check start", "trigger", trigger, "channel", channel, "localVersion", CurrentVersion)
 
-	checkCtx, cancel := context.WithTimeout(ctx, FetchTimeout)
+	checkCtx, cancel := context.WithTimeout(ctx, overallCheckTimeout())
 	defer cancel()
 	info, err := CheckUpdate(checkCtx)
 	duration := time.Since(start)
