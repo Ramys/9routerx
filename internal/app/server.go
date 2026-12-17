@@ -26,7 +26,6 @@ import (
 	"9routerx/proxy/internal/mcpserver"
 	"9routerx/proxy/internal/notifications"
 	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/providers/freemilk"
 	"9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
@@ -190,7 +189,10 @@ func ProvideServer(p ServerParams) *http.Server {
 			// already restored the dashboard toggle, and an unconditional
 			// seed would overwrite it on every restart.
 			executor.SeedWebExecutorsFromEnv(p.Config.EnableWebExecutors)
-			freemilk.SetEnabled(p.Config.FreeMilkEnabled)
+			// FreeMilk follows the same restore-then-seed order (#286): the
+			// dashboard toggle is the source of truth, FREEMILK_ENABLED only
+			// seeds a key that was never stored.
+			wireFreeMilkGate(p.Repo, p.Config.FreeMilkEnabled)
 			// FASE 10.1 free-tier tracking: seed the catalog budgets the
 			// tracking needs (INSERT OR IGNORE, so operator overrides
 			// survive) and roll each provider's counter over on its own
