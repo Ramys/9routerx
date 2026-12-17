@@ -23,7 +23,7 @@ If 9RouterX helps your workflow, please give the repository a star — it helps 
 
 
 [Quick Start](#quick-start) • [Why 9RouterX?](#why-9routerx) • [Comparison](#9routerx-vs-9router-vs-omniroute) • [Key Features](#key-features) • [What's New](#whats-new) • [Supported Clients](#supported-ai-coding-clients) • [Free Providers](#free-ai-providers-and-keyless-models-catalog) • [Database Sharing](#sharing-a-database-with-9router) • [Screenshots](#screenshots) • [Setup Guide](#setup-guide-summary-and-wiki-documentation) • [Architecture Matrix](#architecture-comparison) • [FAQ](#frequently-asked-questions-faq) • [Docs](#docs) • [Wiki](https://yanstd888.github.io/9routerx/)
-**Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) • [Español](docs/i18n/es/README.md)
+**Read this README in:** [English](README.md) • [Bahasa Indonesia](docs/i18n/id/README.md) • [中文](docs/i18n/zh-CN/README.md) • [日本語](docs/i18n/ja/README.md) • [Español](docs/i18n/es/README.md) • [Português](docs/i18n/pt-BR/README.md)
 
 
 **<!-- GEN:PROVIDERCOUNT total -->400<!-- /GEN -->** Built-in Providers · **<!-- GEN:PROVIDERCOUNT oauth -->35<!-- /GEN -->** OAuth-category Entries · **<!-- GEN:PROVIDERCOUNT freeAll -->34<!-- /GEN -->** Free-category Entries · **<!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN -->** Cataloged Free Models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** Keyless) · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** Build Targets · **1** Binary
