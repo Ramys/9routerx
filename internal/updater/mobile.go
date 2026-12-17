@@ -224,7 +224,7 @@ func downloadAsset(ctx context.Context, client *http.Client, assetURL, partPath 
 	})
 }
 
-func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, partPath string) error {
+func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, partPath string) (err error) {
 	offset := int64(0)
 	if st, err := os.Stat(partPath); err == nil {
 		offset = st.Size()
@@ -247,7 +247,7 @@ func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, pa
 	if err != nil {
 		return classifyTransportError(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	appendMode := false
 	switch {
@@ -278,7 +278,11 @@ func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, pa
 	if err != nil {
 		return fmt.Errorf("open part file: %w", err)
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("close part file: %w", cerr)
+		}
+	}()
 
 	total := int64(-1)
 	if resp.ContentLength >= 0 {
@@ -318,7 +322,7 @@ func downloadAssetAttempt(ctx context.Context, client *http.Client, assetURL, pa
 				return nil
 			}
 		}
-		if readErr == io.EOF {
+		if errors.Is(readErr, io.EOF) {
 			if total >= 0 && written < total {
 				return retryable(fmt.Errorf("download truncated at %d of %d bytes", written, total))
 			}

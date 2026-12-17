@@ -337,7 +337,7 @@ func checkManifest(ctx context.Context, url string) (*UpdateInfo, error) {
 		if err != nil {
 			return nil, classifyTransportError(err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
 			err := fmt.Errorf("manifest HTTP %d", resp.StatusCode)
@@ -480,7 +480,7 @@ func checkGitHubReleases(ctx context.Context, apiURL string) (*UpdateInfo, error
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("github releases HTTP %d", resp.StatusCode)
@@ -678,8 +678,10 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 		return fmt.Errorf("create part file: %w", err)
 	}
 	partPath := partFile.Name()
-	partFile.Close()
-	defer os.Remove(partPath)
+	if err := partFile.Close(); err != nil {
+		return fmt.Errorf("close part file: %w", err)
+	}
+	defer func() { _ = os.Remove(partPath) }()
 
 	downloadCtx, cancelDownload := context.WithTimeout(context.Background(), updateDownloadTimeout())
 	defer cancelDownload()
@@ -714,7 +716,7 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	tmpPath := tmpFile.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 
 	if _, err := tmpFile.Write(binaryBytes); err != nil {
 		tmpFile.Close()
@@ -820,7 +822,7 @@ func extractExecutableBytes(data []byte, filenameOrURL string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("open gzip archive: %w", err)
 		}
-		defer gzReader.Close()
+		defer func() { _ = gzReader.Close() }()
 		tarReader := tar.NewReader(gzReader)
 		budget := &archiveBudget{}
 		var best []byte
@@ -878,7 +880,7 @@ func extractExecutableBytes(data []byte, filenameOrURL string) ([]byte, error) {
 				return nil, fmt.Errorf("open zip entry %q: %w", file.Name, err)
 			}
 			extracted, err := readArchiveEntry(rc, file.Name, int64(file.UncompressedSize64))
-			rc.Close()
+			defer func() { _ = rc.Close() }()
 			if err != nil {
 				return nil, err
 			}

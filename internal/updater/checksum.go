@@ -139,7 +139,7 @@ func fetchChecksumManifest(ctx context.Context, manifestURL string) ([]byte, err
 		if err != nil {
 			return nil, classifyTransportError(fmt.Errorf("fetch %s: %w", checksumsAssetName, err))
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
 			err := fmt.Errorf("%s HTTP %d", checksumsAssetName, resp.StatusCode)
