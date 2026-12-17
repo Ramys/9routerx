@@ -49,4 +49,5 @@ If the release tag and the GHCR tag differ, adjust `VERSION` to match the publis
 
 - No extra build: the workflow copies an existing manifest.
 - No extra config: it runs only on release or manual dispatch.
-- If secrets are absent, the job fails visibly instead of silently skipping. Remove the workflow if the mirror is not wanted.
+- If secrets are absent, the mirror step is skipped: the release stays green and GHCR remains the only registry. Remove the step if the mirror is not wanted.
+- The README lists both pull commands, with GHCR as the canonical image and Docker Hub as the mirror.
