@@ -345,6 +345,11 @@
   let dbPassword = $state('')
   let dbAuthOpen = $state(false)
   let pendingImportFile: File | null = $state(null)
+  // A restore can leave credentials sealed with another machine's key, or
+  // plaintext when this install has no vault. Surface that once, after the
+  // reload, then forget it: sessionStorage survives the reload but not the tab.
+  const VAULT_RESTORE_NOTICE_KEY = '9routerx.vaultRestoreNotice'
+  let vaultRestoreNotice = $state<{ needsSourceKey: boolean; plaintextCount?: number } | null>(null)
 
   $effect(() => {
     if (settings) {
@@ -438,6 +443,15 @@
     // button that is not on the page yet in order to see the page.
     loadDbStats()
     loadDashboardTokens()
+    try {
+      const raw = sessionStorage.getItem(VAULT_RESTORE_NOTICE_KEY)
+      if (raw) {
+        sessionStorage.removeItem(VAULT_RESTORE_NOTICE_KEY)
+        vaultRestoreNotice = JSON.parse(raw) as { needsSourceKey: boolean; plaintextCount?: number }
+      }
+    } catch {
+      // A blocked or malformed sessionStorage entry must not take settings down.
+    }
   })
 
   /** Fills the suffix with the code-integrity rule. The prefix keeps whatever the operator wrote:
@@ -722,6 +736,23 @@
       if (!res.ok) {
         throw new Error(await responseErrorMessage(res, 'Failed to import database'))
       }
+      const result = (await res.json().catch(() => null)) as
+        | { vaultRestore?: { fromBackup?: boolean; needsSourceKey?: boolean; plaintextCount?: number } }
+        | null
+      const vaultRestore = result?.vaultRestore
+      if (vaultRestore?.fromBackup && (vaultRestore.needsSourceKey || (vaultRestore.plaintextCount ?? 0) > 0)) {
+        try {
+          sessionStorage.setItem(
+            VAULT_RESTORE_NOTICE_KEY,
+            JSON.stringify({
+              needsSourceKey: !!vaultRestore.needsSourceKey,
+              plaintextCount: vaultRestore.plaintextCount,
+            })
+          )
+        } catch {
+          // The import already succeeded; a blocked storage API only loses the banner.
+        }
+      }
       notifications.success('Database backup imported successfully! Reloading page...')
       window.location.reload()
     } catch (err) {
@@ -907,6 +938,7 @@
           <div class="text-[11px] text-text-muted pt-1">{t('The Go server opens the configured SQLite database in WAL mode. DB_PATH or DATA_DIR may select a different location.')}</div>
           <div class="text-[11px] text-text-subtle pt-1">{t('The native server does not run upstream\'s versioned schema migration. A new empty database must be initialized with a compatible upstream schema before use.')}</div>
           <div class="text-[11px] text-text-subtle pt-1">{t('Backups are dashboard-data payloads, not a byte-for-byte copy of the live SQLite file.')}</div>
+          <div class="text-[11px] text-text-subtle pt-1">{t('Backups now include provider credentials in encrypted form. Restoring them needs the source machine key (set as ROUTER_MASTER_KEY_PREVIOUS) or a matching destination key.')}</div>
         </div>
 
         <div class="flex items-center gap-2 pt-1">
@@ -939,6 +971,28 @@
             <span>{t('Import Backup')}</span>
           </button>
         </div>
+
+        {#if vaultRestoreNotice}
+          <div
+            role="alert"
+            class="flex items-start gap-2 p-3 rounded-xl bg-warning/10 border border-warning/30 text-[11px] text-text-main"
+          >
+            <Shield class="w-3.5 h-3.5 text-warning shrink-0 mt-0.5" />
+            <div class="flex-1 space-y-1">
+              {#if vaultRestoreNotice.needsSourceKey}
+                <p>{t("Some credentials are still encrypted with another machine's key. Set that machine's ROUTER_MASTER_KEY, restore again, then re-seal from the vault page.")}</p>
+              {:else}
+                <p>{t('Credentials are currently plaintext. Set ROUTER_MASTER_KEY, then re-seal from the vault page.')}</p>
+              {/if}
+            </div>
+            <button
+              type="button"
+              onclick={() => (vaultRestoreNotice = null)}
+              class="text-text-muted hover:text-text-main cursor-pointer"
+              aria-label={t('Dismiss')}
+            >✕</button>
+          </div>
+        {/if}
       </div>
     </Card>
 
