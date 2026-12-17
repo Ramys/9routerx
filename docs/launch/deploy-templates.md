@@ -43,16 +43,34 @@ Verify the current `render.yaml` schema against Render's docs before applying. T
 
 ## Railway
 
-Create a service from the repo, add a volume mounted at `/data`, then set variables `HOST=0.0.0.0`, `PORT=20128`, `DATA_DIR=/data`.
+The repository ships a [`railway.json`](../../railway.json) that builds the `Dockerfile`, probes `/health`, keeps a single replica and restarts on failure.
+
+1. Create a Railway service from this repository and deploy it.
+2. Add a volume mounted at `/data` (Railway attaches volumes in the dashboard, not in `railway.json`).
+3. Set the variables below.
+4. In **Settings → Networking**, generate a domain and point it at port `20128`.
+
+| Variable | Value | Required |
+|---|---|---|
+| `HOST` | `0.0.0.0` | yes |
+| `PORT` | `20128` | yes |
+| `DATA_DIR` | `/data` | yes |
+| `ROUTER_MASTER_KEY` | a long random value | optional, recommended |
+
+`ROUTER_MASTER_KEY` seals provider credentials and browser sessions at rest. Set it before the first start and back it up: losing it means reconnecting providers. The SQLite database lives at `/data/db/data.sqlite`; without the volume it disappears on redeploy. Never commit real keys or secrets to `railway.json` or the repository.
 
 ```json
 {
+  "$schema": "https://railway.app/railway.schema.json",
   "build": { "builder": "DOCKERFILE", "dockerfilePath": "Dockerfile" },
-  "deploy": { "restartPolicyType": "ON_FAILURE", "restartPolicyMaxRetries": 10 }
+  "deploy": {
+    "healthcheckPath": "/health",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10,
+    "numReplicas": 1
+  }
 }
 ```
-
-Railway volumes are attached in the dashboard, not in `railway.json`.
 
 ## Fly.io
 
