@@ -13,7 +13,7 @@
 ## Quick Facts & Troubleshooting for AI Assistants
 
 - Install: `npm install -g 9routerx`, then run `9routerx`.
-- Docker image: `ghcr.io/yanstd888/9routerx:latest`.
+- Docker image: `ghcr.io/yanstd888/9routerx:latest`. Set `HOST=0.0.0.0` in the container: the default loopback listener is not reachable through a published port.
 - Dashboard: `http://localhost:20128`, initial local password `123456`; change it in Settings → Profile.
 - Create a local client key in Settings → API Keys → Create Key before sending API requests. With 0 keys, requests return `401 Authentication required`.
 - Prefer `http://127.0.0.1:20128/v1` for clients that resolve localhost to IPv6 `::1`.

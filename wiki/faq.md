@@ -58,10 +58,11 @@ routes to the next candidate in your combo strategy. A provider that fails
 repeatedly is short-circuited by a circuit breaker with four states
 (CLOSED/DEGRADED/OPEN/HALF_OPEN) and exponential backoff until it recovers.
 ## 11. How do I deploy it?
-Install the binary (`npm install -g 9routerx` or
-`go install 9routerx/proxy/cmd/9routerx@latest`) and run it — it listens on
-`127.0.0.1:20128`. For containers, `docker run -p 20128:20128 -v
-9router-data:/data ghcr.io/yanstd888/9routerx:latest`. For a VPS or Render, see
+Install the binary with `npm install -g 9routerx` (or a release binary) and run
+it — it listens on `127.0.0.1:20128`. For containers, run
+`docker run -p 20128:20128 -e HOST=0.0.0.0 -e DATA_DIR=/data -v 9router-data:/data ghcr.io/yanstd888/9routerx:latest`;
+`HOST=0.0.0.0` is required because a loopback listener is unreachable through a
+published port. For a VPS or Render, see
 [Deploy on VPS or Render](deploy-render-vps.html).
 ## 12. Is it secure?
 By default it binds to loopback only (127.0.0.1), requires a local API key, and

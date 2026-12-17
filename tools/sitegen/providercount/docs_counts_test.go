@@ -134,7 +134,9 @@ func checkTemplateProviders(t *testing.T, c counts) {
 			t.Errorf("%s: stale catalog number %q (live total is %s)", rel, stale, live)
 		}
 	}
-	if !strings.Contains(body, live+" providers") {
+	if strings.Contains(body, "{{ .Stats.Providers }}") {
+		// Rendered from counts.json at build time: no literal that can drift.
+	} else if !strings.Contains(body, live+" providers") {
 		t.Errorf("%s: missing current catalog number %q providers", rel, live)
 	}
 }

@@ -50,8 +50,8 @@ func TestCanonicalDefinitionIsIdentical(t *testing.T) {
 		t.Errorf("site/llms.txt intro line = %q, want it to start with the canonical sentence", llmsLine)
 	}
 
-	if n := strings.Count(pageTemplate, "{{ .Canonical }}"); n != 3 {
-		t.Errorf("pageTemplate uses {{ .Canonical }} %d times, want 3 (description, og, twitter)", n)
+	if n := strings.Count(pageTemplate, "{{ .Canonical }}"); n != 4 {
+		t.Errorf("pageTemplate uses {{ .Canonical }} %d times, want 4 (description, og, twitter, hero)", n)
 	}
 	page, err := renderPage([]byte("# Test\n"), "owner/repo", heroStats{})
 	if err != nil {
