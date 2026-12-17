@@ -95,9 +95,15 @@
   {#if login}
     <form onsubmit={finish} class="space-y-3">
       <p class="text-text-muted">
-        Selesaikan login di tab Google, lalu salin seluruh URL pengalihan dari bilah alamat.
+        Browser akan gagal membuka halaman pengalihan setelah login Google — itu bagian dari alur.
         Jika tab belum terbuka, <a class="text-primary underline" href={login.url} target="_blank" rel="noopener noreferrer">buka halaman login</a>.
       </p>
+      <ul class="list-disc space-y-1 pl-5 text-text-muted">
+        <li>Halaman pengalihan yang gagal terbuka atau kosong itu normal; jangan ulangi login karena itu.</li>
+        <li>Salin URL pengalihan dari riwayat browser (cari <code>oauth2callback</code>), atau buka DevTools → Network dan centang Preserve log di tab Google sebelum menyelesaikan login: setelah redirect gagal, buka baris failed <code>ERR_UNKNOWN_URL_SCHEME</code>, lalu Copy link address.</li>
+        <li>Tempel maksimal 10 menit sejak klik login; sesi kedaluwarsa setelah itu.</li>
+        <li>Klik "Selesaikan login" sekali saja.</li>
+      </ul>
       <label class="block text-text-main">
         URL pengalihan
         <input type="url" required bind:value={callback} disabled={busy} autocomplete="off" spellcheck="false"
@@ -116,5 +122,8 @@
       {busy ? 'Membuka…' : 'Login dengan Google'}
     </button>
   {/if}
-  {#if error}<p role="alert" class="text-text-main">{error}</p>{/if}
+  {#if error}
+    <p role="alert" class="text-text-main">{error}</p>
+    <p class="text-xs text-text-muted">Sesi login berlaku 10 menit dan sekali pakai. URL dari percobaan login sebelumnya tidak berlaku untuk sesi baru; mulai login ulang bila galat berulang.</p>
+  {/if}
 </section>
