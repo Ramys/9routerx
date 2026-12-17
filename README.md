@@ -304,7 +304,14 @@ Run 9RouterX as a background daemon without tying up an active terminal session:
 * **PID & Logs:** Background state is stored in `DATA_DIR/run/gateway.pid` and daemon output is written to `DATA_DIR/run/gateway.log`.
 * **Windows Note:** On Windows, `9routerx stop` uses `TerminateProcess` (which skips graceful in-flight drain). For a graceful drain on Windows, trigger **Shutdown** from the web dashboard or use `9routerx restart`.
 
-### Running with Docker (GHCR)
+### Running with Docker (GHCR or Docker Hub)
+
+Pull from either registry. GHCR is canonical; Docker Hub mirrors the same multi-arch manifest when the optional mirror is enabled:
+
+```bash
+docker pull ghcr.io/yanstd888/9routerx:latest   # canonical
+docker pull yanstd888/9routerx:latest            # Docker Hub mirror
+```
 
 Run 9RouterX in a container with persistent SQLite storage. The explicit host setting makes the published port reachable; replace the password placeholder and keep authentication enabled:
 
