@@ -131,11 +131,27 @@ func (r *Repo) GetConnectionSealed(id, field string) (wrappedDEK, ciphertext str
 // never reads the row first: two background writers race on this table, and a
 // read-modify-write here would let one clobber the other's column.
 func (r *Repo) SetConnectionSealed(id, field, wrappedDEK, ciphertext string) error {
+	return setConnectionSealed(r.db, id, field, wrappedDEK, ciphertext)
+}
+
+// SetConnectionSealedTx is SetConnectionSealed inside a caller's transaction.
+// A restore inserts the connection and re-seals its credentials in one
+// transaction: writing through r.db would either block on the open write
+// transaction or land outside it and survive a rollback.
+func (r *Repo) SetConnectionSealedTx(tx *sql.Tx, id, field, wrappedDEK, ciphertext string) error {
+	return setConnectionSealed(tx, id, field, wrappedDEK, ciphertext)
+}
+
+type execer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+func setConnectionSealed(e execer, id, field, wrappedDEK, ciphertext string) error {
 	cols, known := slotColumns[field]
 	if !known {
 		return fmt.Errorf("set connection sealed %s: unknown slot %q", id, field)
 	}
-	res, err := r.db.Exec(
+	res, err := e.Exec(
 		`UPDATE providerConnections SET `+cols[0]+` = ?, `+cols[1]+` = ?, updatedAt = ? WHERE id = ?`,
 		wrappedDEK, ciphertext, nowUTC(), id)
 	if err != nil {

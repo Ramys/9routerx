@@ -1511,5 +1511,9 @@
   "Unverified": "Belum terverifikasi",
   "Retired": "Dihentikan",
   "Add key": "Tambah kunci",
-  "Add provider": "Tambah provider"
+  "Add provider": "Tambah provider",
+  "Backups now include provider credentials in encrypted form. Restoring them needs the source machine key (set as ROUTER_MASTER_KEY_PREVIOUS) or a matching destination key.": "Backup kini berisi kredensial provider dalam bentuk terenkripsi. Untuk memulihkannya perlu key mesin asal (set sebagai ROUTER_MASTER_KEY_PREVIOUS) atau key tujuan yang cocok.",
+  "Some credentials are still encrypted with another machine's key. Set that machine's ROUTER_MASTER_KEY, restore again, then re-seal from the vault page.": "Sebagian kredensial masih terenkripsi dgn key mesin lain. Set ROUTER_MASTER_KEY mesin asal, restore ulang, lalu re-seal dari halaman vault.",
+  "Credentials are currently plaintext. Set ROUTER_MASTER_KEY, then re-seal from the vault page.": "Kredensial saat ini plaintext. Set ROUTER_MASTER_KEY, lalu re-seal dari halaman vault.",
+  "Dismiss": "Tutup"
 }

@@ -347,7 +347,8 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSON(w, http.StatusOK, report)
 		return
 	}
-	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
+	report["success"] = true
+	handlerutil.WriteJSON(w, http.StatusOK, report)
 }
 
 // HandleProxyTest handles POST /api/settings/proxy-test: HEAD a test URL
@@ -707,19 +708,146 @@ func readSettingsSecrets(tx *sql.Tx) (map[string]any, error) {
 	return secrets, nil
 }
 
+// ConnectionSecretExport carries the three sealed column pairs for one
+// provider connection. The values are opaque TEXT copied verbatim: the backup
+// must never hold a decrypted credential, and a restore may run on a machine
+// whose key differs from the source's.
+type ConnectionSecretExport struct {
+	ID                string `json:"id"`
+	SecretWrappedDEK  string `json:"secretWrappedDEK"`
+	SecretCiphertext  string `json:"secretCiphertext"`
+	TokenWrappedDEK   string `json:"tokenWrappedDEK"`
+	TokenCiphertext   string `json:"tokenCiphertext"`
+	RefreshWrappedDEK string `json:"refreshWrappedDEK"`
+	RefreshCiphertext string `json:"refreshCiphertext"`
+}
+
+// slots returns the non-empty sealed pairs in the fixed vault order.
+func (c ConnectionSecretExport) slots() []struct{ name, wrapped, ciphertext string } {
+	out := []struct{ name, wrapped, ciphertext string }{}
+	for _, s := range []struct{ name, wrapped, ciphertext string }{
+		{db.SlotSecret, c.SecretWrappedDEK, c.SecretCiphertext},
+		{db.SlotToken, c.TokenWrappedDEK, c.TokenCiphertext},
+		{db.SlotRefresh, c.RefreshWrappedDEK, c.RefreshCiphertext},
+	} {
+		if s.wrapped != "" || s.ciphertext != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// parseConnectionSecrets reads the optional sealed-credential section. Older
+// backups have none, and a malformed entry is skipped rather than failing the
+// whole restore.
+func parseConnectionSecrets(payload map[string]any) []ConnectionSecretExport {
+	items, _ := payload["connectionSecrets"].([]any)
+	out := make([]ConnectionSecretExport, 0, len(items))
+	for _, item := range items {
+		row, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		id := stringValue(row["id"])
+		if id == "" {
+			continue
+		}
+		out = append(out, ConnectionSecretExport{
+			ID:                id,
+			SecretWrappedDEK:  stringValue(row["secretWrappedDEK"]),
+			SecretCiphertext:  stringValue(row["secretCiphertext"]),
+			TokenWrappedDEK:   stringValue(row["tokenWrappedDEK"]),
+			TokenCiphertext:   stringValue(row["tokenCiphertext"]),
+			RefreshWrappedDEK: stringValue(row["refreshWrappedDEK"]),
+			RefreshCiphertext: stringValue(row["refreshCiphertext"]),
+		})
+	}
+	return out
+}
+
+// restoreConnectionSecrets re-seals each backed-up slot under this install's
+// key. A slot that cannot be opened is kept verbatim: losing it would be worse
+// than leaving it encrypted with the source machine's key, because the source
+// key can still be supplied on a later restore.
+func (h *DashboardHandler) restoreConnectionSecrets(tx *sql.Tx, entries []ConnectionSecretExport, dryRun bool) (slots, reSealed, wouldReSeal, unreadable int) {
+	v := h.Repo.Vault()
+	enabled := v != nil && v.Enabled()
+	for _, entry := range entries {
+		entryUnreadable := 0
+		for _, slot := range entry.slots() {
+			slots++
+			if dryRun {
+				if enabled {
+					if _, err := v.Open(slot.wrapped, slot.ciphertext); err == nil {
+						wouldReSeal++
+						continue
+					}
+				}
+				entryUnreadable++
+				unreadable++
+				continue
+			}
+
+			if enabled {
+				plain, err := v.Open(slot.wrapped, slot.ciphertext)
+				if err == nil {
+					wrapped, ciphertext, sealErr := v.Seal(plain)
+					if sealErr == nil {
+						if writeErr := h.Repo.SetConnectionSealedTx(tx, entry.ID, slot.name, wrapped, ciphertext); writeErr == nil {
+							reSealed++
+							continue
+						}
+					}
+				}
+			}
+
+			entryUnreadable++
+			unreadable++
+			if err := h.Repo.SetConnectionSealedTx(tx, entry.ID, slot.name, slot.wrapped, slot.ciphertext); err != nil {
+				log.Warn("vault", "restore could not keep an encrypted credential", "connection", entry.ID, "slot", slot.name, "error", err)
+			}
+		}
+		if entryUnreadable > 0 {
+			log.Warn("vault", "restored credential is still encrypted with another machine's key",
+				"connection", entry.ID, "slots", entryUnreadable)
+		}
+	}
+	return slots, reSealed, wouldReSeal, unreadable
+}
+
+// protectExportSlot keeps plaintext out of a backup. A sealed column normally
+// holds a wrapped DEK plus ciphertext; a ciphertext-only slot is the vault's
+// legacy plaintext passthrough. Re-seal it when this install has a key, and drop
+// it otherwise (a no-vault backup keeps credentials in the data column).
+func protectExportSlot(h *DashboardHandler, wrapped, ciphertext string) (string, string, error) {
+	if wrapped != "" || ciphertext == "" {
+		return wrapped, ciphertext, nil
+	}
+	v := h.Repo.Vault()
+	if v == nil || !v.Enabled() {
+		return "", "", nil
+	}
+	newWrapped, newCiphertext, err := v.Seal(ciphertext)
+	if err != nil {
+		return "", "", fmt.Errorf("seal exported credential: %w", err)
+	}
+	return newWrapped, newCiphertext, nil
+}
+
 // databaseExport is the backup payload shape shared with the Next dashboard so
 // a backup taken on one runtime restores on the other.
 type databaseExport struct {
-	Settings            map[string]any   `json:"settings,omitempty"`
-	ProviderConnections []map[string]any `json:"providerConnections"`
-	ProviderNodes       []map[string]any `json:"providerNodes"`
-	ProxyPools          []map[string]any `json:"proxyPools"`
-	APIKeys             []map[string]any `json:"apiKeys"`
-	Combos              []map[string]any `json:"combos"`
-	ModelAliases        map[string]any   `json:"modelAliases"`
-	CustomModels        []any            `json:"customModels"`
-	MitmAlias           map[string]any   `json:"mitmAlias"`
-	Pricing             map[string]any   `json:"pricing"`
+	Settings            map[string]any           `json:"settings,omitempty"`
+	ProviderConnections []map[string]any         `json:"providerConnections"`
+	ConnectionSecrets   []ConnectionSecretExport `json:"connectionSecrets,omitempty"`
+	ProviderNodes       []map[string]any         `json:"providerNodes"`
+	ProxyPools          []map[string]any         `json:"proxyPools"`
+	APIKeys             []map[string]any         `json:"apiKeys"`
+	Combos              []map[string]any         `json:"combos"`
+	ModelAliases        map[string]any           `json:"modelAliases"`
+	CustomModels        []any                    `json:"customModels"`
+	MitmAlias           map[string]any           `json:"mitmAlias"`
+	Pricing             map[string]any           `json:"pricing"`
 }
 
 // queryer is the read surface shared by *sql.DB and *sql.Tx, so the export
@@ -772,6 +900,37 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 	for _, row := range out.ProviderConnections {
 		mergeDataColumn(row, "id", "provider", "authType", "name", "email", "priority", "isActive", "createdAt", "updatedAt")
 		normalizeBool(row, "isActive")
+	}
+
+	secrets, err := selectRows(tx,
+		`SELECT id, secretWrappedDEK, secretCiphertext, tokenWrappedDEK, tokenCiphertext, refreshWrappedDEK, refreshCiphertext FROM providerConnections`)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range secrets {
+		entry := ConnectionSecretExport{ID: stringValue(row["id"])}
+		entry.SecretWrappedDEK = stringValue(row["secretWrappedDEK"])
+		entry.SecretCiphertext = stringValue(row["secretCiphertext"])
+		entry.TokenWrappedDEK = stringValue(row["tokenWrappedDEK"])
+		entry.TokenCiphertext = stringValue(row["tokenCiphertext"])
+		entry.RefreshWrappedDEK = stringValue(row["refreshWrappedDEK"])
+		entry.RefreshCiphertext = stringValue(row["refreshCiphertext"])
+		entry.SecretWrappedDEK, entry.SecretCiphertext, err = protectExportSlot(h, entry.SecretWrappedDEK, entry.SecretCiphertext)
+		if err != nil {
+			return nil, err
+		}
+		entry.TokenWrappedDEK, entry.TokenCiphertext, err = protectExportSlot(h, entry.TokenWrappedDEK, entry.TokenCiphertext)
+		if err != nil {
+			return nil, err
+		}
+		entry.RefreshWrappedDEK, entry.RefreshCiphertext, err = protectExportSlot(h, entry.RefreshWrappedDEK, entry.RefreshCiphertext)
+		if err != nil {
+			return nil, err
+		}
+		if len(entry.slots()) == 0 {
+			continue
+		}
+		out.ConnectionSecrets = append(out.ConnectionSecrets, entry)
 	}
 
 	if out.ProviderNodes, err = selectRows(tx,
@@ -961,6 +1120,12 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		}
 	}
 
+	// The sealed pairs are restored in the same transaction as the rows they
+	// belong to: SetConnectionSealedTx is a pure UPDATE, so it must see the
+	// INSERT above and must roll back with it.
+	connectionSecrets := parseConnectionSecrets(payload)
+	secretSlots, reSealed, wouldReSeal, unreadableSecrets := h.restoreConnectionSecrets(tx, connectionSecrets, dryRun)
+
 	nodes, _ := payload["providerNodes"].([]any)
 	for _, item := range nodes {
 		n, ok := item.(map[string]any)
@@ -1098,6 +1263,14 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 
 	report := importReport(payload)
 	report["warnings"] = headerLimitWarnings(payload)
+	report["vaultRestore"] = map[string]any{
+		"fromBackup":     len(connectionSecrets) > 0,
+		"slots":          secretSlots,
+		"reSealed":       reSealed,
+		"wouldReSeal":    wouldReSeal,
+		"unreadable":     unreadableSecrets,
+		"needsSourceKey": unreadableSecrets > 0,
+	}
 	if dryRun {
 		// Roll back rather than commit: the deferred Rollback above is what
 		// undoes every statement, so the report describes real work that was
@@ -1107,6 +1280,13 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
+	}
+	if len(connectionSecrets) > 0 {
+		if _, plaintext, err := h.Repo.VaultCounts(ctx); err == nil {
+			report["vaultRestore"].(map[string]any)["plaintextCount"] = plaintext
+		} else {
+			log.Warn("vault", "restore could not read the vault status", "error", err)
+		}
 	}
 	// The restore replaced apiKeys wholesale, so cached verifications may
 	// belong to keys it deleted, disabled or rewrote. Drop them now: the
@@ -1396,6 +1576,12 @@ func stringDefault(v any, fallback any) any {
 		return s
 	}
 	return fallback
+}
+
+// stringValue narrows a decoded JSON value to a string, empty when absent.
+func stringValue(v any) string {
+	s, _ := v.(string)
+	return s
 }
 
 // nowISO returns a UTC RFC3339 timestamp for rows missing one.

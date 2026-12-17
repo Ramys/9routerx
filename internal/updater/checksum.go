@@ -130,22 +130,32 @@ func fetchChecksumManifest(ctx context.Context, manifestURL string) ([]byte, err
 	if err := assertUpdateHopAllowed(manifestURL, updateAllowLocal()); err != nil {
 		return nil, fmt.Errorf("%s URL: %w", checksumsAssetName, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build checksum request: %w", err)
-	}
-	resp, err := guardedUpdateClient(10 * time.Second).Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", checksumsAssetName, err)
-	}
-	defer resp.Body.Close()
+	body, err := fetchBodyWithRetry(ctx, checksumsAssetName, checkRetryDelays, func(ctx context.Context) ([]byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("build checksum request: %w", err)
+		}
+		resp, err := guardedUpdateClient(0).Do(req)
+		if err != nil {
+			return nil, classifyTransportError(fmt.Errorf("fetch %s: %w", checksumsAssetName, err))
+		}
+		defer func() { _ = resp.Body.Close() }()
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s HTTP %d", checksumsAssetName, resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if resp.StatusCode != http.StatusOK {
+			err := fmt.Errorf("%s HTTP %d", checksumsAssetName, resp.StatusCode)
+			if statusIsTransient(resp.StatusCode) {
+				return nil, retryable(err)
+			}
+			return nil, err
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return nil, retryable(fmt.Errorf("read %s: %w", checksumsAssetName, err))
+		}
+		return body, nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", checksumsAssetName, err)
+		return nil, err
 	}
 	return body, nil
 }
@@ -232,7 +242,12 @@ func guardedUpdateTransport() *http.Transport {
 		},
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = nil
+	if updateUseProxy() {
+		transport.Proxy = http.ProxyFromEnvironment
+	} else {
+		transport.Proxy = nil
+	}
+	transport.ResponseHeaderTimeout = 15 * time.Second
 	transport.DialContext = dialer.DialContext
 	return transport
 }
