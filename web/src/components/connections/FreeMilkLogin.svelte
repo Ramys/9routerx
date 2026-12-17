@@ -100,7 +100,7 @@
       </p>
       <ul class="list-disc space-y-1 pl-5 text-text-muted">
         <li>Halaman pengalihan yang gagal terbuka atau kosong itu normal; jangan ulangi login karena itu.</li>
-        <li>Salin URL pengalihan dari riwayat browser (cari <code>oauth2callback</code>), atau dari DevTools → Network dengan Preserve log dicentang: buka baris failed <code>ERR_UNKNOWN_URL_SCHEME</code>, lalu Copy link address.</li>
+        <li>Salin URL pengalihan dari riwayat browser (cari <code>oauth2callback</code>), atau buka DevTools → Network dan centang Preserve log di tab Google sebelum menyelesaikan login: setelah redirect gagal, buka baris failed <code>ERR_UNKNOWN_URL_SCHEME</code>, lalu Copy link address.</li>
         <li>Tempel maksimal 10 menit sejak klik login; sesi kedaluwarsa setelah itu.</li>
         <li>Klik "Selesaikan login" sekali saja.</li>
       </ul>
