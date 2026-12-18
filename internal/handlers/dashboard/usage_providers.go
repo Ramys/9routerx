@@ -81,7 +81,7 @@ func fetchProviderUsage(ctx context.Context, provider string, data map[string]an
 		return fetchOllamaUsage(ctx, apiKey), true
 	case "qoder":
 		return fetchQoderUsage(ctx, firstNonEmptyStr(accessToken, apiKey)), true
-	case "qoder-cn":
+	case "qoder-cn", "qoder-team":
 		return fetchQoderUsageAt(ctx, firstNonEmptyStr(accessToken, apiKey), "https://openapi.qoder.com.cn/api/v2/quota/usage"), true
 	case "codebuddy-intl", "codebuddy-cn":
 		return fetchCodeBuddyUsage(ctx, provider, accessToken, apiKey), true
