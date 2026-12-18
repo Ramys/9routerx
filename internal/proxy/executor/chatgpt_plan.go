@@ -45,7 +45,7 @@ func ForwardChatGPTPlan(w http.ResponseWriter, req *Request) error {
 	if err != nil {
 		return fmt.Errorf("ForwardChatGPTPlan: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return handleCodexStream(w, req, resp.Body)
 }
 
