@@ -47,10 +47,10 @@ func TestFitToolNames_HistoryOnlyLongNames(t *testing.T) {
 	}
 
 	cases := []struct {
-		name      string
-		body      string
-		noTokens  []string // quoted tokens the fixture must not contain
-		extract   func(t *testing.T, got map[string]any) string
+		name     string
+		body     string
+		noTokens []string // quoted tokens the fixture must not contain
+		extract  func(t *testing.T, got map[string]any) string
 	}{
 		{
 			name:     "tool result with tool_call_id, no declaration tokens",
