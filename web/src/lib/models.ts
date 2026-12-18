@@ -318,7 +318,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "mistral": "mistral",
   "mmf": "mmf",
   "muse": "muse",
-  "muse-web": "mweb",
+  "yiyan-web": "mweb",
   "nan": "nan",
   "tinyfish": "tinyfish",
   "morph": "morph",
@@ -8351,7 +8351,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "MiMo Auto"
     }
   ],
-  "muse-web": [
+  "yiyan-web": [
     {
       "id": "ernie-4.0",
       "name": "ERNIE 4.0"

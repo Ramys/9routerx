@@ -82,7 +82,7 @@ var (
 )
 
 // ForwardMetaWeb handles chat completions for Meta AI via web session.
-// Distinct from muse (Meta Model API) and muse-web (Baidu Yiyan/ERNIE).
+// Distinct from muse (Meta Model API) and yiyan-web (Baidu Yiyan/ERNIE).
 func ForwardMetaWeb(w http.ResponseWriter, req *Request) error {
 	if !CheckWebExecutorAllowed(w, "meta-web") {
 		return &proxy.UpstreamError{

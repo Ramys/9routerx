@@ -12,7 +12,7 @@ import (
 )
 
 // FASE 10.0 web-executor session pool: the dashboard reads one status line
-// per web-session executor (deepseek-web, gemini-web, chatgpt-web, muse-web),
+// per web-session executor (deepseek-web, gemini-web, chatgpt-web, yiyan-web),
 // flips the per-provider settings switch, and triggers a manual validation
 // pass. The pool itself and the 15-minute job live in internal/webexec; this
 // file is the wire surface.

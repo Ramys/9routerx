@@ -142,7 +142,7 @@
     'deepseek-web': 'DeepSeek',
     'gemini-web': 'Gemini',
     'chatgpt-web': 'ChatGPT',
-    'muse-web': 'Baidu Yiyan',
+    'yiyan-web': 'Baidu Yiyan',
     'meta-web': 'Meta AI',
     'musat-web': 'Muse',
   }

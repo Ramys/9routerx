@@ -8,6 +8,8 @@ package providers
 // dangling, by design): "cweb" → chatgpt-web, "uc" → uc-web, and
 // "veo-free" → veoaifree-web. ResolveAlias returns unknown aliases unchanged,
 // and the web executor for each of these targets ships in the weblogin layer.
+// muse-web is the pre-rename id for Baidu Yiyan/ERNIE and stays a compatibility
+// entrance for saved model ids and stored connections.
 var ProviderAliasMap = map[string]string{
 	"veap":           "volcengine-agent-plan",
 	"vecp":           "volcengine-coding-plan",
@@ -92,7 +94,8 @@ var ProviderAliasMap = map[string]string{
 	"gq":             "groq",
 	"grok-build":     "grok-cli",
 	"gw":             "grok-web",
-	"mweb":           "muse-web",
+	"mweb":           "yiyan-web",
+	"muse-web":       "yiyan-web",
 	"maweb":          "meta-web",
 	"musat":          "musat-web",
 	"uc":             "uc-web",

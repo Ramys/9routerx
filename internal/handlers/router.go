@@ -171,7 +171,7 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	// the provider itself stays opt-in behind CLAUDE_WEB_ENABLED).
 	r.Post("/api/providers/claude-web/browser-login", dashH.HandleClaudeWebBrowserLogin)
 	// B: the generic web-login flows for every provider with a WebLoginConfig
-	// (grok-web, perplexity-web, chatgpt-web, muse-web). Providers without a
+	// (grok-web, perplexity-web, chatgpt-web, yiyan-web). Providers without a
 	// config answer 404 by name; the concrete gemini/deepseek mounts above
 	// keep winning their segments.
 	r.Post("/api/providers/{id}/browser-login", dashH.HandleProviderWebBrowserLogin)

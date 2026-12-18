@@ -489,15 +489,15 @@ var KnownProviders = map[string]ProviderConfig{
 			"x-api-version": "1.0.0",
 		},
 	},
-	// muse-web: Baidu Muse Spark via web session (port(serenhope) TASK-5.3).
+	// yiyan-web: Baidu Yiyan/ERNIE via web session (formerly muse-web).
 	// Distinct from Meta Model API above. Disabled by default via ENABLE_WEB_EXECUTORS.
-	"muse-web": {
+	"yiyan-web": {
 		BaseURL:    "https://yiyan.baidu.com/eb/chat/conversation/v2",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
 	// meta-web: Meta AI (meta.ai) via web session. Distinct from muse
-	// (Meta Model API) and muse-web (Baidu Yiyan). Chat gated behind
+	// (Meta Model API) and yiyan-web (Baidu Yiyan). Chat gated behind
 	// ENABLE_WEB_EXECUTORS. BaseURL is the GraphQL endpoint; chat uses
 	// it for warmup/mode-switch before the WS chat lane (E3).
 	"meta-web": {
