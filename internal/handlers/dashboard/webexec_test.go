@@ -132,7 +132,7 @@ func TestHandleToggleWebExec(t *testing.T) {
 		{name: "enables deepseek-web", provider: webexec.ProviderDeepSeek, enabled: true, wantCode: http.StatusOK},
 		{name: "disables gemini-web", provider: webexec.ProviderGemini, enabled: false, wantCode: http.StatusOK},
 		{name: "enables chatgpt-web", provider: webexec.ProviderChatGPT, enabled: true, wantCode: http.StatusOK},
-		{name: "enables muse-web", provider: webexec.ProviderMuse, enabled: true, wantCode: http.StatusOK},
+		{name: "enables yiyan-web", provider: webexec.ProviderYiyan, enabled: true, wantCode: http.StatusOK},
 		{name: "enables musat-web", provider: webexec.ProviderMusat, enabled: true, wantCode: http.StatusOK},
 		{name: "unknown provider is refused", provider: "claude", enabled: true, wantCode: http.StatusBadRequest},
 	}

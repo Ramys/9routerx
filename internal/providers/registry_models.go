@@ -375,7 +375,7 @@ var ProviderModels = map[string][]string{
 	"minimax-code-global":  {"MiniMax-M3.1-Flash-Preview", "MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"},
 	"mistral":              {"mistral-large-latest", "codestral-latest", "mistral-medium-latest", "mistral-embed"},
 	"muse":                 {"muse-spark-1.3", "muse-spark-1.2", "muse-spark-1.1", "muse-spark-1.3-contributor", "muse-spark-1.2-contributor"},
-	"muse-web":             {"ernie-4.0", "ernie-3.5", "muse-spark", "auto"},
+	"yiyan-web":            {"ernie-4.0", "ernie-3.5", "muse-spark", "auto"},
 	"musat-web":            {"muse-chat", "muse-image", "muse-video"},
 	"meta-web":             {"muse-spark", "muse-spark-thinking", "muse-spark-contemplating"},
 	"mmf":                  {"mimo-auto"},

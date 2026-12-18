@@ -175,9 +175,9 @@ func TestMuseMetaRemainsDistinct(t *testing.T) {
 	if metaExec == nil {
 		t.Fatal("executor for 'muse' (Meta) not registered")
 	}
-	webExec := Get("muse-web")
+	webExec := Get("yiyan-web")
 	if webExec == nil {
-		t.Fatal("executor for 'muse-web' (Baidu) not registered")
+		t.Fatal("executor for 'yiyan-web' (Baidu Yiyan, formerly muse-web) not registered")
 	}
 }
 

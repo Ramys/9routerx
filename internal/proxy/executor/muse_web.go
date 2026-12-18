@@ -24,13 +24,14 @@ const (
 	baiduMuseUserAgent  = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
 )
 
-// ForwardMuseWeb handles chat completions for Baidu Muse Spark via web session (port(serenhope) TASK-5.3).
+// ForwardMuseWeb handles chat completions for Baidu Yiyan/ERNIE via web session
+// (port(serenhope) TASK-5.3; provider id yiyan-web, formerly muse-web).
 // Distinct from Meta Model API in muse.go.
 func ForwardMuseWeb(w http.ResponseWriter, req *Request) error {
-	if !CheckWebExecutorAllowed(w, "muse-web") {
+	if !CheckWebExecutorAllowed(w, "yiyan-web") {
 		return &proxy.UpstreamError{
 			StatusCode: http.StatusForbidden,
-			Body:       []byte(`{"error":{"code":"web_executors_disabled","message":"muse-web is disabled by policy","type":"policy_error"}}`),
+			Body:       []byte(`{"error":{"code":"web_executors_disabled","message":"yiyan-web is disabled by policy","type":"policy_error"}}`),
 		}
 	}
 
@@ -40,17 +41,17 @@ func ForwardMuseWeb(w http.ResponseWriter, req *Request) error {
 		Stream   bool                       `json:"stream"`
 	}
 	if err := json.Unmarshal(req.Body, &parsed); err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "muse-web: invalid request body")
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "yiyan-web: invalid request body")
 		return err
 	}
 
 	sessionCookie := resolveBaiduMuseToken(req)
 	if sessionCookie == "" {
 		handlerutil.WriteJSONErrorCode(w, http.StatusUnauthorized, "missing_session",
-			"muse-web: missing Baidu session cookie (BDUSS or BAIDUID)")
+			"yiyan-web: missing Baidu session cookie (BDUSS or BAIDUID)")
 		return &proxy.UpstreamError{
 			StatusCode: http.StatusUnauthorized,
-			Body:       []byte(`{"error":{"code":"missing_session","message":"muse-web: missing session cookie","type":"auth_error"}}`),
+			Body:       []byte(`{"error":{"code":"missing_session","message":"yiyan-web: missing session cookie","type":"auth_error"}}`),
 		}
 	}
 
@@ -63,7 +64,8 @@ func ForwardMuseWeb(w http.ResponseWriter, req *Request) error {
 	if model == "" || model == "auto" {
 		model = "muse-spark"
 	}
-	model = strings.TrimPrefix(model, "muse-web/")
+	model = strings.TrimPrefix(model, "yiyan-web/")
+	model = strings.TrimPrefix(model, "muse-web/") // legacy id kept as an entrance
 	model = strings.TrimPrefix(model, "mweb/")
 
 	prompt := renderBaiduMusePrompt(parsed.Messages)
@@ -82,7 +84,7 @@ func ForwardMuseWeb(w http.ResponseWriter, req *Request) error {
 
 	payloadBytes, err := json.Marshal(payload, json.Deterministic(true))
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "muse-web: marshal error")
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "yiyan-web: marshal error")
 		return err
 	}
 
@@ -118,14 +120,14 @@ func ForwardMuseWeb(w http.ResponseWriter, req *Request) error {
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		handlerutil.WriteJSONError(w, http.StatusBadGateway, "muse-web: upstream error: "+err.Error())
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "yiyan-web: upstream error: "+err.Error())
 		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
-		handlerutil.WriteJSONError(w, resp.StatusCode, fmt.Sprintf("muse-web: upstream error %d: %s", resp.StatusCode, string(bodyBytes)))
+		handlerutil.WriteJSONError(w, resp.StatusCode, fmt.Sprintf("yiyan-web: upstream error %d: %s", resp.StatusCode, string(bodyBytes)))
 		return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: bodyBytes}
 	}
 
