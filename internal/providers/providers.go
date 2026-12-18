@@ -186,10 +186,10 @@ var modelsListURL = map[string]string{
 	// SuperToken is an OpenAI-compatible gateway; its catalogue is the
 	// standard /v1/models shape (the endpoint the chat lane already posts to).
 	"supertoken": "https://std.ai.id/v1/models",
-	"dahl":        "https://inference.dahl.global/v1/models",
-	"atria":       "https://api.atria-asi.ai/v1/models",
-	"agnes":       "https://apihub.agnes-ai.com/v1/models",
-	"bai":         "https://api.b.ai/v1/models",
+	"dahl":       "https://inference.dahl.global/v1/models",
+	"atria":      "https://api.atria-asi.ai/v1/models",
+	"agnes":      "https://apihub.agnes-ai.com/v1/models",
+	"bai":        "https://api.b.ai/v1/models",
 	// Meta's Model API refuses /v1/models without the protocol version header,
 	// so the live-catalog fetch carries it on top of the bearer token
 	// (upstream PROVIDER_MODELS_CONFIG.muse).
@@ -851,7 +851,7 @@ var KnownProviders = map[string]ProviderConfig{
 		ThinkingFormat: "openai",
 	},
 	"mimo-free": {
-		BaseURL:       "https://api.xiaomimimimo.com/api/free-ai/openai/chat",
+		BaseURL:       "https://api.xiaomimimo.com/api/free-ai/openai/chat",
 		AuthHeader:    "Authorization",
 		AuthScheme:    "bearer",
 		DefaultAPIKey: "mimo-dynamic",
@@ -2347,10 +2347,11 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 		StaticHeaders: map[string]string{
 			"originator": "codex_cli_rs",
-			"User-Agent": CodexCLIUserAgent,
+			"User-Agent": codexRegistryUserAgent(),
 			// Upstream sends `version` next to the User-Agent; the codex
-			// backend gates newer models on the pair.
-			"version": CodexCLIVersionHeader,
+			// backend gates newer models on the pair. The request path
+			// re-stamps both headers from CodexCLIVersion().
+			"version": codexRegistryVersion(),
 		},
 	},
 	"grok-cli": {

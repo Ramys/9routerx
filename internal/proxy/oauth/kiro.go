@@ -13,15 +13,13 @@ import (
 	"time"
 
 	"9routerx/proxy/internal/providers"
+	"9routerx/proxy/internal/proxy/kiroidentity"
 )
 
 func init() {
 	Register("kiro", refreshKiro)
 	Register("amazon-q", refreshKiro)
 }
-
-// Hourly rotating Kiro SDK identity (upstream kiroModels.js parity).
-var kiroSocialUA = "kiro-cli/1.0.0"
 
 // kiroRegionPattern guards the region interpolated into the IDC token URL.
 var kiroRegionPattern = regexp.MustCompile(`^[a-z]{2}-[a-z]+-[0-9]+$`)
@@ -75,6 +73,13 @@ func refreshKiroAWS(ctx context.Context, client *http.Client, refreshToken, acce
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	seed := refreshToken
+	if strings.TrimSpace(clientID) != "" {
+		seed = clientID
+	}
+	userAgent, amzUserAgent := kiroidentity.Headers(seed, "runtime")
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("x-amz-user-agent", amzUserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -135,7 +140,9 @@ func refreshKiroSocial(ctx context.Context, client *http.Client, refreshToken, a
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", kiroSocialUA)
+	userAgent, amzUserAgent := kiroidentity.Headers(refreshToken, "runtime")
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("x-amz-user-agent", amzUserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
