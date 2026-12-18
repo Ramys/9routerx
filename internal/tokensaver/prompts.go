@@ -334,6 +334,13 @@ func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 	if err := json.Unmarshal(body, &req); err != nil {
 		return body, false
 	}
+	// The JSON literal `null` decodes into a nil map with NO error; every
+	// write below would panic with "assignment to entry in nil map". There is
+	// nothing to merge a system prompt into, so report "unmodified" like the
+	// default branch does for a system field of an unsupported shape.
+	if req == nil {
+		return body, false
+	}
 
 	switch sys := req["system"].(type) {
 	case string:
