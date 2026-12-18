@@ -413,17 +413,19 @@ func streamGptmeResponse(w http.ResponseWriter, upstream io.Reader, model string
 		}
 	}
 
+	if streamErr != nil {
+		return streamErr
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("gptme: stream read: %w", err)
+	}
+
 	if isStream {
-		// A client that never sees [DONE] waits forever, so it is emitted even
-		// when the upstream stream ended early.
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 		if isFlusher {
 			flusher.Flush()
 		}
-		if streamErr != nil {
-			return streamErr
-		}
-		return scanner.Err()
+		return nil
 	}
 
 	fullText := accumulated.String()

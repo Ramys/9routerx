@@ -1215,7 +1215,7 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 	}
 
 	scanner := bufio.NewScanner(upstream)
-	scanner.Buffer(make([]byte, 256*1024), 256*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
 
 	var headersWritten bool
 
@@ -1291,6 +1291,10 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 		}
 	}
 
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("commandcode: stream read: %w", err)
+	}
+
 	if !headersWritten {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache")
@@ -1315,7 +1319,7 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 
 	translator.SetUsage(req.Ctx, commandcodeUsage(state))
 
-	return scanner.Err()
+	return nil
 }
 
 // commandcodeUsage builds the gateway's usage record: real upstream counts
