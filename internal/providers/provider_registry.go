@@ -2310,6 +2310,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		ModelsFetcher:     &Fetcher{URL: "https://api.greenpt.ai/v1/models", Type: "openai"},
 	},
+	"helbi": {
+		ID:            "helbi",
+		Name:          "Helbi",
+		Alias:         "helbi",
+		Category:      CategoryAPIKey,
+		AuthType:      "apikey",
+		Color:         "#E5336F",
+		Icon:          "bolt",
+		ServiceKinds:  []string{"llm"},
+		Website:       "https://helbi.id",
+		ModelsFetcher: &Fetcher{URL: "https://api.helbi.id/v1/models", Type: "openai"},
+	},
 	"helixmind": {
 		ID:                "helixmind",
 		Name:              "HelixMind",
