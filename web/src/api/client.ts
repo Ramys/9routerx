@@ -2453,6 +2453,23 @@ export const api = {
       `/api/oauth/codex/poll-status?state=${encodeURIComponent(state)}`
     ),
   codexStopProxy: () => request<{ success: boolean }>('/api/oauth/codex/stop-proxy'),
+  jetbrainsStartProxy: (params: { appPort: string; state: string; codeVerifier: string; redirectUri: string; name?: string }) => {
+    const q = new URLSearchParams({
+      app_port: params.appPort,
+      state: params.state,
+      code_verifier: params.codeVerifier,
+      redirect_uri: params.redirectUri,
+    })
+    if (params.name) q.set('name', params.name)
+    return request<{ success: boolean; serverSide?: boolean; port?: number; reason?: string }>(
+      `/api/oauth/jetbrains/start-proxy?${q.toString()}`
+    )
+  },
+  jetbrainsPollStatus: (state: string) =>
+    request<{ status: string; connectionId?: string; email?: string; error?: string }>(
+      `/api/oauth/jetbrains/poll-status?state=${encodeURIComponent(state)}`
+    ),
+  jetbrainsStopProxy: () => request<{ success: boolean }>('/api/oauth/jetbrains/stop-proxy'),
   openferenceStartProxy: (params: { appPort: string; state: string; codeVerifier: string; redirectUri: string }) => {
     const q = new URLSearchParams({ app_port: params.appPort, state: params.state, code_verifier: params.codeVerifier, redirect_uri: params.redirectUri })
     return request<{ success: boolean; reason?: string }>(`/api/oauth/openference/start-proxy?${q.toString()}`)

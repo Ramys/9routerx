@@ -1141,6 +1141,25 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:            &Notice{SignupURL: "https://openference.com"},
 		ModelsFetcher:     &Fetcher{URL: "https://api.openference.com/v1/models", Type: "openai"},
 	},
+	"jetbrains": {
+		// JetBrains AI Assistant / Junie CLI OAuth PKCE (xrouter registry
+		// jetbrains.js). Login provisions a Grazie Lite license JWT; the
+		// inference lane authenticates with that JWT, not the access token.
+		// One free model, gpt-6-luna, on a 1.05M context window.
+		ID:           "jetbrains",
+		Name:         "JetBrains AI (Grazie)",
+		Alias:        "jb",
+		Category:     CategoryOAuth,
+		AuthType:     "oauth",
+		Color:        "#7FFA8F",
+		Icon:         "terminal",
+		Priority:     95,
+		ServiceKinds: []string{"llm"},
+		Website:      "https://www.jetbrains.com/ai/",
+		Usage:        true,
+		AuthHint:     "Sign in with your JetBrains account (OAuth PKCE). The login redirects to http://localhost:62345/ — approve in the browser and return to the dashboard; paste the callback URL if the browser does not hand it back automatically.",
+		Notice:       &Notice{SignupURL: "https://account.jetbrains.com"},
+	},
 	"workbuddy": {
 		// Tencent WorkBuddy — a separate product from CodeBuddy CN (own host
 		// www.workbuddy.ai and account system; a CodeBuddy account does not

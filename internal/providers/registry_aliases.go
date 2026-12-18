@@ -70,6 +70,7 @@ var RegistryAliases = map[string]string{
 	"hyperbolic":           "hyp",
 	"iflow":                "if",
 	"jina-ai":              "jina",
+	"jetbrains":            "jb",
 	"kilo-gateway":         "kgw",
 	"kilocode":             "kc",
 	"kiro":                 "kr",

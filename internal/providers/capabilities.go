@@ -904,6 +904,11 @@ var providerCapabilities = map[string]map[string]Capabilities{
 		"gpt-6-luna":    {ContextWindow: 1050000},
 		"gpt-6-1-terra": {ContextWindow: 1050000},
 	},
+	// jetbrains: the Grazie Lite lane serves one free model with xrouter's
+	// declared 1.05M input window and a 128K response budget.
+	"jetbrains": {
+		"gpt-6-luna": {ContextWindow: 1050000, MaxOutput: 128000},
+	},
 	// musat-web: the muse.ai web-session lane. Capabilities are the minimal
 	// honest set for the Muse chat model the UI serves; the wire is shaped for
 	// chat text, so vision and tool-calling stay off until the protocol is

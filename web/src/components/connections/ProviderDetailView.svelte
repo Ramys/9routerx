@@ -1580,6 +1580,16 @@
         } else {
           oauthError = 'The local login listener could not start. After signing in, paste the callback URL here to complete authorization.'
         }
+      } else if (providerId === 'jetbrains') {
+        const proxy = await api.jetbrainsStartProxy({ appPort: window.location.port || (window.location.protocol === 'https:' ? '443' : '80'), state: pkceState, codeVerifier: pkceCodeVerifier, redirectUri: pkceRedirectUri })
+        if (proxy.success) {
+          stopCodexPoll()
+          codexPollTimer = setInterval(pollJetBrainsStatus, 1500)
+        } else {
+          oauthError = proxy.reason === 'port_busy'
+            ? 'Port 62345 is in use; close the conflicting process or paste the callback URL here.'
+            : 'The local login listener could not start. After signing in, paste the callback URL here to complete authorization.'
+        }
       }
       rememberPending({
         state: pkceState,
@@ -1662,6 +1672,22 @@
     }
   }
 
+  async function pollJetBrainsStatus() {
+    try {
+      const res = await api.jetbrainsPollStatus(pkceState)
+      if (res.status === 'done') {
+        stopCodexPoll()
+        showOAuthModal = false
+        onRefresh()
+      } else if (res.status === 'error' || res.status === 'unknown') {
+        stopCodexPoll()
+        oauthError = res.error || 'The local listener is unavailable. Paste the callback URL to complete authorization.'
+      }
+    } catch {
+      // A transient network failure leaves manual callback exchange available.
+    }
+  }
+
   async function startDevinBrowserLogin() {
     oauthError = null
     try {
@@ -1707,6 +1733,8 @@
       void api.codexStopProxy().catch(() => {})
     } else if (providerId === 'openference') {
       void api.openferenceStopProxy().catch(() => {})
+    } else if (providerId === 'jetbrains') {
+      void api.jetbrainsStopProxy().catch(() => {})
     } else if (providerId === 'devin-desktop') {
       void api.devinStopProxy(pkceState).catch(() => {})
     }

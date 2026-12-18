@@ -186,6 +186,15 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		authHeader: "Authorization", authPrefix: "Bearer ",
 		extraHeaders: map[string]string{"User-Agent": "9Router", "Accept": "application/vnd.github+json"},
 	},
+	// JetBrains' models endpoint is the licence check: the Grazie JWT rides in
+	// a custom header (no bearer prefix) and 401/403 means it expired or was
+	// revoked. The probe swaps in the stored grazieJwt for the OAuth token.
+	"jetbrains": {
+		url: providers.JetBrainsModelsURL, method: http.MethodGet,
+		authHeader:   "Grazie-Authenticate-JWT",
+		extraHeaders: map[string]string{"Grazie-Agent": `{"name":"Pulse","version":"1"}`, "Accept": "application/json"},
+		refreshable:  true,
+	},
 	"iflow": {
 		buildURL: func(token string) string {
 			return "https://iflow.cn/api/oauth/getUserInfo?accessToken=" + url.QueryEscape(token)
@@ -651,6 +660,14 @@ func (h *DashboardHandler) probeOAuthConnection(ctx context.Context, conn *model
 		}
 		accessToken = tokens.AccessToken
 		refreshed = true
+	}
+
+	if provider == "jetbrains" {
+		// Inference authenticates with the Grazie license JWT, not the OAuth
+		// access token, so the probe must present the same credential.
+		if jwt, _ := data.ProviderSpecificData["grazieJwt"].(string); jwt != "" {
+			accessToken = jwt
+		}
 	}
 
 	if cfg.checkExpiry {

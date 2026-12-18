@@ -17,6 +17,7 @@ import (
 
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
+	"9routerx/proxy/internal/providers"
 )
 
 // pkceConfig describes a standard OAuth2 authorization_code+PKCE provider.
@@ -169,6 +170,22 @@ var pkceProviders = map[string]*pkceConfig{
 		emailFromIDTok:   true,
 		fixedRedirectURI: openferenceRedirectURI,
 		fixedPort:        openferenceLoopbackPort,
+	},
+	// jetbrains: JetBrains AI Assistant / Junie CLI public PKCE client
+	// (xrouter src/lib/oauth/providers/jetbrains.js). The loopback callback
+	// is pinned to localhost:62345 with path "/" and the inference lane uses
+	// the Grazie Lite JWT provisioned after the token exchange.
+	"jetbrains": {
+		providers:        []string{"jetbrains"},
+		clientID:         providers.JetBrainsOAuthClientID,
+		authorizeURL:     providers.JetBrainsAuthorizeURL,
+		tokenURL:         providers.JetBrainsTokenURL,
+		scope:            providers.JetBrainsScope,
+		connPrefix:       "jb-",
+		display:          "JetBrains AI (Grazie)",
+		emailFromIDTok:   true,
+		fixedRedirectURI: providers.JetBrainsLoopbackRedirect,
+		fixedPort:        providers.JetBrainsLoopbackPort,
 	},
 }
 
@@ -336,6 +353,9 @@ func resolvePKCEExchange(body pkceExchangeBody, r *http.Request) (*pkceExchange,
 	code := body.Code
 	if i := strings.Index(code, "#"); i >= 0 { // Claude appends state after #
 		code = code[:i]
+	}
+	if body.Provider == "jetbrains" { // accepts a pasted callback URL too
+		code = cleanJetBrainsCode(code)
 	}
 	if code == "" {
 		return nil, exchangeFail(http.StatusBadRequest, "missing code parameter")
@@ -531,6 +551,32 @@ func (ex *pkceExchange) buildConnectionData(ctx context.Context, tokens *pkceTok
 			extra["gitlabUser"] = u
 			extra["gitlabBaseUrl"] = ex.base
 		}
+	}
+
+	if ex.provider == "jetbrains" {
+		// The OAuth tokens alone cannot call the inference lane: exchange the
+		// id_token for the Grazie Lite license JWT (xrouter mapTokens). The
+		// exchange is best-effort, so a login still completes without it and
+		// a later refresh can provision it.
+		licenseID, grazieJWT := providers.ObtainJetBrainsLicense(ctx, nil, tokens.IDToken)
+		idClaims, _ := decodeJWTClaims(tokens.IDToken)
+		grazieClaims, _ := decodeJWTClaims(grazieJWT)
+		if email == "" {
+			email = firstNonEmpty(
+				rawJSONString(idClaims["email"]),
+				rawJSONString(grazieClaims["ownerEmail"]),
+				rawJSONString(idClaims["jbaLogin"]),
+				"jetbrains-user",
+			)
+		}
+		psd := map[string]any{"licenseId": firstNonEmpty(licenseID, "GZL")}
+		if grazieJWT != "" {
+			psd["grazieJwt"] = grazieJWT
+		}
+		if sub := rawJSONString(idClaims["sub"]); sub != "" {
+			psd["sub"] = sub
+		}
+		extra["providerSpecificData"] = psd
 	}
 
 	dataMap := map[string]any{"apiKey": tokens.AccessToken, "accessToken": tokens.AccessToken}
@@ -853,4 +899,28 @@ func rawJSONString(raw any) string {
 	default:
 		return fmt.Sprint(v)
 	}
+}
+
+// cleanJetBrainsCode accepts either the bare authorization code or the full
+// loopback callback URL the browser lands on (http://localhost:62345/?code=...),
+// matching xrouter's exchange cleanup so a pasted URL still works.
+func cleanJetBrainsCode(code string) string {
+	code = strings.TrimSpace(code)
+	if code == "" || (!strings.Contains(code, "://") && !strings.Contains(code, "code=") && !strings.HasPrefix(code, "/")) {
+		return code
+	}
+	raw := code
+	switch {
+	case strings.HasPrefix(raw, "http"):
+	case strings.HasPrefix(raw, "/"):
+		raw = "http://localhost" + raw
+	default:
+		raw = "http://localhost/" + raw
+	}
+	if u, err := url.Parse(raw); err == nil {
+		if v := u.Query().Get("code"); v != "" {
+			return v
+		}
+	}
+	return code
 }

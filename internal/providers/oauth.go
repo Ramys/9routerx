@@ -89,6 +89,13 @@ var KnownOAuthConfigs = map[string]OAuthClientConfig{
 		ClientSecret: envOr("OPENFERENCE_OAUTH_CLIENT_SECRET", ""),
 		TokenURL:     "https://openference.com/oauth/token",
 	},
+	"jetbrains": {
+		// Public PKCE client, no secret (xrouter oauth constants
+		// JETBRAINS_CONFIG / registry jetbrains.js).
+		ClientID:     envOr("JETBRAINS_OAUTH_CLIENT_ID", JetBrainsOAuthClientID),
+		ClientSecret: envOr("JETBRAINS_OAUTH_CLIENT_SECRET", ""),
+		TokenURL:     JetBrainsTokenURL,
+	},
 	"kimi-coding": {
 		ClientID:     envOr("KIMI_CODING_OAUTH_CLIENT_ID", ""),
 		ClientSecret: envOr("KIMI_CODING_OAUTH_CLIENT_SECRET", ""),
