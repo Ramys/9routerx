@@ -3212,6 +3212,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://chatgpt.com/codex",
 		Notice:       &Notice{SignupURL: "https://chatgpt.com/codex"},
 	},
+	"chatgpt": {
+		ID:                "chatgpt",
+		Name:              "ChatGPT",
+		Alias:             "cgpt",
+		Category:          CategoryOAuth,
+		Color:             "#10A37F",
+		Icon:              "smart_toy",
+		ServiceKinds:      []string{"llm"},
+		PassthroughModels: true,
+		Website:           "https://chatgpt.com",
+		Notice:            &Notice{SignupURL: "https://chatgpt.com"},
+	},
 	"qoder-cn": {
 		ID:           "qoder-cn",
 		Name:         "Qoder CN",

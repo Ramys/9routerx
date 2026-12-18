@@ -44,6 +44,7 @@ var ProviderAliasMap = map[string]string{
 	"cd":             "codebuddy-cn",
 	"cf":             "cloudflare-ai",
 	"ch":             "chutes",
+	"cgpt":           "chatgpt",
 	"cl":             "cline",
 	"cmd":            "command-code",
 	"clova":          "clova-studio",
