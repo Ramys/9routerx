@@ -122,6 +122,7 @@ func RegisterAll() {
 	Register("literouter", func() Executor { return ForwardOpenAI })
 	Register("helyxai", func() Executor { return ForwardOpenAI })
 	Register("helixmind", func() Executor { return ForwardOpenAI })
+	Register("helbi", func() Executor { return ForwardOpenAI })
 	Register("greenpt", func() Executor { return ForwardOpenAI })
 	Register("gitlawb", func() Executor { return ForwardOpenAI })
 	Register("gisoo", func() Executor { return ForwardOpenAI })

@@ -289,6 +289,7 @@ var modelsListURL = map[string]string{
 	"ollama":     "https://ollama.com/api/tags",
 	"openrouter": "https://openrouter.ai/api/v1/models",
 	"hcnsec":     "https://api.hcnsec.cn/v1/models",
+	"helbi":      "https://api.helbi.id/v1/models",
 }
 
 // modelsListHeaders carries the extra headers one live-catalogue endpoint
@@ -1685,6 +1686,11 @@ var KnownProviders = map[string]ProviderConfig{
 	// (pinned 632d84f5).
 	"greenpt": {
 		BaseURL:    "https://api.greenpt.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"helbi": {
+		BaseURL:    "https://api.helbi.id/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
