@@ -221,10 +221,10 @@ func (h *DashboardHandler) HandleGetUsageProviders(w http.ResponseWriter, r *htt
 			})
 		}
 	}
-		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
-			"providers": list,
-		})
-	}
+	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
+		"providers": list,
+	})
+}
 
 // HandleGetProviderErrorRates handles GET /api/usage/provider-error-rates (hourly provider error aggregation).
 func (h *DashboardHandler) HandleGetProviderErrorRates(w http.ResponseWriter, r *http.Request) {
