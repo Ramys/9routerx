@@ -291,6 +291,7 @@ var ProviderAliasMap = map[string]string{
 	"wb":                 "workbuddy",
 	"aq":                 "amazon-q",
 	"iflytek":            "sparkdesk",
+	"glm-plan":           "zcode",
 	"gitlab-duo":         "gitlab",
 	"lmarena":            "arena-ai",
 }
