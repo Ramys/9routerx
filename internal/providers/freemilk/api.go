@@ -66,12 +66,7 @@ func applyAccountHeaders(req *http.Request, device, access string) {
 // Do limits an authorized request to its original endpoint and transport.
 // The caller owns the body on success. Untrusted error text stays local.
 func (c Client) Do(req *http.Request) (*http.Response, error) {
-	if !Enabled() {
-		return nil, ErrDisabled
-	}
-	client := *c.HTTP
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, fmt.Errorf("freemilk request: %w", err)
 	}
@@ -81,9 +76,20 @@ func (c Client) Do(req *http.Request) (*http.Response, error) {
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if err != nil {
-		return nil, Classify(resp.StatusCode, nil)
+		return nil, classify(resp.StatusCode, nil, req.URL.Host)
 	}
-	return nil, Classify(resp.StatusCode, body)
+	return nil, classify(resp.StatusCode, body, req.URL.Host)
+}
+
+// do keeps the redirect pin in one place. ExchangeGoogle uses it too, so the
+// Google token exchange is never redirected away from the URL it was given.
+func (c Client) do(req *http.Request) (*http.Response, error) {
+	if !Enabled() {
+		return nil, ErrDisabled
+	}
+	client := *c.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client.Do(req)
 }
 
 func (c Client) account(ctx context.Context, path string, cred Credential, payload, out any) error {

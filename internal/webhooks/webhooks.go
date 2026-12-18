@@ -243,14 +243,6 @@ func MatchesFilter(filterEvents, eventType string) bool {
 	return false
 }
 
-// plainMessage renders Title + Body the way the text-field adapters (Discord,
-// Slack) post it.
-func plainMessage(event Event) string {
-	if event.Body == "" {
-		return event.Title
-	}
-	return event.Title + "\n" + event.Body
-}
 
 // postMessage is Send's body for the JSON adapters: guard the destination,
 // encode the payload, POST it, all under the 10s send timeout.

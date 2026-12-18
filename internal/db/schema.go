@@ -702,7 +702,7 @@ var keiRouterTables = []tableDef{
 	},
 	// FASE 10.0 web-executor session pool: one sealed browser-session
 	// credential per web-executor provider account (deepseek-web,
-	// gemini-web, chatgpt-web, muse-web). sessionData carries the vault
+	// gemini-web, chatgpt-web, yiyan-web). sessionData carries the vault
 	// envelope packed as "sv1:<wrappedDEK>:<ciphertext>", or plaintext on
 	// an install without ROUTER_MASTER_KEY — the connection vault's
 	// degraded mode. See internal/sessionvault.

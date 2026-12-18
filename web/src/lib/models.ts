@@ -318,7 +318,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "mistral": "mistral",
   "mmf": "mmf",
   "muse": "muse",
-  "muse-web": "mweb",
+  "yiyan-web": "mweb",
   "nan": "nan",
   "tinyfish": "tinyfish",
   "morph": "morph",
@@ -3117,6 +3117,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "Qwen/Qwen4-Max",
+    "name": "Qwen/Qwen4-Max",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "amazon/ergo-1.0",
+    "name": "amazon/ergo-1.0",
+    "supportedFormats": ["openai", "claude"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "claude-fable-5",
     "name": "claude-fable-5",
     "supportedFormats": ["claude"],
@@ -3279,6 +3291,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "google/gemini-4-neon",
+    "name": "google/gemini-4-neon",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "gpt-5.3-codex",
     "name": "gpt-5.3-codex",
     "supportedFormats": ["openai"],
@@ -3351,6 +3369,24 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "gpt-6.2-astra",
+    "name": "gpt-6.2-astra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "name": "gpt-6.2-sol",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "gpt-6.3-astra",
+    "name": "gpt-6.3-astra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "inclusionai/ling-3.1-flash",
     "name": "inclusionai/ling-3.1-flash",
     "supportedFormats": ["openai"],
@@ -3371,6 +3407,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "meta/muse-ember",
     "name": "meta/muse-ember",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "meta/muse-ember-1.1",
+    "name": "meta/muse-ember-1.1",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3419,6 +3461,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "minimax/minimax-m3.1-flash",
     "name": "minimax/minimax-m3.1-flash",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "minimax/minimax-m4",
+    "name": "minimax/minimax-m4",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3483,8 +3531,26 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "recursive/flint-v1.1:free",
+    "name": "recursive/flint-v1.1:free",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "reflection/beam-contributor:free",
+    "name": "reflection/beam-contributor:free",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "sakana/fugu-ultra",
     "name": "sakana/fugu-ultra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "stealth/crux-alpha:free",
+    "name": "stealth/crux-alpha:free",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3507,14 +3573,38 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
-    "id": "stepfun/Step-5-Preview",
-    "name": "stepfun/Step-5-Preview",
+    "id": "stepfun/Step-5",
+    "name": "stepfun/Step-5",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "subquadratic/subq-savant-1.4",
+    "name": "subquadratic/subq-savant-1.4",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "subquadratic/subq-savant-1.4:free",
+    "name": "subquadratic/subq-savant-1.4:free",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
     "id": "tencent/hy3-paid",
     "name": "tencent/hy3-paid",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "tencent/hy4",
+    "name": "tencent/hy4",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "tencent/hy4-flash",
+    "name": "tencent/hy4-flash",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3527,6 +3617,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "thinkingmachines/inkling",
     "name": "thinkingmachines/inkling",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "thinkingmachines/inkling-2-mini",
+    "name": "thinkingmachines/inkling-2-mini",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "thinkingmachines/inkling-2-small",
+    "name": "thinkingmachines/inkling-2-small",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3611,6 +3713,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "zai-org/GLM-5.3",
     "name": "zai-org/GLM-5.3",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "zai-org/GLM-5.4",
+    "name": "zai-org/GLM-5.4",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -8243,7 +8351,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "MiMo Auto"
     }
   ],
-  "muse-web": [
+  "yiyan-web": [
     {
       "id": "ernie-4.0",
       "name": "ERNIE 4.0"

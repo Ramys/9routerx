@@ -8,7 +8,6 @@ import (
 	"9routerx/proxy/internal/providers"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -288,20 +287,3 @@ func (h *ChatHandler) freeChainArmed(provider string) bool {
 	return h != nil && h.FreeResilience != nil && h.FreeResilience.FallbackEnabled() && isFreeRoutableProvider(provider)
 }
 
-// deepCopyJSONMap clones a parsed request body through a JSON round trip, so
-// a chain attempt's rewrite and injection cannot leak into the next
-// candidate's body.
-func deepCopyJSONMap(src map[string]any) (map[string]any, error) {
-	if src == nil {
-		return nil, nil
-	}
-	raw, err := json.Marshal(src)
-	if err != nil {
-		return nil, fmt.Errorf("copy request body: %w", err)
-	}
-	var out map[string]any
-	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("copy request body: %w", err)
-	}
-	return out, nil
-}

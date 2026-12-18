@@ -709,6 +709,9 @@
   let applyProxyDone = $state(0)
   let applyProxyAbort = $state(false)
   let proxyPoolSearch = $state('')
+  // Ordered pools picked in the Apply Proxy modal for the multi-pool binding.
+  // Order is the rotation order, so it is kept as a list, not a set.
+  let multiPoolSelection = $state<string[]>([])
 
   let filteredProxyPools = $derived.by(() => {
     const q = proxyPoolSearch.trim().toLowerCase()
@@ -1319,11 +1322,12 @@
   // Proxy assignment
   // The payload carries the binding in both places: upstream stores it under
   // providerSpecificData.proxyPoolId, while this backend's proxy resolver reads
-  // the top-level field.
-  function proxyAssignmentPayload(poolId: string | null) {
+  // the top-level field. The ordered multi-pool list rides along in
+  // providerSpecificData.proxyPoolIds; an empty list clears it.
+  function proxyAssignmentPayload(poolId: string | null, poolIds: string[] = []) {
     return {
       proxyPoolId: poolId,
-      providerSpecificData: { proxyPoolId: poolId }
+      providerSpecificData: { proxyPoolId: poolId, proxyPoolIds: poolIds }
     }
   }
 
@@ -1348,7 +1352,9 @@
   // running counter is shown in the modal: with 100+ connections a sequential
   // loop is slow enough that the previous label-less "Applying..." read as a
   // hang.
-  async function applyProxyAssignments(assignments: Array<{ id: string; poolId: string | null }>) {
+  async function applyProxyAssignments(
+    assignments: Array<{ id: string; poolId: string | null; poolIds?: string[] }>
+  ) {
     isApplyingProxy = true
     applyProxyAbort = false
     applyProxyDone = 0
@@ -1357,7 +1363,10 @@
       for (const assignment of assignments) {
         if (applyProxyAbort) break
         try {
-          await api.updateConnection(assignment.id, proxyAssignmentPayload(assignment.poolId))
+          await api.updateConnection(
+            assignment.id,
+            proxyAssignmentPayload(assignment.poolId, assignment.poolIds ?? [])
+          )
         } catch {
           failed++
         }
@@ -1401,6 +1410,40 @@
         id: c.id,
         poolId: activeProxyPools[i % activeProxyPools.length].id
       }))
+    )
+  }
+
+  // Round-robin (all active pools): one click binds every connection to the
+  // full ordered list of active pools; the backend rotates across them.
+  async function handleApplyProxyRoundRobinAll() {
+    if (activeProxyPools.length === 0) {
+      notifications.success('No active proxy pools available.')
+      return
+    }
+    const ids = activeProxyPools.map((p) => p.id)
+    await applyProxyAssignments(
+      providerConnections.map((c) => ({ id: c.id, poolId: null, poolIds: ids }))
+    )
+  }
+
+  function toggleMultiPool(poolId: string) {
+    if (multiPoolSelection.includes(poolId)) {
+      multiPoolSelection = multiPoolSelection.filter((id) => id !== poolId)
+    } else if (multiPoolSelection.length < 16) {
+      multiPoolSelection = [...multiPoolSelection, poolId]
+    }
+  }
+
+  // Multi-pool: every connection gets the same ordered list. The backend then
+  // rotates across the pools per request and each pool rotates inside itself.
+  async function handleApplyProxyMulti() {
+    const ids = multiPoolSelection.filter((id) => activeProxyPools.some((p) => p.id === id))
+    if (ids.length === 0) {
+      notifications.success('Select at least one active proxy pool.')
+      return
+    }
+    await applyProxyAssignments(
+      providerConnections.map((c) => ({ id: c.id, poolId: null, poolIds: ids }))
     )
   }
 
@@ -5142,6 +5185,35 @@
            unbounded list grew this centred panel past the viewport, which
            clipped the title and every action above the fold. -->
       <div class="min-h-0 flex-1 space-y-2 overflow-y-auto custom-scrollbar px-6 py-4">
+        <div class="rounded-lg border border-border px-3 py-2.5 space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary text-lg">layers</span>
+            <div class="text-xs font-medium text-text-main">{t('Multi-pool (rotate across pools)')}</div>
+          </div>
+          <div class="max-h-32 space-y-1 overflow-y-auto custom-scrollbar">
+            {#each filteredProxyPools.filter((p) => p.isActive) as pool (pool.id)}
+              <label class="flex items-center gap-2 text-[11px] text-text-muted cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={multiPoolSelection.includes(pool.id)}
+                  onchange={() => toggleMultiPool(pool.id)}
+                  disabled={isApplyingProxy}
+                />
+                <span class="truncate">{pool.name}</span>
+              </label>
+            {/each}
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] text-text-muted">{multiPoolSelection.length} / 16</span>
+            <button
+              type="button"
+              onclick={handleApplyProxyMulti}
+              disabled={isApplyingProxy || multiPoolSelection.length === 0}
+              class="px-3 py-1 text-[11px] font-semibold rounded-[8px] bg-surface-2 hover:bg-surface-3 text-text-main border border-border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >{t('Apply to all')}</button>
+          </div>
+        </div>
+
         <button
           type="button"
           onclick={handleApplyProxyRotate}
@@ -5152,6 +5224,19 @@
           <div>
             <div class="text-xs font-medium text-text-main">{t('One-to-one (rotate)')}</div>
             <div class="text-[11px] text-text-muted">{t('Distribute active proxy pools round-robin')}</div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onclick={handleApplyProxyRoundRobinAll}
+          disabled={isApplyingProxy || activeProxyPools.length === 0}
+          class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left border border-border hover:bg-surface-2 transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          <span class="material-symbols-outlined text-primary text-lg">layers</span>
+          <div>
+            <div class="text-xs font-medium text-text-main">{t('Round-robin (all active pools)')}</div>
+            <div class="text-[11px] text-text-muted">{t('Rotate across every active proxy pool per request')}</div>
           </div>
         </button>
 

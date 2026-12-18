@@ -1470,6 +1470,11 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 	if model == "" {
 		return DefaultCapabilities
 	}
+	// The CommandCode Goat catalogue refreshes its context windows in the
+	// background, so bypass the process-lifetime cache for this provider.
+	if isCommandCodeGoatProvider(provider) {
+		return commandCodeGoatCapabilities(model)
+	}
 
 	key := unique.Make(provider + "||" + model)
 	capsCacheMu.RLock()
@@ -1498,17 +1503,6 @@ func GetCapabilitiesForModel(provider, model string) Capabilities {
 		capsCacheMu.Unlock()
 		return res
 	}
-	if isCommandCodeGoatProvider(provider) {
-		res := commandCodeGoatCapabilities(model)
-		capsCacheMu.Lock()
-		if len(capsCache) >= capsCacheMax {
-			capsCache = make(map[unique.Handle[string]]Capabilities, capsCacheMax)
-		}
-		capsCache[key] = res
-		capsCacheMu.Unlock()
-		return res
-	}
-
 	// 1. Provider-specific override
 	var res Capabilities
 	resolved := false

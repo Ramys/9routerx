@@ -17,5 +17,7 @@ import (
 func TestMain(m *testing.M) {
 	os.Setenv("ALLOW_PRIVATE_NETWORKING", "true")
 	os.Setenv("ENABLE_WEB_EXECUTORS", "true")
+	os.Setenv("COMMAND_CODE_VERSION_AUTO", "false")
+	os.Setenv("COMMANDCODE_GOAT_FEED_AUTO", "false")
 	os.Exit(m.Run())
 }

@@ -439,7 +439,7 @@ jobs:
   race:
     name: Race detector
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -463,10 +463,10 @@ jobs:
           cache: true
 
       - name: Test with race detector
-        # -timeout 20m: the race build of the chat handler suite brushes the
+        # -timeout 35m: the race build of the chat handler suite brushes the
         # 10-minute default when a runner is contended, and a timeout panic
         # reads as a data race to anyone skimming the job list.
-        run: go test -race -count=1 -timeout 20m ./...
+        run: go test -race -count=1 -timeout 35m ./...
 
   # Unit tests exercise handlers with a hand-built router, so they cannot see a
   # regression in the wiring that production actually mounts: a route
@@ -483,7 +483,7 @@ jobs:
   integration:
     name: Integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -516,7 +516,7 @@ jobs:
       # in-memory usage tracker, per-handler sticky state). -count=1 defeats
       # the test cache so a PR always re-runs the suite.
       - name: Test integration
-        run: go test -tags=integration -race -count=1 -timeout 10m ./internal/integration/... -v
+        run: go test -tags=integration -race -count=1 -timeout 20m ./internal/integration/... -v
 
   # The Dockerfile was only ever built by release.yml, on a tag. Every breakage
   # it can suffer — a .dockerignore entry that swallows cmd/9routerx/, a

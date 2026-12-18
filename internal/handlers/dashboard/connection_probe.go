@@ -38,7 +38,6 @@ const (
 	// connectionProxyProbeTimeout mirrors the proxy pool test timeout.
 	connectionProxyProbeTimeout = 5 * time.Second
 
-	codexCLIVersion          = providers.CodexCLIVersion
 	grokCLIProbeURL          = "https://cli-chat-proxy.grok.com/v1/user"
 	grokCLIProbeUA           = providers.GrokCLIPagerUserAgent
 	kimchiProbeURL           = "https://api.cast.ai/v1/llm/openai/supported-providers"
@@ -66,7 +65,6 @@ const (
 	miniMaxCodeCatalogURL       = "https://agent.minimax.cn/mavis/api/v1/models?region=cn&buildEnv=prod"
 	miniMaxCodeGlobalCatalogURL = "https://agent.minimax.io/mavis/api/v1/models?region=en&buildEnv=prod"
 	// Upstream accepts any non-401/403 answer as proof the credentials work.
-	connectionBrowserUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
 )
 
 // AnthropicValidationModel is the model an Anthropic-compatible endpoint is
@@ -170,7 +168,7 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		method:         http.MethodPost,
 		authHeader:     "Authorization",
 		authPrefix:     "Bearer ",
-		extraHeaders:   map[string]string{"Content-Type": "application/json", "originator": "codex_cli_rs", "User-Agent": providers.CodexCLIUserAgent, "version": providers.CodexCLIVersionHeader},
+		extraHeaders:   map[string]string{"Content-Type": "application/json", "originator": "codex_cli_rs", "User-Agent": "codex_cli_rs/" + providers.CodexCLIVersionDefault, "version": providers.CodexCLIVersionDefault},
 		body:           `{"model":"gpt-5.3-codex","input":[],"stream":false,"store":false}`,
 		acceptStatuses: []int{http.StatusBadRequest},
 		refreshable:    true,

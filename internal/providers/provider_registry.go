@@ -3328,7 +3328,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website: "https://freemilk.ai",
 		Notice: &Notice{
 			SignupURL: "https://freemilk.ai",
-			Text:      "Login Google memakai klien FreeMilk dan butuh FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
+			Text:      "Login Google memakai klien FreeMilk. Aktifkan lewat tombol FreeMilk di dashboard atau FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
 		},
 	},
 	"kiro": {
@@ -4957,21 +4957,21 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm"},
 		Website:      "https://grok.com",
 	},
-	"muse-web": {
-		ID:           "muse-web",
+	"yiyan-web": {
+		ID:           "yiyan-web",
 		Name:         "Baidu Yiyan Web (Free)",
 		Alias:        "mweb",
 		Category:     CategoryWebCookie,
 		AuthType:     "cookie",
 		Color:        "#2932E1",
 		Icon:         "translate",
-		AuthHint:     "muse-web is a historical-compatibility id — this provider is Baidu Yiyan/ERNIE (yiyan.baidu.com), not Meta Muse. Paste your BDUSS cookie value from yiyan.baidu.com.",
+		AuthHint:     "Paste your BDUSS cookie value from yiyan.baidu.com (Baidu Yiyan/ERNIE).",
 		ServiceKinds: []string{"llm"},
 		Website:      "https://yiyan.baidu.com",
 	},
 	// meta-web: Meta AI (meta.ai) via web session. Distinct from muse
-	// (Meta Model API) and muse-web (Baidu Yiyan). Chat is gated behind
-	// ENABLE_WEB_EXECUTORS (default off) — same policy as muse-web,
+	// (Meta Model API) and yiyan-web (Baidu Yiyan). Chat is gated behind
+	// ENABLE_WEB_EXECUTORS (default off) — same policy as yiyan-web,
 	// chatgpt-web, and other web-cookie providers.
 	"meta-web": {
 		ID:           "meta-web",
@@ -4989,7 +4989,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 	// Unofficial grey-zone: automates the consumer web app with a session
 	// cookie. Opt-in only (ENABLE_WEB_EXECUTORS + MUSE_WEB_ENABLED), violates
 	// the site's ToS, may break anytime. Deliberately kept out of the free-tier
-	// headline, like claude-web. Distinct from muse-web (Baidu Yiyan) and muse
+	// headline, like claude-web. Distinct from yiyan-web (Baidu Yiyan) and muse
 	// (Meta Model API).
 	"musat-web": {
 		ID:           "musat-web",
@@ -5131,7 +5131,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		// media lane shipped under this name (executor in
 		// internal/handlers/media/uc_web.go, ported from open-sse's uc-web
 		// executor) before the registry listed it; "uc" resolves here as the
-		// wire alias. The provider is uncensored.com, so — like muse-web —
+		// wire alias. The provider is uncensored.com, so — like yiyan-web —
 		// the AuthHint carries the historical explanation.
 		ID:           "uc-web",
 		Name:         "UC Web (uncensored.com)",

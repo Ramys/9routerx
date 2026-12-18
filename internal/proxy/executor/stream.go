@@ -486,28 +486,6 @@ func codexUsageMap(resp map[string]any) map[string]any {
 	return chunkUsage
 }
 
-// toolCallIndex returns the OpenAI tool-call id + index for a Codex event.
-// It uses the upstream call_id (falling back to a stable fabricated id) and
-// assigns an index on first sight, so all fragments of one call share them.
-func toolCallIndex(state *CodexStreamState, event map[string]any) (string, int) {
-	if state.ToolCallIdx == nil {
-		state.ToolCallIdx = make(map[string]int)
-	}
-	id, _ := event["call_id"].(string)
-	if id == "" {
-		id = state.CurrentToolCallID
-	}
-	if id == "" {
-		id = fmt.Sprintf("call_%d", state.ToolCallCount)
-	}
-	if idx, ok := state.ToolCallIdx[id]; ok {
-		return id, idx
-	}
-	idx := state.ToolCallCount
-	state.ToolCallIdx[id] = idx
-	state.ToolCallCount++
-	return id, idx
-}
 
 func handleCodexStream(w http.ResponseWriter, req *Request, upstream io.Reader) error {
 	responseID := fmt.Sprintf("chatcmpl-%d", time.Now().UnixNano())

@@ -78,6 +78,23 @@ Major dependencies carried by this distribution, each under its own license:
 Node dependencies of the dashboard are documented in `web/package.json` and
 carry their own licenses (MIT/Apache-2.0/ISC in the main).
 
+## 5. Research references (approach studied, no code copied)
+
+The v1.7.0 optimisation work was scoped against these gateways and tools. Each was read for its approach, and its license was verified from the repository's own `LICENSE` file at the time of writing. No source from these projects is copied into this repository.
+
+| Repository | License | What it informed |
+|---|---|---|
+| [BerriAI/litellm](https://github.com/BerriAI/litellm) | MIT | budget alert, context-window fallback, retrieval-tool pattern |
+| [QuantumNous/new-api](https://github.com/QuantumNous/new-api) | AGPL-3.0 | optimistic lock, auto-grouping, i18n |
+| [yetone/magpie](https://github.com/yetone/magpie) | MIT | quota-wait, statusline |
+| [maximhq/bifrost](https://github.com/maximhq/bifrost) | Apache-2.0 | complexity routing, streaming semantic cache |
+| [tbphp/gpt-load](https://github.com/tbphp/gpt-load) | MIT | responses recovery, request redaction |
+| [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | Apache-2.0 | tool-catalog compression |
+| [headroomlabs-ai/headroom](https://github.com/headroomlabs-ai/headroom) | Apache-2.0 | reversible compaction, cache-align |
+| [looplj/axonhub](https://github.com/looplj/axonhub) | Apache-2.0 | backpressure naming, AGENTS.md |
+| [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | MIT | body cap, response compression, refresh deferral, weighted scheduling |
+| [katanemo/plano](https://github.com/katanemo/plano) | Apache-2.0 | architecture context |
+
 ---
 
 Updates to this file are part of the Definition of Done for every new phase,

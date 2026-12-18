@@ -59,6 +59,11 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 			if v, ok := stored["webExecMusatEnabled"].(bool); ok {
 				executor.SetMusatWebEnabled(v)
 			}
+			// The global Web Executors toggle writes this key. The startup
+			// seed is env-gated, so this restore is what survives a restart.
+			if v, ok := stored["webExecutorsEnabled"].(bool); ok {
+				executor.SetWebExecutorsEnabled(v)
+			}
 			if raw, ok := stored["fallback"].(map[string]any); ok {
 				if mode, ok := raw["context_guard"].(string); ok {
 					SetContextGuardMode(mode)

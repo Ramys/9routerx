@@ -2,7 +2,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n.svelte'
   import { notifications } from '../../lib/notifications'
-  import { Download, Play, Plus, Search, Server } from 'lucide-svelte'
+  import { Download, Gift, Play, Plus, Search, Server } from 'lucide-svelte'
   import { api, type ProviderConnection, type ProviderNode } from '../../api/client'
   import Button from '../../lib/ui/Button.svelte'
   import { PROVIDER_CATALOG, isChatProvider } from '../../lib/providers'
@@ -18,6 +18,8 @@
     onAddCustom: () => void
     /** Opens the import surface. Optional so existing callers keep working. */
     onImport?: () => void
+    /** Opens the awesome-free-ai catalog browser. Optional for old callers. */
+    onBrowseFreeProviders?: () => void
   }
 
   let {
@@ -27,6 +29,7 @@
     onToggleAll,
     onAddCustom,
     onImport,
+    onBrowseFreeProviders,
   }: Props = $props()
 
   let searchQuery = $state('')
@@ -174,6 +177,10 @@
         {#if onImport}
           <Button size="sm" variant="secondary" onclick={onImport} class="w-full sm:w-auto">
             <Download class="w-4 h-4 mr-1" />{t('Import')}</Button>
+        {/if}
+        {#if onBrowseFreeProviders}
+          <Button size="sm" variant="secondary" onclick={onBrowseFreeProviders} class="w-full sm:w-auto">
+            <Gift class="w-4 h-4 mr-1" />{t('Free providers')}</Button>
         {/if}
       </div>
     </div>

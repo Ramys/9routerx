@@ -26,11 +26,11 @@ import (
 	"9routerx/proxy/internal/mcpserver"
 	"9routerx/proxy/internal/notifications"
 	"9routerx/proxy/internal/providers"
-	"9routerx/proxy/internal/providers/freemilk"
 	"9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
 	"9routerx/proxy/internal/proxypool_daemon"
+	"9routerx/proxy/internal/proxypool_sweeper"
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/schedule"
 	"9routerx/proxy/internal/shutdown"
@@ -168,6 +168,14 @@ func ProvideServer(p ServerParams) *http.Server {
 					log.Printf("[config] proxy harvester enabled target=%d loop=%v", settings.ProxyHarvestTarget, interval)
 				}
 			}
+			// Proxy pool health sweeper: default OFF (probes every URL of
+			// every active pool). The gate, interval and threshold are
+			// resolved in config; a disabled config starts nothing.
+			proxypool_sweeper.Start(shutdown.Context(), p.Repo, proxypool_sweeper.Config{
+				Enabled:   p.Config.ProxyHealthSweeper,
+				Interval:  p.Config.ProxyHealthInterval,
+				Threshold: p.Config.ProxyHealthThreshold,
+			})
 			// The Gemini Web session cookie is renewed by the site every few
 			// minutes, and the renewed value is what keeps a signed-in
 			// account reaching the models it pays for. Without this loop the
@@ -177,8 +185,14 @@ func ProvideServer(p ServerParams) *http.Server {
 			// Fase 5 (port(serenhope)): web-session executors are grey-zone
 			// ToS surface and ship OFF. One switch re-enables them; see
 			// executor.CheckWebExecutorAllowed for the per-request gate.
-			executor.SetWebExecutorsEnabled(p.Config.EnableWebExecutors)
-			freemilk.SetEnabled(p.Config.FreeMilkEnabled)
+			// Seed only when ENABLE_WEB_EXECUTORS is explicit: NewChatHandler
+			// already restored the dashboard toggle, and an unconditional
+			// seed would overwrite it on every restart.
+			executor.SeedWebExecutorsFromEnv(p.Config.EnableWebExecutors)
+			// FreeMilk follows the same restore-then-seed order (#286): the
+			// dashboard toggle is the source of truth, FREEMILK_ENABLED only
+			// seeds a key that was never stored.
+			wireFreeMilkGate(p.Repo, p.Config.FreeMilkEnabled)
 			// FASE 10.1 free-tier tracking: seed the catalog budgets the
 			// tracking needs (INSERT OR IGNORE, so operator overrides
 			// survive) and roll each provider's counter over on its own

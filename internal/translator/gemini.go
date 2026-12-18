@@ -639,8 +639,7 @@ func TranslateGeminiResponseToOpenAI(geminiBody []byte) ([]byte, *OpenAIUsage, e
 	finishReason := geminiResp.Candidates[0].FinishReason
 
 	// Build OpenAI response
-	var openaiContent string
-	var reasoningContent string
+	var openaiContent, reasoningContent strings.Builder
 	var toolCalls []OpenAIToolCall
 
 	if content != nil {
@@ -650,14 +649,10 @@ func TranslateGeminiResponseToOpenAI(geminiBody []byte) ([]byte, *OpenAIUsage, e
 				lastSig = part.ThoughtSignature
 			}
 			if part.Text != "" && (part.Thought == nil || !*part.Thought) {
-				if openaiContent != "" {
-					openaiContent += part.Text
-				} else {
-					openaiContent = part.Text
-				}
+				openaiContent.WriteString(part.Text)
 			}
 			if part.Text != "" && part.Thought != nil && *part.Thought {
-				reasoningContent += part.Text
+				reasoningContent.WriteString(part.Text)
 			}
 			if part.FunctionCall != nil {
 				args, err := json.Marshal(part.FunctionCall.Args, json.Deterministic(true))
@@ -724,8 +719,8 @@ func TranslateGeminiResponseToOpenAI(geminiBody []byte) ([]byte, *OpenAIUsage, e
 			"index": 0,
 			"message": map[string]any{
 				"role":              "assistant",
-				"content":           openaiContent,
-				"reasoning_content": reasoningContent,
+				"content":           openaiContent.String(),
+				"reasoning_content": reasoningContent.String(),
 				"tool_calls":        toolCalls,
 			},
 			"finish_reason": claudeStop,
@@ -741,7 +736,7 @@ func TranslateGeminiResponseToOpenAI(geminiBody []byte) ([]byte, *OpenAIUsage, e
 	}
 
 	// Remove empty fields
-	if reasoningContent == "" {
+	if reasoningContent.Len() == 0 {
 		delete(resp["choices"].([]map[string]any)[0]["message"].(map[string]any), "reasoning_content")
 	}
 	if len(toolCalls) == 0 {

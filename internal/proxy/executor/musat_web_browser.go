@@ -1292,7 +1292,7 @@ func musatInputImageRef(image string) string {
 func GenerateMusatMedia(ctx context.Context, reference *http.Client, cookieRaw, prompt, kind, size string, seconds float64, image string, n int) ([]MusatMediaResult, error) {
 	if !WebExecutorsEnabled() {
 		return nil, &MusatMediaError{Kind: MusatMediaPolicy,
-			Message: "musat-web is disabled by policy (set ENABLE_WEB_EXECUTORS=true to enable)"}
+			Message: "musat-web is disabled by policy (enable Web Executors globally in the dashboard, or set ENABLE_WEB_EXECUTORS=true)"}
 	}
 	if !MusatWebEnabled() {
 		return nil, &MusatMediaError{Kind: MusatMediaPolicy,

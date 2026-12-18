@@ -538,6 +538,12 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			connData.ProxyPoolID = poolID
 		}
 	}
+	// The ordered multi-pool binding lives beside the single id in
+	// providerSpecificData. It wins over the single id at dispatch time, so a
+	// dashboard that writes both never dilutes the richer binding.
+	if ids := proxyPoolIDsFromPSD(connData.ProviderSpecificData); len(ids) > 0 {
+		connData.ProxyPoolIDs = ids
+	}
 
 	// providerSpecificData.baseUrl is where the dashboard stores a per-connection
 	// endpoint override (the Ollama Local host field, an Azure endpoint, the
@@ -879,7 +885,22 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 		}
 	}
 
-	return h.applyProviderOverrides(provider, h.withClineIdentity(provider, baseCfg)), nil
+	if connData != nil && providers.ResolveAlias(provider) == "commandcode-goat" {
+		if modelsURL, ok := connData.ProviderSpecificData["modelsUrl"].(string); ok {
+			providers.ConfigureCommandcodeGoatFeed(modelsURL)
+		}
+	}
+	resolvedCfg := h.withClineIdentity(provider, baseCfg)
+	if ProviderOverrideKey(provider) == "commandcode" {
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "x-command-code-version", providers.CommandCodeCLIVersion())
+	}
+	if ProviderOverrideKey(provider) == "codex" {
+		// The registry snapshot is built at init; re-stamp the identity pair
+		// from the live layer (env, npm cache, pin) on every request.
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "User-Agent", providers.CodexCLIUserAgent())
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "version", providers.CodexCLIVersionHeader())
+	}
+	return h.applyProviderOverrides(provider, resolvedCfg), nil
 }
 
 // resolveEdgeRelay returns the edge relay an assigned pool puts in front of a
@@ -1162,10 +1183,38 @@ func (h *ChatHandler) applyProviderOverrides(provider string, cfg *providers.Pro
 	if err != nil || stored == nil || len(stored.Headers) == 0 {
 		return cfg
 	}
+	storedHeaders := stored.Headers
+	if ProviderOverrideKey(provider) == "commandcode" {
+		for key, value := range stored.Headers {
+			if strings.EqualFold(key, "x-command-code-version") {
+				if value != "1.88.0" {
+					// Normalize HTTP header casing in the request-local copy while
+					// preserving an operator's chosen version byte-for-byte.
+					storedHeaders = commandCodeVersionHeaderCopy(stored.Headers, value)
+					break
+				}
+				// Migrate this stale value in memory on every resolve. The saved
+				// override remains untouched so this path never writes to the DB.
+				storedHeaders = commandCodeVersionHeaderCopy(stored.Headers, providers.CommandCodeCLIVersion())
+				break
+			}
+		}
+	}
 	merged := *cfg
-	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, stored.Headers)
-	merged.HeaderOverrides = stored.Headers
+	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, storedHeaders)
+	merged.HeaderOverrides = storedHeaders
 	return &merged
+}
+
+func commandCodeVersionHeaderCopy(headers map[string]string, value string) map[string]string {
+	cloned := make(map[string]string, len(headers))
+	for key, existing := range headers {
+		if !strings.EqualFold(key, "x-command-code-version") {
+			cloned[key] = existing
+		}
+	}
+	cloned["x-command-code-version"] = value
+	return cloned
 }
 
 // ProviderOverrideKey resolves the settings key one provider's overrides are

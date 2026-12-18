@@ -53,6 +53,7 @@ jobs:
       channel: ${{ steps.resolve.outputs.channel }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
       docker_tags: ${{ steps.resolve.outputs.docker_tags }}
+      version: ${{ steps.resolve.outputs.version }}
       has_dockerhub: ${{ steps.dockerhub.outputs.has }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -155,6 +156,7 @@ jobs:
           {
             echo "channel=$CHANNEL"
             echo "prerelease=$PRERELEASE"
+            echo "version=$VERSION"
             echo "docker_tags<<EOF"
             for t in $TAGS; do echo "type=raw,value=$t"; done
             echo "EOF"
@@ -526,6 +528,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.channel.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -540,28 +543,20 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Extract Docker Hub metadata (optional bonus)
-        id: meta_hub
-        if: needs.channel.outputs.has_dockerhub == 'true'
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
-        with:
-          images: ${{ env.DOCKERHUB_IMAGE }}
-          tags: ${{ needs.channel.outputs.docker_tags }}
-
-      # Gated on the login outcome too: a failed Hub login should not buy a
-      # second multi-arch build that can only fail at the push.
-      - name: Build and push (Docker Hub, optional bonus)
+      - name: Mirror manifest to Docker Hub (optional bonus)
         if: needs.channel.outputs.has_dockerhub == 'true' && steps.hub_login.outcome == 'success'
         continue-on-error: true
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta_hub.outputs.tags }}
-          labels: ${{ steps.meta_hub.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        env:
+          GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/9routerx
+          DOCKER_TAGS: ${{ needs.channel.outputs.docker_tags }}
+        run: |
+          set -euo pipefail
+          for entry in $DOCKER_TAGS; do
+            tag="${entry#type=raw,value=}"
+            docker buildx imagetools create \
+              -t "${DOCKERHUB_IMAGE}:${tag}" \
+              "${GHCR_IMAGE}:${tag}"
+          done
 
   # Announce the release to the Telegram group.
   #
