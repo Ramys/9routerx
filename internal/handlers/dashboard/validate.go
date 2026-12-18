@@ -514,6 +514,24 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 	}
 
 	switch provider {
+	case "jetbrains":
+		token := apiKey
+		if jwt, _ := psd["grazieJwt"].(string); jwt != "" {
+			token = jwt
+		}
+		headers := validateAuthHeaders(cfg, token)
+		headers["Accept"] = "application/json"
+		status, _, err := validateProbeDo(ctx, http.MethodGet, providers.JetBrainsModelsURL, headers, nil)
+		if err != nil {
+			return validateOutcome{supported: true, message: err.Error()}
+		}
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			return validateOutcome{supported: true, message: "Token expired or revoked"}
+		}
+		if status < 200 || status >= 300 {
+			return validateOutcome{supported: true, message: fmt.Sprintf("JetBrains API error (%d)", status)}
+		}
+		return validateOutcome{valid: true, supported: true}
 	case "cloudflare-ai":
 		return validateCloudflareAI(ctx, cfg, apiKey, psd)
 	case "azure":
@@ -542,7 +560,7 @@ func validateProviderKey(ctx context.Context, provider string, cfg providers.Pro
 		return validateDeepSeekWeb(ctx, apiKey, psd)
 	case "gemini-web":
 		return validateGeminiWeb(ctx, apiKey)
-	case "qoder", "qoder-cn":
+	case "qoder", "qoder-cn", "qoder-team":
 		return validateQoder(ctx, provider, apiKey, psd)
 	case "runcrate":
 		// Probe the billing/balance endpoint to validate the API key.

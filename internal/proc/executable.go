@@ -56,4 +56,3 @@ func sameExecutable(a, b string) bool {
 	}
 	return resolveImagePath(a) == resolveImagePath(b)
 }
-

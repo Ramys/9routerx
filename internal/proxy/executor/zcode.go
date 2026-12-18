@@ -109,7 +109,6 @@ func zcodePlatform() string {
 	return zcodeEnvOr("ZCODE_IDENTITY_PLATFORM", runtime.GOOS+"-"+runtime.GOARCH)
 }
 
-
 func zcodeRandomHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)

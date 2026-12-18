@@ -959,10 +959,17 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 		normalizeBool(row, "isActive")
 	}
 
+	// Every governance column travels: a restore that dropped the expiry,
+	// plan, daily cost ceiling, IP whitelist, permissions, or request cap
+	// would bring the key back unrestricted while reporting success.
 	if out.APIKeys, err = selectRows(tx,
 		`SELECT id, key, keyHash, lookupHash, keyDisplay, name, machineId, isActive, createdAt,
 		        rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-		        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff
+		        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
+		        expiresAt, lastUsedAt, usedCount, metadata, quotaResetId, planId,
+		        dailyCostLimit, costSpent, costDay, ipWhitelist, systemPrompt,
+		        permissions, requestLimit, usedRequests, requestResetInterval,
+		        requestResetAt, billingTeamId, hiddenModels
 		   FROM apiKeys`); err != nil {
 		return nil, err
 	}
@@ -996,7 +1003,9 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 	}
 
 	if out.Combos, err = selectRows(tx,
-		`SELECT id, name, kind, models, matchRules, createdAt, updatedAt FROM combos`); err != nil {
+		`SELECT id, name, kind, models, matchRules, createdAt, updatedAt,
+		        budgetLimitMicros, budgetPeriod
+		   FROM combos`); err != nil {
 		return nil, err
 	}
 	for _, row := range out.Combos {
@@ -1186,8 +1195,12 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 		if _, err := tx.Exec(
 			`INSERT OR REPLACE INTO apiKeys(id, key, keyHash, lookupHash, keyDisplay, name, machineId, isActive, createdAt,
 			        rateLimitRPM, rateLimitTPM, rateLimitConcurrency, tokenQuota, queueTimeoutMs,
-			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff)
-			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			        limitMicros, limitTokens, budgetPeriod, alertPct, hardCutoff,
+			        expiresAt, lastUsedAt, usedCount, metadata, quotaResetId, planId,
+			        dailyCostLimit, costSpent, costDay, ipWhitelist, systemPrompt,
+			        permissions, requestLimit, usedRequests, requestResetInterval,
+			        requestResetAt, billingTeamId, hiddenModels)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			k["id"], k["key"],
 			// The verifier and its index travel with the row: a restore that
 			// kept only the sentinel `key` would bring back a key that can no
@@ -1212,6 +1225,20 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 			intDefault(k["limitMicros"], 0), intDefault(k["limitTokens"], 0),
 			stringDefault(k["budgetPeriod"], ""), intDefault(k["alertPct"], 0),
 			boolToInt(k["hardCutoff"]),
+			// The governance columns travel for the same reason. A payload
+			// written before they existed carries none of them, which
+			// restores the column defaults — the state such a database
+			// actually had.
+			stringDefault(k["expiresAt"], ""), stringDefault(k["lastUsedAt"], ""),
+			intDefault(k["usedCount"], 0), stringDefault(k["metadata"], ""),
+			intDefault(k["quotaResetId"], 0), stringDefault(k["planId"], ""),
+			floatDefault(k["dailyCostLimit"], 0), floatDefault(k["costSpent"], 0),
+			stringDefault(k["costDay"], ""), stringDefault(k["ipWhitelist"], ""),
+			stringDefault(k["systemPrompt"], ""), stringDefault(k["permissions"], ""),
+			intDefault(k["requestLimit"], 0), intDefault(k["usedRequests"], 0),
+			intDefault(k["requestResetInterval"], 0),
+			stringDefault(k["requestResetAt"], ""),
+			stringDefault(k["billingTeamId"], ""), stringDefault(k["hiddenModels"], ""),
 		); err != nil {
 			return nil, err
 		}
@@ -1240,9 +1267,16 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 			rules = []byte("[]")
 		}
 		if _, err := tx.Exec(
-			`INSERT OR REPLACE INTO combos(id, name, kind, models, matchRules, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT OR REPLACE INTO combos(id, name, kind, models, matchRules, createdAt, updatedAt,
+			        budgetLimitMicros, budgetPeriod)
+			 VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c["id"], c["name"], stringDefault(c["kind"], nil), string(models), string(rules),
 			stringDefault(c["createdAt"], nowISO()), stringDefault(c["updatedAt"], nowISO()),
+			// The combo spending ceiling travels too: dropping it would
+			// restore the combo with no budget while the dashboard still
+			// showed one set. Older payloads carry neither column and
+			// restore the defaults.
+			intDefault(c["budgetLimitMicros"], 0), stringDefault(c["budgetPeriod"], ""),
 		); err != nil {
 			return nil, err
 		}
@@ -1668,6 +1702,27 @@ func intDefault(v any, fallback int) int {
 	case int64:
 		if t >= 0 {
 			return int(t)
+		}
+	}
+	return fallback
+}
+
+// floatDefault is intDefault for the REAL governance columns (the daily
+// cost ceiling and its accumulator): a non-negative number passes through,
+// anything else restores as the fallback.
+func floatDefault(v any, fallback float64) float64 {
+	switch t := v.(type) {
+	case float64:
+		if t >= 0 {
+			return t
+		}
+	case int:
+		if t >= 0 {
+			return float64(t)
+		}
+	case int64:
+		if t >= 0 {
+			return float64(t)
 		}
 	}
 	return fallback

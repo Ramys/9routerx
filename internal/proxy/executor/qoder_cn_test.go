@@ -35,6 +35,11 @@ func TestQoderProviderTransport(t *testing.T) {
 			baseURL:   "https://gateway.qoder.com.cn/algo/api/v2/service/pro/sse/agent_chat_generation",
 			wantAlias: "qdcn",
 		},
+		{
+			id:        "qoder-team",
+			baseURL:   "https://gateway.qoder.com.cn/algo/api/v2/service/pro/sse/agent_chat_generation",
+			wantAlias: "qdteam",
+		},
 	}
 
 	for _, tt := range tests {
@@ -72,6 +77,12 @@ func TestQoderProvidersAreIsolated(t *testing.T) {
 	}
 	if providers.ResolveAlias("qdcn") != "qoder-cn" {
 		t.Error("alias qdcn must resolve to qoder-cn")
+	}
+	if providers.ResolveAlias("qdteam") != "qoder-team" {
+		t.Error("alias qdteam must resolve to qoder-team")
+	}
+	if QoderRegionOf("qoder-team") != QoderRegionCN {
+		t.Error("qoder-team must use the CN deployment")
 	}
 }
 

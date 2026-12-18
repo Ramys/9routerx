@@ -460,4 +460,3 @@ func deepSeekStripDSML(text string) string {
 	// The element is gone, and with it the whitespace that hugged it.
 	return strings.TrimSpace(clean)
 }
-

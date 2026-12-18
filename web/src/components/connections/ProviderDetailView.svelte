@@ -148,7 +148,7 @@
   let providerNoticeApiKeyUrl = $derived(selectedCatalogItem?.notice?.apiKeyUrl || '')
   let isOAuth = $derived(selectedCatalogItem?.category === 'oauth')
   let isClineOAuth = $derived(providerId === 'cline' || providerId === 'clinepass')
-  let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'xai' || providerId === 'gitlab' || providerId === 'openference')
+  let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'chatgpt' || providerId === 'xai' || providerId === 'gitlab' || providerId === 'openference' || providerId === 'jetbrains')
   let isAuthCodeOAuth = $derived(providerId === 'gemini-cli' || providerId === 'iflow')
   let isCustomOAuth = $derived(providerId === 'trae' || providerId === 'windsurf' || providerId === 'zed')
   // Upstream parity: providers with authModes ["apikey","oauth"] offer both an
@@ -1549,7 +1549,13 @@
     try {
       // Codex cannot use the dashboard callback: OpenAI only accepts the
       // redirect URI registered for the Codex CLI client.
-      const cb = providerId === 'codex' ? CODEX_REDIRECT_URI : providerId === 'openference' ? 'http://127.0.0.1:56123/callback' : dashboardCallback()
+      const cb = providerId === 'codex'
+        ? CODEX_REDIRECT_URI
+        : providerId === 'chatgpt'
+          ? 'http://127.0.0.1:1455/auth/callback'
+          : providerId === 'openference'
+            ? 'http://127.0.0.1:56123/callback'
+            : dashboardCallback()
       const res = await api.pkceAuthorize(
         providerId,
         providerId === 'gitlab'
@@ -1564,7 +1570,7 @@
       pkceCodeVerifier = res.codeVerifier || ''
       pkceState = res.state || ''
       pkceRedirectUri = res.redirectUri || cb
-      if (providerId === 'codex') {
+      if (providerId === 'codex' || providerId === 'chatgpt') {
         await startCodexLoopback()
       } else if (providerId === 'openference') {
         const proxy = await api.openferenceStartProxy({ appPort: window.location.port || (window.location.protocol === 'https:' ? '443' : '80'), state: pkceState, codeVerifier: pkceCodeVerifier, redirectUri: pkceRedirectUri })
@@ -1573,6 +1579,16 @@
           codexPollTimer = setInterval(pollOpenferenceStatus, 1500)
         } else {
           oauthError = 'The local login listener could not start. After signing in, paste the callback URL here to complete authorization.'
+        }
+      } else if (providerId === 'jetbrains') {
+        const proxy = await api.jetbrainsStartProxy({ appPort: window.location.port || (window.location.protocol === 'https:' ? '443' : '80'), state: pkceState, codeVerifier: pkceCodeVerifier, redirectUri: pkceRedirectUri })
+        if (proxy.success) {
+          stopCodexPoll()
+          codexPollTimer = setInterval(pollJetBrainsStatus, 1500)
+        } else {
+          oauthError = proxy.reason === 'port_busy'
+            ? 'Port 62345 is in use; close the conflicting process or paste the callback URL here.'
+            : 'The local login listener could not start. After signing in, paste the callback URL here to complete authorization.'
         }
       }
       rememberPending({
@@ -1595,16 +1611,17 @@
     }
   }
 
-  // Codex redirects the browser to a fixed loopback port, so the server needs
-  // that listener running before the popup opens — otherwise the callback dies
-  // on a closed port and the login can never complete.
+  // Codex and the ChatGPT plan redirect the browser to a fixed loopback port,
+  // so the server needs that listener running before the popup opens —
+  // otherwise the callback dies on a closed port and the login can never
+  // complete.
   async function startCodexLoopback() {
     stopCodexPoll()
     const proxy = await api.codexStartProxy({
       appPort: window.location.port || (window.location.protocol === 'https:' ? '443' : '80'),
       state: pkceState,
       codeVerifier: pkceCodeVerifier,
-      redirectUri: CODEX_REDIRECT_URI,
+      redirectUri: pkceRedirectUri,
     })
     if (!proxy.success) {
       throw new Error(
@@ -1642,6 +1659,22 @@
   async function pollOpenferenceStatus() {
     try {
       const res = await api.openferencePollStatus(pkceState)
+      if (res.status === 'done') {
+        stopCodexPoll()
+        showOAuthModal = false
+        onRefresh()
+      } else if (res.status === 'error' || res.status === 'unknown') {
+        stopCodexPoll()
+        oauthError = res.error || 'The local listener is unavailable. Paste the callback URL to complete authorization.'
+      }
+    } catch {
+      // A transient network failure leaves manual callback exchange available.
+    }
+  }
+
+  async function pollJetBrainsStatus() {
+    try {
+      const res = await api.jetbrainsPollStatus(pkceState)
       if (res.status === 'done') {
         stopCodexPoll()
         showOAuthModal = false
@@ -1696,10 +1729,12 @@
     showOAuthModal = false
     stopDevicePoll()
     stopCodexPoll()
-    if (providerId === 'codex') {
+    if (providerId === 'codex' || providerId === 'chatgpt') {
       void api.codexStopProxy().catch(() => {})
     } else if (providerId === 'openference') {
       void api.openferenceStopProxy().catch(() => {})
+    } else if (providerId === 'jetbrains') {
+      void api.jetbrainsStopProxy(pkceState).catch(() => {})
     } else if (providerId === 'devin-desktop') {
       void api.devinStopProxy(pkceState).catch(() => {})
     }
@@ -2178,11 +2213,13 @@
       if (!raw) return
       let code = raw.trim()
       let redirectUri: string | undefined
+      let callbackClientId: string | undefined
       if (code.includes('code=')) {
         try {
           const u = new URL(code)
           code = u.searchParams.get('code') || code
           redirectUri = `${u.origin}${u.pathname}`
+          if (providerId === 'chatgpt') callbackClientId = u.searchParams.get('client_id') || undefined
         } catch {
           const match = code.match(/code=([^&]+)/)
           if (match) code = decodeURIComponent(match[1])
@@ -2228,7 +2265,7 @@
             redirectUri: redirectUri || pkceRedirectUri || undefined,
             state: pkceState || undefined,
             baseUrl: providerId === 'gitlab' ? gitlabBaseUrl.trim() || undefined : undefined,
-            clientId: providerId === 'gitlab' ? gitlabClientId.trim() || undefined : undefined,
+            clientId: providerId === 'gitlab' ? gitlabClientId.trim() || undefined : providerId === 'chatgpt' ? callbackClientId : undefined,
             clientSecret: providerId === 'gitlab' ? gitlabClientSecret.trim() || undefined : undefined,
           })
           if (!res || (res as { error?: string })?.error || (res as { status?: string })?.status === 'error') {

@@ -230,6 +230,10 @@ func streamBaiduMuseResponse(w http.ResponseWriter, upstream io.Reader, model st
 		}
 	}
 
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("muse-web: stream read: %w", err)
+	}
+
 	if isStream {
 		termChunk := map[string]any{
 			"id":      id,

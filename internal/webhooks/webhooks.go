@@ -243,7 +243,6 @@ func MatchesFilter(filterEvents, eventType string) bool {
 	return false
 }
 
-
 // postMessage is Send's body for the JSON adapters: guard the destination,
 // encode the payload, POST it, all under the 10s send timeout.
 func postMessage(dest string, payload any) error {

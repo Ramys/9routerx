@@ -27,7 +27,6 @@ type jsonSchemaNode struct {
 	Items      *jsonSchemaNode            `json:"items,omitempty"`
 }
 
-
 // schemaValidate validates one decoded JSON value against the node, returning
 // the mismatch paths.
 func schemaValidate(node *jsonSchemaNode, value any, path string) []string {

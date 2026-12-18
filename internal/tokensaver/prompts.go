@@ -123,7 +123,12 @@ func GetPonytailPrompt(level string) string {
 // Returns modified body and true if any modification was made.
 func InjectSystemPrompt(body []byte, prompt string) ([]byte, bool) {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	// Numbered decode: an injected body is re-marshaled whole, and a plain
+	// any-decode would round >2^53 integers in it through float64.
+	if err := unmarshalNumbered(body, &req); err != nil {
+		return body, false
+	}
+	if req == nil {
 		return body, false
 	}
 
@@ -331,7 +336,19 @@ func appendResponsesPrompt(item map[string]any, prompt string) map[string]any {
 // Returns modified body and true if any modification was made.
 func InjectSystemPromptClaude(body []byte, prompt string) ([]byte, bool) {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	// Numbered decode: an injected body is re-marshaled whole, and a plain
+	// any-decode would round >2^53 integers in it through float64.
+	if err := unmarshalNumbered(body, &req); err != nil {
+		return body, false
+	}
+	if req == nil {
+		return body, false
+	}
+	// The JSON literal `null` decodes into a nil map with NO error; every
+	// write below would panic with "assignment to entry in nil map". There is
+	// nothing to merge a system prompt into, so report "unmodified" like the
+	// default branch does for a system field of an unsupported shape.
+	if req == nil {
 		return body, false
 	}
 

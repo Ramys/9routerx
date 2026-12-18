@@ -289,6 +289,7 @@ func (h *DashboardHandler) persistUsageTokens(conn *models.ProviderConnection, r
 	if result.ProjectID != "" {
 		raw["projectId"] = result.ProjectID
 	}
+	oauth.MergeProviderSpecificData(raw, result.ProviderSpecificData)
 	if encoded, err := json.Marshal(raw); err == nil {
 		_ = h.Repo.UpdateConnectionData(conn.ID, string(encoded))
 	}

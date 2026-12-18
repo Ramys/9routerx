@@ -186,6 +186,15 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		authHeader: "Authorization", authPrefix: "Bearer ",
 		extraHeaders: map[string]string{"User-Agent": "9Router", "Accept": "application/vnd.github+json"},
 	},
+	// JetBrains' models endpoint is the licence check: the Grazie JWT rides in
+	// a custom header (no bearer prefix) and 401/403 means it expired or was
+	// revoked. The probe swaps in the stored grazieJwt for the OAuth token.
+	"jetbrains": {
+		url: providers.JetBrainsModelsURL, method: http.MethodGet,
+		authHeader:   "Grazie-Authenticate-JWT",
+		extraHeaders: map[string]string{"Grazie-Agent": `{"name":"Pulse","version":"1"}`, "Accept": "application/json"},
+		refreshable:  true,
+	},
 	"iflow": {
 		buildURL: func(token string) string {
 			return "https://iflow.cn/api/oauth/getUserInfo?accessToken=" + url.QueryEscape(token)
@@ -195,6 +204,7 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 	"kiro":        {checkExpiry: true, refreshable: true},
 	"qoder":       {url: "https://openapi.qoder.sh/api/v1/userinfo", method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},
 	"qoder-cn":    {url: "https://openapi.qoder.com.cn/api/v1/userinfo", method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},
+	"qoder-team":  {url: "https://openapi.qoder.com.cn/api/v1/userinfo", method: http.MethodGet, authHeader: "Authorization", authPrefix: "Bearer "},
 	"kimi":        {checkExpiry: true, refreshable: true},
 	"kimi-coding": {checkExpiry: true, refreshable: true},
 	// MiniMax Code publishes its own catalogue on the agent gateway, so the
@@ -649,7 +659,16 @@ func (h *DashboardHandler) probeOAuthConnection(ctx context.Context, conn *model
 			return probeOutcome{message: "Token expired and refresh failed"}
 		}
 		accessToken = tokens.AccessToken
+		mergeProbeProviderData(&data, tokens)
 		refreshed = true
+	}
+
+	if provider == "jetbrains" {
+		// Inference authenticates with the Grazie license JWT, not the OAuth
+		// access token, so the probe must present the same credential.
+		if jwt, _ := data.ProviderSpecificData["grazieJwt"].(string); jwt != "" {
+			accessToken = jwt
+		}
 	}
 
 	if cfg.checkExpiry {
@@ -700,12 +719,34 @@ func (h *DashboardHandler) probeOAuthEndpoint(ctx context.Context, connectionID,
 	if attempt.status == http.StatusUnauthorized && cfg.refreshable && !refreshed && data.RefreshToken != "" {
 		retryTokens := h.refreshConnectionToken(ctx, connectionID, provider, data, client)
 		if retryTokens != nil {
-			retry := runOAuthProbe(ctx, cfg, client, retryTokens.AccessToken, data)
+			retryData := data
+			mergeProbeProviderData(&retryData, retryTokens)
+			retryToken := retryTokens.AccessToken
+			if provider == "jetbrains" {
+				if jwt, _ := retryData.ProviderSpecificData["grazieJwt"].(string); jwt != "" {
+					retryToken = jwt
+				}
+			}
+			retry := runOAuthProbe(ctx, cfg, client, retryToken, retryData)
 			return probeOutcome{valid: retry.valid, message: retry.message, refreshed: true, tokens: retryTokens}
 		}
 		return probeOutcome{message: "Token invalid or revoked"}
 	}
 	return probeOutcome{message: attempt.message, refreshed: refreshed, tokens: tokens}
+}
+
+// mergeProbeProviderData keeps the probe request in sync with provider fields
+// minted during a token refresh (JetBrains rotates its Grazie license JWT).
+func mergeProbeProviderData(data *connectionProbeData, tokens *oauth.TokenResult) {
+	if data == nil || tokens == nil || len(tokens.ProviderSpecificData) == 0 {
+		return
+	}
+	if data.ProviderSpecificData == nil {
+		data.ProviderSpecificData = map[string]any{}
+	}
+	for k, v := range tokens.ProviderSpecificData {
+		data.ProviderSpecificData[k] = v
+	}
 }
 
 // probeCline ports the cline branch: probe users/me, refresh on 401, retry.
@@ -1033,6 +1074,7 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 			raw["expiresIn"] = out.tokens.ExpiresIn
 			raw["expiresAt"] = time.Now().Add(time.Duration(out.tokens.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
 		}
+		oauth.MergeProviderSpecificData(raw, out.tokens.ProviderSpecificData)
 	}
 
 	encoded, err := json.Marshal(raw)
