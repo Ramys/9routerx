@@ -220,8 +220,6 @@ var ProviderAliasMap = map[string]string{
 	"tr":       "tokenrouter",
 	"marscode": "trae",
 	"voyage":   "voyage-ai",
-	"vx":       "vertex",
-	"vxp":      "vertex-partner",
 	"ws":       "windsurf",
 	"xq":       "xquik",
 	"zd":       "zed",
