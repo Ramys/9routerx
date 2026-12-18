@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
+	"9routerx/proxy/internal/proxy"
 )
 
 // pkceConfig describes a standard OAuth2 authorization_code+PKCE provider.
@@ -161,6 +163,9 @@ func (h *OAuthHandler) HandlePKCEAuthorize(w http.ResponseWriter, r *http.Reques
 	}
 	verifier := pkceVerifier()
 	challenge := sha256Base64(verifier)
+	// The loopback proxy start must present this pair back, so it is kept
+	// server-side rather than trusted from the caller (X-fb59c8c620).
+	rememberIssuedPKCE(state, verifier)
 
 	params := url.Values{
 		"response_type":         {"code"},
@@ -308,6 +313,23 @@ func resolvePKCEExchange(body pkceExchangeBody, r *http.Request) (*pkceExchange,
 		if ex.base == "" {
 			ex.base = "https://gitlab.com"
 		}
+		// baseUrl is caller-supplied and the token request carries the client
+		// secret, so it passes the same gate as the GitLab PAT path:
+		// metadata endpoints unconditionally, private/loopback targets only
+		// under the operator's opt-in. The guarded transport re-checks the
+		// resolved address at dial time.
+		ctx := context.Background()
+		if r != nil {
+			ctx = r.Context()
+		}
+		if handlerutil.IsCloudMetadataURL(ctx, ex.base) {
+			return nil, exchangeFail(http.StatusBadRequest, "GitLab base URL is not allowed")
+		}
+		if !proxy.IsPrivateNetworkingAllowed() {
+			if err := handlerutil.AssertPublicURL(ex.base); err != nil {
+				return nil, exchangeFail(http.StatusBadRequest, "GitLab base URL is not allowed")
+			}
+		}
 		ex.tokenURL = ex.base + "/oauth/token"
 		if body.ClientID != "" {
 			ex.clientID = body.ClientID
@@ -362,6 +384,10 @@ func (ex *pkceExchange) requestToken(ctx context.Context) (*pkceTokens, *exchang
 	tokenReq.Header.Set("Accept", "application/json")
 
 	client := &http.Client{Timeout: 15 * time.Second}
+	if ex.provider == "gitlab" {
+		// Caller-supplied base: re-check the resolved address at dial time.
+		client.Transport = proxy.NewSafeTransport()
+	}
 	tokenResp, err := client.Do(tokenReq)
 	if err != nil {
 		return nil, exchangeFail(http.StatusBadGateway, "token exchange failed: %v", err)
@@ -429,7 +455,7 @@ func (ex *pkceExchange) buildConnectionData(ctx context.Context, tokens *pkceTok
 		extra["gitlabBaseUrl"] = ex.base
 	}
 	if ex.cfg.userInfoPath != "" && ex.base != "" { // GitLab: fetch user profile
-		if u, err := fetchOAuthUserInfo(ctx, ex.base+ex.cfg.userInfoPath, tokens.AccessToken); err == nil {
+		if u, err := fetchOAuthUserInfo(ctx, ex.base+ex.cfg.userInfoPath, tokens.AccessToken, proxy.NewSafeTransport()); err == nil {
 			if v, _ := u["email"].(string); v != "" {
 				email = v
 			} else if v, _ := u["public_email"].(string); v != "" {
@@ -512,24 +538,14 @@ func (h *OAuthHandler) persistConnection(connID, provider, connName string, data
 	if err != nil {
 		return fmt.Errorf("marshal connection data: %w", err)
 	}
-	now := currentTimestamp()
 	var existing string
 	if err := h.Repo.RawDB().QueryRow("SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing); err == nil && existing != "" {
-		_, err = h.Repo.RawDB().Exec(
-			"UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?",
-			connName, string(dataBytes), now, connID,
-		)
-	} else {
-		priority := 1
-		if h.Repo != nil {
-			priority = h.Repo.ResolveDefaultPriority(provider)
-		}
-		_, err = h.Repo.RawDB().Exec(
-			"INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'oauth', ?, ?, 1, ?, ?, ?)",
-			connID, provider, connName, priority, string(dataBytes), now, now,
-		)
+		// Through the repo: it seals the credential fields before the write,
+		// which a raw UPDATE bypasses.
+		return h.Repo.UpdateConnectionData(connID, string(dataBytes))
 	}
-	return err
+	priority := h.Repo.ResolveDefaultPriority(provider)
+	return h.Repo.CreateProviderConnectionFull(connID, provider, "oauth", connName, &priority, string(dataBytes))
 }
 
 // HandlePKCEExchange exchanges the authorization code and stores the connection.
@@ -591,15 +607,17 @@ func discoverOIDCEndpoints(issuer string) (oidcEndpoints, error) {
 	return oidcEndpoints{doc.AuthorizationEndpoint, doc.TokenEndpoint}, nil
 }
 
-// fetchOAuthUserInfo GETs a bearer-authenticated userinfo endpoint.
-func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string) (map[string]any, error) {
+// fetchOAuthUserInfo GETs a bearer-authenticated userinfo endpoint. A nil
+// transport keeps the default client; callers dialing a caller-supplied base
+// (GitLab) pass the SSRF-guarded transport.
+func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string, transport http.RoundTripper) (map[string]any, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -614,4 +632,55 @@ func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string) (m
 		return nil, err
 	}
 	return out, nil
+}
+
+// issuedPKCE records the state->verifier pairs this server minted in
+// HandlePKCEAuthorize. A loopback proxy start must present a pair from here,
+// so a caller cannot register a state and verifier of its own choosing
+// (X-fb59c8c620). An entry is claimed once, like the Devin login sessions.
+var issuedPKCE = struct {
+	sync.Mutex
+	sessions map[string]issuedPKCESession
+}{sessions: make(map[string]issuedPKCESession)}
+
+type issuedPKCESession struct {
+	verifier string
+	created  time.Time
+}
+
+const (
+	issuedPKCETTL = 10 * time.Minute
+	issuedPKECap  = 256
+)
+
+func rememberIssuedPKCE(state, verifier string) {
+	issuedPKCE.Lock()
+	defer issuedPKCE.Unlock()
+	for key, session := range issuedPKCE.sessions {
+		if time.Since(session.created) > issuedPKCETTL {
+			delete(issuedPKCE.sessions, key)
+		}
+	}
+	if len(issuedPKCE.sessions) >= issuedPKECap {
+		var oldestKey string
+		var oldest time.Time
+		for key, session := range issuedPKCE.sessions {
+			if oldestKey == "" || session.created.Before(oldest) {
+				oldestKey, oldest = key, session.created
+			}
+		}
+		delete(issuedPKCE.sessions, oldestKey)
+	}
+	issuedPKCE.sessions[state] = issuedPKCESession{verifier: verifier, created: time.Now()}
+}
+
+func claimIssuedPKCE(state, verifier string) bool {
+	issuedPKCE.Lock()
+	defer issuedPKCE.Unlock()
+	session, ok := issuedPKCE.sessions[state]
+	if !ok || session.verifier != verifier || time.Since(session.created) > issuedPKCETTL {
+		return false
+	}
+	delete(issuedPKCE.sessions, state)
+	return true
 }
