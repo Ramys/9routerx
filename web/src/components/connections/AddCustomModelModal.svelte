@@ -2,10 +2,11 @@
 <script lang="ts">
   import { t } from '../../lib/i18n.svelte'
   // Port of upstream AddCustomModelModal.js (dashboard/providers/[id]).
+  import { parseModelTestVerdict, type ModelTestStatus } from './modelCheckAll'
   import Button from '../../lib/ui/Button.svelte'
   import Modal from '../../lib/ui/Modal.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
-  import { api, type CustomModelBatchEntry } from '../../api/client'
+  import { api, formatApiError, type CustomModelBatchEntry } from '../../api/client'
   import { parseModelIds, summarizeBulkModels } from '../../lib/bulk-models'
 
   export interface ModelCaps {
@@ -24,7 +25,7 @@
     isOpen: boolean
     /** Storage alias of the provider (e.g. "oc") — used to strip the alias prefix and to test. */
     providerAlias: string
-    onSave: (modelId: string, caps: ModelCaps, limits: ModelLimits) => Promise<void> | void
+    onSave: (modelId: string, caps: ModelCaps, limits: ModelLimits, thinkingFormat: '' | 'openai' | 'none') => Promise<void> | void
     /** Called after a bulk save, so the parent reloads the list the paste changed. */
     onBulkSaved?: () => void
     onClose: () => void
@@ -45,7 +46,9 @@
   let modelId = $state('')
   let caps = $state<ModelCaps>(defaultCaps())
   let limits = $state<ModelLimits>(defaultLimits())
-  let testStatus = $state<'testing' | 'ok' | 'error' | null>(null)
+  // '' = auto (detect from name), 'openai' = reasoning_effort, 'none' = no levels.
+  let thinkingFormat = $state<'' | 'openai' | 'none'>('')
+  let testStatus = $state<ModelTestStatus | null>(null)
   let testError = $state('')
   let saving = $state(false)
 
@@ -85,6 +88,7 @@
       modelId = ''
       caps = defaultCaps()
       limits = defaultLimits()
+      thinkingFormat = ''
       testStatus = null
       testError = ''
       bulkResult = null
@@ -100,17 +104,28 @@
 
   let cleanId = $derived(plan.ids.length === 1 ? plan.ids[0] : stripAlias(modelId.trim()))
 
+  let currentTest: AbortController | undefined
+  $effect(() => {
+    if (!isOpen) return
+    return () => currentTest?.abort()
+  })
+
   async function handleTest() {
     if (!cleanId || testStatus === 'testing') return
+    currentTest = new AbortController()
+    const { signal } = currentTest
     testStatus = 'testing'
     testError = ''
     try {
-      const data = await api.testModel(`${providerAlias}/${cleanId}`)
-      testStatus = data.ok ? 'ok' : 'error'
-      testError = data.error || ''
+      const data = await api.testModel(`${providerAlias}/${cleanId}`, undefined, signal)
+      if (signal.aborted) return
+      const verdict = parseModelTestVerdict(data)
+      testStatus = verdict.status
+      testError = verdict.error || ''
     } catch (err) {
-      testStatus = 'error'
-      testError = err instanceof Error ? err.message : String(err)
+      if (signal.aborted) return
+      testStatus = 'skipped'
+      testError = formatApiError(err)
     }
   }
 
@@ -130,12 +145,12 @@
         // (D10), and the endpoint stays general for a caller that does not.
         bulkResult = await api.saveCustomModelsBulk({
           providerAlias,
-          models: plan.ids.map((id): CustomModelBatchEntry => ({ id, ...caps, ...limits })),
+          models: plan.ids.map((id): CustomModelBatchEntry => ({ id, ...caps, ...limits, thinkingFormat })),
         })
         onBulkSaved?.()
       } catch (err) {
         bulkResult = null
-        bulkError = err instanceof Error ? err.message : String(err)
+        bulkError = formatApiError(err)
       } finally {
         bulkSaving = false
       }
@@ -144,7 +159,7 @@
     if (!cleanId || saving) return
     saving = true
     try {
-      await onSave(cleanId, { ...caps }, { ...limits })
+      await onSave(cleanId, { ...caps }, { ...limits }, thinkingFormat)
     } finally {
       saving = false
     }
@@ -170,6 +185,7 @@
           oninput={(e) => {
             modelId = (e.target as HTMLInputElement).value
             bulkResult = null
+            currentTest?.abort()
             testStatus = null
             testError = ''
           }}
@@ -260,6 +276,23 @@
     </div>
 
     <div>
+      <label class="text-sm font-medium mb-1.5 block" for="add-custom-model-thinking">{t('Thinking')}</label>
+      <select
+        id="add-custom-model-thinking"
+        class="w-full rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-sm text-text-main"
+        value={thinkingFormat}
+        onchange={(e) => (thinkingFormat = (e.target as HTMLSelectElement).value as '' | 'openai' | 'none')}
+      >
+        <option value="">{t('Auto (detect from model name)')}</option>
+        <option value="openai">{t('OpenAI Effort')}</option>
+        <option value="none">{t('None')}</option>
+      </select>
+      <p class="mt-1 text-xs text-text-muted">
+        {t('How thinking levels reach this endpoint. Auto guesses from the model name.')}
+      </p>
+    </div>
+
+    <div>
       <label class="text-sm font-medium mb-1.5 block">{t('Token limits (optional)')}</label>
       <div class="grid gap-3 sm:grid-cols-2">
         <div>
@@ -305,7 +338,11 @@
       <div class="flex items-center gap-2 text-sm text-green-600">
         <span class="material-symbols-outlined text-base">check_circle</span>{t('Model is reachable')}</div>
     {/if}
-    {#if testStatus === 'error'}
+    {#if testStatus === 'skipped' || testStatus === 'blocked'}
+      <div class="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+        <span>{testStatus === 'skipped' ? 'Skipped' : 'Blocked'} — {testError}</span>
+      </div>
+    {:else if testStatus === 'error'}
       <div class="flex items-start gap-2 text-sm text-red-500">
         <span class="material-symbols-outlined text-base shrink-0">cancel</span>
         <span>{testError || 'Model not reachable'}</span>

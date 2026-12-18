@@ -38,6 +38,10 @@ type ProviderMeta struct {
 	Regions            []Region `json:"regions,omitempty"`
 	DefaultRegion      string   `json:"defaultRegion,omitempty"`
 
+	// Contact is the public handle a sponsorship placeholder shows so a reader
+	// knows how to claim the slot. No other provider sets it.
+	Contact string `json:"contact,omitempty"`
+
 	// OptInDisabled is set per response by the catalog handler, never at
 	// registration: the opt-in lanes stay listed with the flag on while their
 	// gate is off, so the operator can see the lane exists.
@@ -187,30 +191,34 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ModelsFetcher: &Fetcher{URL: "https://api.b.ai/v1/models", Type: "openai"},
 	},
 	"dahl": {
-		ID:            "dahl",
-		Name:          "Dahl Inference",
-		Alias:         "dahl",
-		Category:      CategoryAPIKey,
-		AuthType:      "apikey",
-		Color:         "#1E40AF",
-		Icon:          "hub",
-		ServiceKinds:  []string{"llm"},
-		Website:       "https://dahl.global",
-		Notice:        &Notice{Text: "OpenAI-compatible Gonka inference node. Small, fixed catalogue (GLM-5.3-Flash, DeepSeek-V4-Flash, MiniMax-M2.7) at a flat per-token rate.", APIKeyURL: "https://dahl.global/dashboard"},
-		ModelsFetcher: &Fetcher{URL: "https://inference.dahl.global/v1/models", Type: "openai"},
+		ID:                "dahl",
+		Name:              "Dahl Inference",
+		Alias:             "dahl",
+		Category:          CategoryAPIKey,
+		AuthType:          "apikey",
+		Color:             "#1E40AF",
+		Icon:              "hub",
+		Priority:          120,
+		PassthroughModels: true,
+		ServiceKinds:      []string{"llm"},
+		Website:           "https://dahl.global",
+		Notice:            &Notice{Text: "OpenAI-compatible Gonka inference node. Small, fixed catalogue (GLM-5.3-Flash, DeepSeek-V4-Flash, MiniMax-M2.7) at a flat per-token rate.", APIKeyURL: "https://dahl.global/dashboard"},
+		ModelsFetcher:     &Fetcher{URL: "https://inference.dahl.global/v1/models", Type: "openai"},
 	},
 	"tokenharbor": {
-		ID:            "tokenharbor",
-		Name:          "Token Harbor",
-		Alias:         "tokenharbor",
-		Category:      CategoryAPIKey,
-		AuthType:      "apikey",
-		Color:         "#0F766E",
-		Icon:          "anchor",
-		ServiceKinds:  []string{"llm"},
-		Website:       "https://tokenharbor.ai",
-		Notice:        &Notice{Text: "OpenAI-compatible aggregator. One API key reaches every model, billed per-token from a prepaid wallet. Model ids are bare (e.g. claude-opus-5.5, gpt-6-astra, qwen3.8-flash:free) and are fetched live from the provider.", APIKeyURL: "https://tokenharbor.ai/dashboard"},
-		ModelsFetcher: &Fetcher{URL: "https://tokenharbor.ai/v1/models", Type: "openai"},
+		ID:                "tokenharbor",
+		Name:              "Token Harbor",
+		Alias:             "tokenharbor",
+		Category:          CategoryAPIKey,
+		AuthType:          "apikey",
+		Color:             "#0F766E",
+		Icon:              "anchor",
+		Priority:          120,
+		PassthroughModels: true,
+		ServiceKinds:      []string{"llm"},
+		Website:           "https://tokenharbor.ai",
+		Notice:            &Notice{Text: "OpenAI-compatible aggregator. One API key reaches every model, billed per-token from a prepaid wallet. Model ids are bare (e.g. claude-opus-5.5, gpt-6-astra, qwen3.8-flash:free) and are fetched live from the provider.", APIKeyURL: "https://tokenharbor.ai/dashboard"},
+		ModelsFetcher:     &Fetcher{URL: "https://tokenharbor.ai/v1/models", Type: "openai"},
 	},
 	"sumopod": {
 		ID:            "sumopod",
@@ -1132,6 +1140,25 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		Notice:            &Notice{SignupURL: "https://openference.com"},
 		ModelsFetcher:     &Fetcher{URL: "https://api.openference.com/v1/models", Type: "openai"},
+	},
+	"jetbrains": {
+		// JetBrains AI Assistant / Junie CLI OAuth PKCE (xrouter registry
+		// jetbrains.js). Login provisions a Grazie Lite license JWT; the
+		// inference lane authenticates with that JWT, not the access token.
+		// One free model, gpt-6-luna, on a 1.05M context window.
+		ID:           "jetbrains",
+		Name:         "JetBrains AI (Grazie)",
+		Alias:        "jb",
+		Category:     CategoryOAuth,
+		AuthType:     "oauth",
+		Color:        "#7FFA8F",
+		Icon:         "terminal",
+		Priority:     95,
+		ServiceKinds: []string{"llm"},
+		Website:      "https://www.jetbrains.com/ai/",
+		Usage:        true,
+		AuthHint:     "Sign in with your JetBrains account (OAuth PKCE). The login redirects to http://localhost:62345/ — approve in the browser and return to the dashboard; paste the callback URL if the browser does not hand it back automatically.",
+		Notice:       &Notice{SignupURL: "https://account.jetbrains.com"},
 	},
 	"workbuddy": {
 		// Tencent WorkBuddy — a separate product from CodeBuddy CN (own host
@@ -2302,6 +2329,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		ModelsFetcher:     &Fetcher{URL: "https://api.greenpt.ai/v1/models", Type: "openai"},
 	},
+	"helbi": {
+		ID:            "helbi",
+		Name:          "Helbi",
+		Alias:         "helbi",
+		Category:      CategoryAPIKey,
+		AuthType:      "apikey",
+		Color:         "#E5336F",
+		Icon:          "bolt",
+		ServiceKinds:  []string{"llm"},
+		Website:       "https://helbi.id",
+		ModelsFetcher: &Fetcher{URL: "https://api.helbi.id/v1/models", Type: "openai"},
+	},
 	"helixmind": {
 		ID:                "helixmind",
 		Name:              "HelixMind",
@@ -2912,6 +2951,26 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:        &Notice{Text: "UncloseAI is a free anonymous lane on hermes.ai.unturf.com. The roster rotates every few weeks: if the pinned id 404s, refresh models from /v1/models or Auto-Sync. Verified live 2026-11-27: the public beta is currently closed and key registration is shut, so a 401 public_beta_closed answer means wait for the reopen; existing keys keep working. Tool calling is emulated.", APIKeyURL: "https://uncloseai.com"},
 		ModelsFetcher: &Fetcher{URL: "https://hermes.ai.unturf.com/v1/models", Type: "openai"},
 	},
+	"gptme": {
+		// GPT.me keyless free lane (xrouter A1). Public endpoint, authType
+		// "none": no user key. The endpoint answers anonymously; the roster
+		// rotates, so the pinned ids are a snapshot and a 404 means refresh from
+		// the live catalog. gpt-6-sol is subscription-locked upstream.
+		ID:       "gptme",
+		Name:     "GPT.me (Luna / Terra, keyless)",
+		Alias:    "gptme",
+		Category: CategoryFree,
+		AuthType: "none",
+		// NoAuth is the flag every auth gate actually reads (catalog, validate
+		// endpoint, connection selection); AuthType alone is display text.
+		NoAuth:       true,
+		Color:        "#111827",
+		Icon:         "psychology",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://gpt.me",
+		AuthHint:     "No key required: gpt.me serves a keyless free lane. A locked model (gpt-6-sol) needs a subscription upstream.",
+		Notice:       &Notice{Text: "GPT.me is a keyless free lane. Quota is message-level and the roster rotates; a locked model needs a subscription. No account key is stored. The combined system and developer prompt is truncated to 2000 characters to meet the gpt.me limit.", APIKeyURL: "https://gpt.me"},
+	},
 	"friendliai": {
 		// FriendliAI serverless lane (OmniRoute apikey metadata, pinned
 		// 632d84f5): OpenAI-compatible chat over api.friendli.ai/serverless.
@@ -3171,7 +3230,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		ServiceKinds:      []string{"llm"},
 		Website:           "https://muse.ai",
-		Notice:            &Notice{Text: "Sign in with your Meta account (Muse Code subscription) or paste a Model API key from dev.meta.ai. Subscription keys are minted per account; Meta may train on contributor-tier data.", APIKeyURL: "https://dev.meta.ai", SignupURL: "https://muse.ai"},
+		Notice:            &Notice{Text: "Sign in with your Meta account (Muse Code subscription) or paste a Model API key from dev.meta.ai. Subscription keys are minted per account; Meta may train on contributor-tier data. Free plan chat quota on muse.ai does not apply to Model API key mint.", APIKeyURL: "https://dev.meta.ai", SignupURL: "https://muse.ai"},
 	},
 	"codex": {
 		ID:           "codex",
@@ -3183,6 +3242,31 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm", "image"},
 		Website:      "https://chatgpt.com/codex",
 		Notice:       &Notice{SignupURL: "https://chatgpt.com/codex"},
+	},
+	"chatgpt": {
+		ID:                "chatgpt",
+		Name:              "ChatGPT",
+		Alias:             "cgpt",
+		Category:          CategoryOAuth,
+		Color:             "#10A37F",
+		Icon:              "smart_toy",
+		ServiceKinds:      []string{"llm"},
+		PassthroughModels: true,
+		Website:           "https://chatgpt.com",
+		Notice:            &Notice{SignupURL: "https://chatgpt.com"},
+	},
+	"qoder-team": {
+		ID:           "qoder-team",
+		Name:         "Qoder Teams",
+		Alias:        "qdteam",
+		Category:     CategoryOAuth,
+		Color:        "#EC4899",
+		Icon:         "water_drop",
+		AuthModes:    []string{"oauth", "apikey"},
+		AuthHint:     "Personal Access Token (pt-...) from https://qoder.com.cn/account/integrations",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://qoder.com.cn",
+		Notice:       &Notice{SignupURL: "https://qoder.com.cn"},
 	},
 	"qoder-cn": {
 		ID:           "qoder-cn",
@@ -3293,6 +3377,16 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://github.com/google-gemini/gemini-cli",
 		Notice:       &Notice{SignupURL: "https://github.com/google-gemini/gemini-cli"},
 	},
+	"freemilk": {
+		ID: "freemilk", Name: "FreeMilk", Alias: "fm",
+		Category: CategoryFree, AuthType: "oauth",
+		Color: "#2D8C83", Icon: "water_drop", ServiceKinds: []string{"llm"},
+		Website: "https://freemilk.ai",
+		Notice: &Notice{
+			SignupURL: "https://freemilk.ai",
+			Text:      "Login Google memakai klien FreeMilk. Aktifkan lewat tombol FreeMilk di dashboard atau FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
+		},
+	},
 	"kiro": {
 		ID:           "kiro",
 		Name:         "Kiro AI",
@@ -3321,6 +3415,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Name:          "OpenCode Free",
 		Alias:         "oc",
 		Category:      CategoryFree,
+		AuthType:      "none",
 		Color:         "#E87040",
 		Icon:          "terminal",
 		Priority:      40,
@@ -4789,6 +4884,22 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Website:      "https://venice.ai",
 		Notice:       &Notice{Text: "OpenAI-compatible. Private inference + uncensored models (Venice Uncensored, GLM, Qwen, DeepSeek, Llama).", APIKeyURL: "https://venice.ai/settings/api"},
 	},
+	"venice-free": {
+		// Venice keyless webchat lane (xrouter T2a): the outerface endpoint
+		// mints an anonymous attestation token, so no user key is stored.
+		// Separate from the apikey "venice" entry on purpose.
+		ID:           "venice-free",
+		Name:         "Venice AI (Keyless Webchat)",
+		Alias:        "venice-free",
+		Category:     CategoryFree,
+		AuthType:     "none",
+		Color:        "#FF5500",
+		Icon:         "bolt",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://venice.ai",
+		AuthHint:     "No key required: the lane mints an anonymous client-attestation token. It is off unless VENICE_FREE_ENABLED=true.",
+		Notice:       &Notice{Text: "Keyless webchat lane against Venice's outerface endpoint. No account key is stored. Roster rotates; refresh models from /v1/models if a pinned id 404s.", APIKeyURL: "https://venice.ai"},
+	},
 	"vercel-ai-gateway": {
 		ID:            "vercel-ai-gateway",
 		Name:          "Vercel AI Gateway",
@@ -4902,21 +5013,21 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm"},
 		Website:      "https://grok.com",
 	},
-	"muse-web": {
-		ID:           "muse-web",
+	"yiyan-web": {
+		ID:           "yiyan-web",
 		Name:         "Baidu Yiyan Web (Free)",
 		Alias:        "mweb",
 		Category:     CategoryWebCookie,
 		AuthType:     "cookie",
 		Color:        "#2932E1",
 		Icon:         "translate",
-		AuthHint:     "muse-web is a historical-compatibility id — this provider is Baidu Yiyan/ERNIE (yiyan.baidu.com), not Meta Muse. Paste your BDUSS cookie value from yiyan.baidu.com.",
+		AuthHint:     "Paste your BDUSS cookie value from yiyan.baidu.com (Baidu Yiyan/ERNIE).",
 		ServiceKinds: []string{"llm"},
 		Website:      "https://yiyan.baidu.com",
 	},
 	// meta-web: Meta AI (meta.ai) via web session. Distinct from muse
-	// (Meta Model API) and muse-web (Baidu Yiyan). Chat is gated behind
-	// ENABLE_WEB_EXECUTORS (default off) — same policy as muse-web,
+	// (Meta Model API) and yiyan-web (Baidu Yiyan). Chat is gated behind
+	// ENABLE_WEB_EXECUTORS (default off) — same policy as yiyan-web,
 	// chatgpt-web, and other web-cookie providers.
 	"meta-web": {
 		ID:           "meta-web",
@@ -4929,6 +5040,25 @@ var ProviderRegistry = map[string]ProviderMeta{
 		AuthHint:     "Paste your ecto_1_sess cookie value (or full DevTools cookie line) from meta.ai. Optionally include the WS ecto1:... token from the clippy request.",
 		ServiceKinds: []string{"llm"},
 		Website:      "https://www.meta.ai",
+	},
+	// musat-web: Muse AI (muse.ai) via web session, ported from muse2api.
+	// Unofficial grey-zone: automates the consumer web app with a session
+	// cookie. Opt-in only (ENABLE_WEB_EXECUTORS + MUSE_WEB_ENABLED), violates
+	// the site's ToS, may break anytime. Deliberately kept out of the free-tier
+	// headline, like claude-web. Distinct from yiyan-web (Baidu Yiyan) and muse
+	// (Meta Model API).
+	"musat-web": {
+		ID:           "musat-web",
+		Name:         "Muse AI Web (Free, Unofficial)",
+		Alias:        "musat",
+		Category:     CategoryWebCookie,
+		AuthType:     "cookie",
+		Color:        "#7B61FF",
+		Icon:         "graphic_eq",
+		AuthHint:     "Paste the hatch_sess cookie value (or the full DevTools cookie line with hatch_gw, hatch_vml and hatch_native_auth_device) from muse.ai; only hatch_sess is required. Unofficial grey-zone lane — may break anytime, violates the site ToS, use at your own risk.",
+		ServiceKinds: []string{"llm", "image", "video"},
+		Website:      "https://muse.ai",
+		Notice:       &Notice{Text: "Unofficial muse.ai web automation (grey zone, ToS-violating, opt-in only). Serves chat plus image and video generation through the browser executor: muse-image takes n and size, muse-video takes size, seconds and an optional input image."},
 	},
 	// Unofficial, opt-in only (CLAUDE_WEB_ENABLED=true or the dashboard
 	// toggle): violates Anthropic ToS, may break anytime. Deliberately kept
@@ -5057,7 +5187,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		// media lane shipped under this name (executor in
 		// internal/handlers/media/uc_web.go, ported from open-sse's uc-web
 		// executor) before the registry listed it; "uc" resolves here as the
-		// wire alias. The provider is uncensored.com, so — like muse-web —
+		// wire alias. The provider is uncensored.com, so — like yiyan-web —
 		// the AuthHint carries the historical explanation.
 		ID:           "uc-web",
 		Name:         "UC Web (uncensored.com)",
@@ -5173,5 +5303,49 @@ var ProviderRegistry = map[string]ProviderMeta{
 		NoAuth:       true,
 		ServiceKinds: []string{"embedding"},
 		Website:      "https://github.com/ggml-org/llama.cpp",
+	},
+	"supertoken": {
+		ID:                "supertoken",
+		Name:              "SuperToken",
+		Alias:             "supertoken",
+		Category:          CategorySponsorship,
+		AuthType:          "apikey",
+		Color:             "#CA8A04",
+		Icon:              "workspace_premium",
+		ServiceKinds:      []string{"llm"},
+		PassthroughModels: true,
+		Website:           "https://std.ai.id",
+		AuthHint:          "Paste the API key from your std.ai.id dashboard.",
+		Notice:            &Notice{Text: "OpenAI-compatible gateway from SuperToken. Get a key at std.ai.id.", APIKeyURL: "https://std.ai.id"},
+	},
+	"sponsor-slot-2": {
+		ID:       "sponsor-slot-2",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
+	},
+	"sponsor-slot-3": {
+		ID:       "sponsor-slot-3",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
+	},
+	"sponsor-slot-4": {
+		ID:       "sponsor-slot-4",
+		Name:     "Your Logo & Name Here (SPONSOR)",
+		Category: CategorySponsorship,
+		AuthType: "sponsor",
+		Color:    "#9CA3AF",
+		Icon:     "star",
+		Contact:  "@yanstd888",
+		Notice:   &Notice{Text: "Sponsor slot available. Contact telegram @yanstd888 to claim this slot."},
 	},
 }

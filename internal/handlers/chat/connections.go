@@ -3,7 +3,6 @@ package chat
 
 import (
 	"context"
-	json "encoding/json/v2"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -17,10 +16,12 @@ import (
 
 	"9routerx/proxy/internal/constants"
 	"9routerx/proxy/internal/db"
+	json "9routerx/proxy/internal/fastjson"
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/models"
 	"9routerx/proxy/internal/providers"
+	"9routerx/proxy/internal/providers/freemilk"
 	internalproxy "9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/oauth"
 	"9routerx/proxy/internal/translator"
@@ -186,48 +187,47 @@ func providerStrategyKeys(provider string) []string {
 // to `rotateStrategy` and account rotation to `fallbackStrategy`, and both land
 // in the same stored entry. Reading RotateStrategy there would let the operator
 // rotate pools and silently start rotating connections too, so for those
-// providers only `fallbackStrategy` is trusted. Keyed providers keep the
-// original read, where `rotateStrategy` genuinely is the connection strategy.
+// providers only `fallbackStrategy` is trusted. Keyed providers can also use
+// the legacy `rotateStrategy` when the connection toggle has no saved value.
 func connRotationStrategy(settings *db.SettingsData, provider string) db.ProviderStrategy {
 	strat := db.ProviderStrategy{}
-	hasStrat := false
 	if settings != nil && settings.ProviderStrategies != nil {
-		if s, ok := settings.ProviderStrategies[provider]; ok {
-			strat, hasStrat = s, true
-		}
-	}
-	if providers.IsNoAuthProvider(provider) {
-		strat.RotateStrategy = strat.ConnRotateStrategy
-	}
-	if settings != nil && (!hasStrat || strat.RotateStrategy == "") {
-		// The /profile select offers `sticky-round-robin`, a value upstream
-		// never stores (it is a binary fill-first | round-robin toggle there).
-		// Passed through verbatim it reached applyConnectionStrategy's default
-		// arm and did nothing: the UI claimed the strategy was active while the
-		// gateway kept DB priority order. Map it onto the `sticky` arm, which
-		// is what the select describes, and leave `failover` as priority order
-		// — that is genuinely "try in order, move on error".
-		mapped := settings.FallbackStrategy
-		if mapped == "sticky-round-robin" {
-			mapped = "sticky"
-		}
-		if mapped != "" && mapped != "fill-first" {
-			strat.RotateStrategy = mapped
-			strat.StickyLimit = settings.StickyRoundRobinLimit
-			// Upstream defaults the sticky limit to 3 (auth.js:159); a limit of
-			// 1 pins a single account for every request, which is not what an
-			// operator who never typed a value asked for. A saved value wins.
-			if strat.StickyLimit <= 0 {
-				strat.StickyLimit = defaultStickyRoundRobinLimit
+		// Same key resolution as the proxy-pool lookup: a strategy saved from
+		// an alias-spelled dashboard URL must be found here too.
+		for _, key := range providerStrategyKeys(provider) {
+			if s, ok := settings.ProviderStrategies[key]; ok {
+				strat = s
+				break
 			}
 		}
+	}
+	if strat.ConnRotateStrategy != "" || providers.IsNoAuthProvider(provider) {
+		strat.RotateStrategy = strat.ConnRotateStrategy
+	}
+	// Inherit each field independently. Only an empty strategy inherits,
+	// so a saved fill-first keeps priority order at either level.
+	if strat.RotateStrategy == "" && settings != nil {
+		strat.RotateStrategy = settings.FallbackStrategy
+		if strat.RotateStrategy == "sticky-round-robin" {
+			strat.RotateStrategy = "sticky"
+		}
+	}
+	if strat.RotateStrategy == "" {
+		strat.RotateStrategy = "round-robin"
+	}
+	if strat.StickyLimit <= 0 && settings != nil {
+		strat.StickyLimit = settings.StickyRoundRobinLimit
+	}
+	if strat.StickyLimit <= 0 {
+		strat.StickyLimit = defaultStickyRoundRobinLimit
 	}
 	return strat
 }
 
-// defaultStickyRoundRobinLimit is the sticky limit upstream applies when the
-// operator never set one.
-const defaultStickyRoundRobinLimit = 3
+// defaultStickyRoundRobinLimit is the sticky limit applied when the operator
+// never set one. Five keeps an account for five turns (prompt-cache friendly)
+// before rotation moves on.
+const defaultStickyRoundRobinLimit = 5
 
 // proxyPoolCounterpart returns the provider that shares a pool with this one
 // upstream (cline and clinepass are the same upstream account pool), so an
@@ -265,6 +265,14 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	var conn *models.ProviderConnection
 	var err error
 	isProbe := handlerutil.IsProbeContext(ctx)
+	// After an attempt, a media retry can exhaust its remaining candidates.
+	// Preserve the result returned by the account it already tried.
+	selectionError := func(err error) error {
+		if isProbe && len(excludeIDs) == 0 {
+			handlerutil.ProbeConnectionRecorderFrom(ctx).MarkNotAttempted(err.Error())
+		}
+		return err
+	}
 
 	if connectionID != "" {
 		conn, err = h.Repo.GetProviderConnectionByID(connectionID)
@@ -272,7 +280,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			return nil, nil, fmt.Errorf("failed to fetch connection %s: %w", connectionID, err)
 		}
 		if conn == nil {
-			return nil, nil, fmt.Errorf("connection %s not found", connectionID)
+			return nil, nil, selectionError(fmt.Errorf("connection %s not found", connectionID))
 		}
 		// A pinned connection must still belong to the requested provider:
 		// callers forward x-connection-id straight from the client, so without
@@ -287,23 +295,12 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		// row never matches and the request falls through to the configured
 		// strategy. Honouring the pin unconditionally made the dashboard's
 		// enable/disable toggle a no-op for every pinned request.
-		ineligible, reason := h.pinnedConnectionIneligible(conn, excludeIDs, model)
-		if ineligible && isProbe && conn.IsActive == 1 && !slices.Contains(excludeIDs, conn.ID) {
-			if strings.HasPrefix(reason, "account cooldown") || strings.HasPrefix(reason, "model lock") || reason == "quota cache" {
-				// Probes bypass cooldown / locks to test actual upstream reachability,
-				// but must still honor model enablement, disabled accounts, and strict assignment.
-				ineligible = false
-			}
-		}
-		if ineligible && isProbe && reason == "disabled" {
-			// A probe is pinned to ONE account on purpose: a scheduled ping exists
-			// to start that account's quota window. Dropping the pin let the
-			// strategy answer with a different, active connection, so the ping
-			// spent a healthy account's window and left the disabled one exactly
-			// as closed as it was. Upstream never pings an inactive account at
-			// all (quotaAutoPing.js filters isActive: true), so this refuses
-			// rather than redirects.
-			return nil, nil, fmt.Errorf("connection %s is disabled; a probe is not redirected to another account", connectionID)
+		ineligible, reason := h.pinnedConnectionIneligible(conn, excludeIDs, model, isProbe)
+		if ineligible && isProbe {
+			// A scheduled ping targets one account. A dashboard sweep already
+			// walks the candidates, so redirecting a pin here can spend the
+			// same account twice after a retryable failure.
+			return nil, nil, selectionError(fmt.Errorf("connection %s unavailable (%s), probe cannot use this account", connectionID, reason))
 		}
 		if ineligible {
 			log.Warn("connections", "pinned connection ineligible, falling back to strategy",
@@ -343,14 +340,14 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 				handlerutil.ProbeConnectionRecorderFrom(ctx).Set(conn.ID)
 				return conn, connData, nil
 			}
-			return nil, nil, fmt.Errorf("no active connections for provider: %s", provider)
+			return nil, nil, selectionError(fmt.Errorf("no active connections for provider: %s", provider))
 		}
 
 		settings, settingsErr := h.Repo.GetSettings()
 		connections = filterConnectionsForModel(provider, connections, model, settings)
 
 		if len(connections) == 0 {
-			return nil, nil, fmt.Errorf("no connection assigned to model %s for provider %s under strict assignment", model, provider)
+			return nil, nil, selectionError(fmt.Errorf("no connection assigned to model %s for provider %s under strict assignment", model, provider))
 		}
 
 		// A codex account only serves the models it was granted. The pin is
@@ -360,7 +357,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		// src/sse/services/auth.js:86-89, :100-148).
 		connections = filterConnectionsByEnabledModels(provider, connections, model)
 		if len(connections) == 0 {
-			return nil, nil, fmt.Errorf("no connection for provider %s has model %s enabled", provider, model)
+			return nil, nil, selectionError(fmt.Errorf("no connection for provider %s has model %s enabled", provider, model))
 		}
 
 		// Node state before rotation: a node whose contract has ended, or whose
@@ -373,6 +370,9 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		if refusal, blocked := h.providerNodeBlocked(ctx, nodeState, provider, h.providerLimitsFor(ctx, nodeState, provider)); blocked {
 			log.Warn("connections", "provider node unusable",
 				"provider", provider, "model", model, "axis", refusal.Axis)
+			if isProbe && len(excludeIDs) == 0 {
+				handlerutil.ProbeConnectionRecorderFrom(ctx).MarkNotAttempted(providerRefusalMessage(provider, refusal))
+			}
 			return nil, nil, h.providerLimitError(ctx, provider, refusal)
 		}
 
@@ -422,10 +422,25 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		}
 
 		if conn == nil {
+			// A retry's previous attempts cannot spend this turn either.
+			if len(excludeSet) > 0 {
+				connections = slices.DeleteFunc(connections, func(c *models.ProviderConnection) bool {
+					return excludeSet[c.ID]
+				})
+			}
+			// Account-scoped cooldowns are filtered BEFORE rotation, not after
+			// it: the selector stamps its winner, and stamping an account the
+			// loop below would then skip burns a rotation slot and pollutes
+			// that account's counter. Probes skip the filter on purpose (they
+			// exist to test parked accounts).
+			if !isProbe {
+				connections, inCooldown, cooldownUntil = h.availableConnections(connections, provider, model, now)
+			}
+
 			// Rotate only connections eligible for the requested model.
 			// New session distribution uses round-robin with effective stickyLimit = 1 across
 			// candidate accounts so distinct sessions alternate evenly.
-			if len(connections) > 1 && hasStrat {
+			if hasStrat && (!isProbe || len(connections) > 1) {
 				effectiveStrat := strat
 				if sessionID != "" && affinityEligible {
 					effectiveStrat.StickyLimit = 1
@@ -461,9 +476,6 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			}
 
 			for _, c := range connections {
-				if excludeSet[c.ID] {
-					continue
-				}
 				// The strategy sweep reorders the whole candidate list, so the
 				// account filter runs again on the row actually reached.
 				if !codexAccountServesModel(c, model) {
@@ -474,19 +486,6 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 				// the forced pool either (h.connectionModelBlocked).
 				if !isProbe {
 					if h.connectionModelBlocked(c, provider, model) {
-						continue
-					}
-					// Account-scoped cooldown. An account whose quota is spent, or
-					// whose OAuth grant the provider already rejected, is skipped
-					// before it is selected — round-robin otherwise kept handing out
-					// dead accounts until a live 429/401 locked them, and a rejected
-					// grant cost a token-endpoint call on every request until the IP
-					// was rate limited. Upstream parity: filterAvailableAccounts.
-					if until, ok := db.ConnectionBlockedUntil(c.Data); ok && until.After(now) {
-						inCooldown = append(inCooldown, c)
-						if cooldownUntil.IsZero() || until.Before(cooldownUntil) {
-							cooldownUntil = until
-						}
 						continue
 					}
 				}
@@ -520,7 +519,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 					"no available connections for provider: %s (all in cooldown, earliest reset %s)",
 					provider, cooldownUntil.UTC().Format(time.RFC3339))
 			}
-			return nil, nil, fmt.Errorf("no available connections for provider: %s (all excluded)", provider)
+			return nil, nil, selectionError(fmt.Errorf("no available connections for provider: %s (all excluded)", provider))
 		}
 	}
 
@@ -538,6 +537,12 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 		if poolID, ok := connData.ProviderSpecificData["proxyPoolId"].(string); ok && poolID != "" && poolID != "__none__" {
 			connData.ProxyPoolID = poolID
 		}
+	}
+	// The ordered multi-pool binding lives beside the single id in
+	// providerSpecificData. It wins over the single id at dispatch time, so a
+	// dashboard that writes both never dilutes the richer binding.
+	if ids := proxyPoolIDsFromPSD(connData.ProviderSpecificData); len(ids) > 0 {
+		connData.ProxyPoolIDs = ids
 	}
 
 	// providerSpecificData.baseUrl is where the dashboard stores a per-connection
@@ -564,6 +569,26 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	return conn, &connData, nil
 }
 
+// availableConnections filters a request-local list in place before either
+// picker stamps its winner. Only account cooldowns qualify for forced fallback.
+func (h *ChatHandler) availableConnections(conns []*models.ProviderConnection, provider, model string, now time.Time) (eligible, cooling []*models.ProviderConnection, earliest time.Time) {
+	eligible = conns[:0]
+	for _, c := range conns {
+		if h.connectionModelBlocked(c, provider, model) {
+			continue
+		}
+		if until, ok := db.ConnectionBlockedUntil(c.Data); ok && until.After(now) {
+			cooling = append(cooling, c)
+			if earliest.IsZero() || until.Before(earliest) {
+				earliest = until
+			}
+			continue
+		}
+		eligible = append(eligible, c)
+	}
+	return eligible, cooling, earliest
+}
+
 // connectionModelBlocked reports whether a connection is parked for this
 // specific model — an active per-model lock or a provider quota cache. An
 // empty model means nothing model-scoped applies (upstream parity: the lock
@@ -573,13 +598,11 @@ func (h *ChatHandler) connectionModelBlocked(c *models.ProviderConnection, provi
 		return false
 	}
 	lockKey := canonicalLockModel(provider, model)
-	if locked, _ := h.Repo.IsConnectionModelLocked(c.ID, lockKey); locked {
+	if db.ConnectionModelLocked(c.Data, lockKey) {
 		return true
 	}
-	if lockKey != model {
-		if locked, _ := h.Repo.IsConnectionModelLocked(c.ID, model); locked {
-			return true
-		}
+	if lockKey != model && db.ConnectionModelLocked(c.Data, model) {
+		return true
 	}
 	return quotaCacheBlocked(provider, c.ID, model)
 }
@@ -610,7 +633,7 @@ func (h *ChatHandler) applyProviderProxyPool(connData *ConnectionData, provider 
 // before it looks for a preferred connection (src/sse/services/auth.js:100-148):
 // disabled rows, explicitly excluded rows, active model locks, and connections
 // the provider's strict model assignment does not bind to this model.
-func (h *ChatHandler) pinnedConnectionIneligible(conn *models.ProviderConnection, excludeIDs []string, model string) (bool, string) {
+func (h *ChatHandler) pinnedConnectionIneligible(conn *models.ProviderConnection, excludeIDs []string, model string, isProbe bool) (bool, string) {
 	if conn == nil {
 		return true, "nil connection"
 	}
@@ -620,23 +643,29 @@ func (h *ChatHandler) pinnedConnectionIneligible(conn *models.ProviderConnection
 	if slices.Contains(excludeIDs, conn.ID) {
 		return true, "excluded"
 	}
-	if until, ok := db.ConnectionBlockedUntil(conn.Data); ok && until.After(time.Now()) {
-		return true, "account cooldown until " + until.UTC().Format(time.RFC3339)
+	// Bypass only temporary locks. Clearing the first ineligibility reason
+	// after the fact also bypassed the model restrictions below it.
+	if !isProbe {
+		if until, ok := db.ConnectionBlockedUntil(conn.Data); ok && until.After(time.Now()) {
+			return true, "account cooldown until " + until.UTC().Format(time.RFC3339)
+		}
 	}
 	if model == "" {
 		return false, ""
 	}
-	lockKey := canonicalLockModel(conn.Provider, model)
-	if locked, _ := h.Repo.IsConnectionModelLocked(conn.ID, lockKey); locked {
-		return true, "model lock " + lockKey
-	}
-	if lockKey != model {
-		if locked, _ := h.Repo.IsConnectionModelLocked(conn.ID, model); locked {
-			return true, "model lock " + model
+	if !isProbe {
+		lockKey := canonicalLockModel(conn.Provider, model)
+		if locked, _ := h.Repo.IsConnectionModelLocked(conn.ID, lockKey); locked {
+			return true, "model lock " + lockKey
 		}
-	}
-	if quotaCacheBlocked(conn.Provider, conn.ID, model) {
-		return true, "quota cache"
+		if lockKey != model {
+			if locked, _ := h.Repo.IsConnectionModelLocked(conn.ID, model); locked {
+				return true, "model lock " + model
+			}
+		}
+		if quotaCacheBlocked(conn.Provider, conn.ID, model) {
+			return true, "quota cache"
+		}
 	}
 
 	if !codexAccountServesModel(conn, model) {
@@ -731,6 +760,9 @@ func (h *ChatHandler) GetProviderConfig(provider string, connData *ConnectionDat
 }
 
 func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionData) (*providers.ProviderConfig, error) {
+	if providers.ResolveAlias(provider) == "freemilk" && !freemilk.Enabled() {
+		return nil, internalproxy.UpstreamFailure(403, freemilk.ErrDisabled.Error())
+	}
 	var baseCfg *providers.ProviderConfig
 
 	if connData != nil && connData.BaseURL != "" {
@@ -853,7 +885,22 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 		}
 	}
 
-	return h.applyProviderOverrides(provider, h.withClineIdentity(provider, baseCfg)), nil
+	if connData != nil && providers.ResolveAlias(provider) == "commandcode-goat" {
+		if modelsURL, ok := connData.ProviderSpecificData["modelsUrl"].(string); ok {
+			providers.ConfigureCommandcodeGoatFeed(modelsURL)
+		}
+	}
+	resolvedCfg := h.withClineIdentity(provider, baseCfg)
+	if ProviderOverrideKey(provider) == "commandcode" {
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "x-command-code-version", providers.CommandCodeCLIVersion())
+	}
+	if ProviderOverrideKey(provider) == "codex" {
+		// The registry snapshot is built at init; re-stamp the identity pair
+		// from the live layer (env, npm cache, pin) on every request.
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "User-Agent", providers.CodexCLIUserAgent())
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "version", providers.CodexCLIVersionHeader())
+	}
+	return h.applyProviderOverrides(provider, resolvedCfg), nil
 }
 
 // resolveEdgeRelay returns the edge relay an assigned pool puts in front of a
@@ -1136,10 +1183,38 @@ func (h *ChatHandler) applyProviderOverrides(provider string, cfg *providers.Pro
 	if err != nil || stored == nil || len(stored.Headers) == 0 {
 		return cfg
 	}
+	storedHeaders := stored.Headers
+	if ProviderOverrideKey(provider) == "commandcode" {
+		for key, value := range stored.Headers {
+			if strings.EqualFold(key, "x-command-code-version") {
+				if value != "1.88.0" {
+					// Normalize HTTP header casing in the request-local copy while
+					// preserving an operator's chosen version byte-for-byte.
+					storedHeaders = commandCodeVersionHeaderCopy(stored.Headers, value)
+					break
+				}
+				// Migrate this stale value in memory on every resolve. The saved
+				// override remains untouched so this path never writes to the DB.
+				storedHeaders = commandCodeVersionHeaderCopy(stored.Headers, providers.CommandCodeCLIVersion())
+				break
+			}
+		}
+	}
 	merged := *cfg
-	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, stored.Headers)
-	merged.HeaderOverrides = stored.Headers
+	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, storedHeaders)
+	merged.HeaderOverrides = storedHeaders
 	return &merged
+}
+
+func commandCodeVersionHeaderCopy(headers map[string]string, value string) map[string]string {
+	cloned := make(map[string]string, len(headers))
+	for key, existing := range headers {
+		if !strings.EqualFold(key, "x-command-code-version") {
+			cloned[key] = existing
+		}
+	}
+	cloned["x-command-code-version"] = value
+	return cloned
 }
 
 // ProviderOverrideKey resolves the settings key one provider's overrides are
@@ -1271,8 +1346,19 @@ func filterConnectionsForModel(provider string, connections []*models.ProviderCo
 	if settings == nil || settings.ProviderStrategies == nil || model == "" {
 		return connections
 	}
-	strat, ok := settings.ProviderStrategies[provider]
-	if !ok || !strat.StrictModelAssignment {
+	// The strategy may be stored under the dashboard alias or the canonical id
+	// while the request names the other spelling (the same mismatch
+	// connRotationStrategy resolves): a raw lookup would miss and silently
+	// disable strict assignment.
+	var strat db.ProviderStrategy
+	found := false
+	for _, key := range providerStrategyKeys(provider) {
+		if s, ok := settings.ProviderStrategies[key]; ok {
+			strat, found = s, true
+			break
+		}
+	}
+	if !found || !strat.StrictModelAssignment {
 		return connections
 	}
 
@@ -1306,7 +1392,9 @@ func (h *ChatHandler) ApplyConnectionStrategy(conns []*models.ProviderConnection
 }
 
 func (h *ChatHandler) applyConnectionStrategy(conns []*models.ProviderConnection, strat db.ProviderStrategy) []*models.ProviderConnection {
-	if len(conns) <= 1 {
+	// Count even a lone account so a returning peer joins at the next
+	// window boundary. Media success recording skips an already stamped pick.
+	if len(conns) == 0 {
 		return conns
 	}
 
@@ -1315,23 +1403,27 @@ func (h *ChatHandler) applyConnectionStrategy(conns []*models.ProviderConnection
 	// this switch without an arm and silently kept priority order while the UI
 	// reported the strategy active.
 	case "round-robin", "roundrobin", "sticky", "sticky-round-robin":
-		// Windowed-LRU: ROTATION_WINDOW > 0 restricts the LRU/sticky
-		// selection to the top N candidates (priority order), preventing
-		// the LRU from burning through the entire pool. 0 = off (default).
-		if rw := rotationWindow(); rw > 0 && rw < len(conns) {
-			conns = conns[:rw]
-		}
 		stickyLimit := strat.StickyLimit
 		if stickyLimit <= 0 {
-			stickyLimit = 1
+			stickyLimit = defaultStickyRoundRobinLimit
 		}
 		ttlSeconds := 0
 		if strat.StickyMode == "ttl" && strat.StickyTTLSeconds > 0 {
 			ttlSeconds = strat.StickyTTLSeconds
 		}
+		// The window restricts WHICH connection the selector picks, not which
+		// ones the caller may fail over to: slicing the list itself made every
+		// connection past the window unreachable for the whole request.
+		if rw := rotationWindow(); rw > 0 && rw < len(conns) {
+			rotated := h.selectByRecency(conns[:rw], stickyLimit, ttlSeconds)
+			return append(rotated, conns[rw:]...)
+		}
 		return h.selectByRecency(conns, stickyLimit, ttlSeconds)
 
 	case "random":
+		if len(conns) == 1 {
+			return conns
+		}
 		offset := rand.IntN(len(conns))
 		rotated := make([]*models.ProviderConnection, len(conns))
 		for i := range conns {
@@ -1367,7 +1459,7 @@ func (h *ChatHandler) selectByRecency(conns []*models.ProviderConnection, sticky
 		if c == nil || c.LastUsedAt == nil {
 			continue
 		}
-		if currentIdx < 0 || *conns[currentIdx].LastUsedAt <= *c.LastUsedAt {
+		if currentIdx < 0 || *conns[currentIdx].LastUsedAt < *c.LastUsedAt {
 			currentIdx = i
 		}
 	}
@@ -1433,11 +1525,15 @@ func (h *ChatHandler) selectByRecency(conns []*models.ProviderConnection, sticky
 			log.Warn("connections", "persist round-robin stamp failed", "conn", conns[winner].ID, "error", err)
 		} else {
 			stamp = persisted
+			conns[winner].RotationStamped = true
 		}
 	}
 	conns[winner].LastUsedAt = &stamp
 	conns[winner].ConsecutiveUseCount = &consecutive
 
+	if winner == 0 {
+		return conns
+	}
 	rotated := make([]*models.ProviderConnection, 0, len(conns))
 	rotated = append(rotated, conns[winner])
 	for i, c := range conns {

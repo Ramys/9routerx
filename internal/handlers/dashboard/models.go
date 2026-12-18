@@ -105,6 +105,19 @@ func (h *DashboardHandler) HandleSaveCustomModel(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// thinkingFormat is an explicit operator choice, not free text: "" (auto),
+	// "openai" (reasoning_effort), or "none". Anything else would be stored and
+	// silently ignored by the capabilities layer, so it is rejected here.
+	// The dashboard wraps the model in {key, value}. Direct clients send it flat.
+	value, _ := data["value"].(map[string]any)
+	if !validThinkingFormat(stringOf(data["thinkingFormat"])) || !validThinkingFormat(stringOf(value["thinkingFormat"])) {
+		handlerutil.WriteJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "thinkingFormat must be one of \"\", \"openai\", \"none\"",
+			"code":  "INVALID_THINKING_FORMAT",
+		})
+		return
+	}
+
 	var valStr string
 	if v, ok := data["value"]; ok {
 		switch val := v.(type) {

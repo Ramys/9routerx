@@ -5,9 +5,9 @@ import "testing"
 
 func TestCollectMatchesRegistry(t *testing.T) {
 	c := collect()
-	if c.Total != c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie {
+	if c.Total != c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie+c.Sponsorship {
 		t.Fatalf("category totals %+v sum to %d, not total %d", c,
-			c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie, c.Total)
+			c.APIKey+c.OAuth+c.FreeTier+c.Free+c.WebCookie+c.Sponsorship, c.Total)
 	}
 	if c.Total == 0 {
 		t.Fatal("collect returned no connectable providers")
@@ -24,7 +24,7 @@ func TestReplaceMarkers(t *testing.T) {
 		"b <!-- GEN:PROVIDERCOUNT freeAll -->34<!-- /GEN --> " +
 		"c <!-- GEN:PROVIDERCOUNT apikey -->265<!-- /GEN --> " +
 		"d <!-- GEN:PROVIDERCOUNT webCookie -->11<!-- /GEN -->"
-	got, err := replaceMarkers(src, c)
+	got, err := replaceMarkers(src, c, nil)
 	if err != nil {
 		t.Fatalf("replaceMarkers: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestReplaceMarkers(t *testing.T) {
 
 func TestReplaceMarkersRejectsUnknownField(t *testing.T) {
 	src := "<!-- GEN:PROVIDERCOUNT bogus -->0<!-- /GEN -->"
-	if _, err := replaceMarkers(src, counts{}); err == nil {
+	if _, err := replaceMarkers(src, counts{}, nil); err == nil {
 		t.Fatal("unknown marker field was accepted")
 	}
 }
