@@ -182,7 +182,6 @@ func mimoDecryptCallback(verifier, code string) (mimoPayload, error) {
 	return out, nil
 }
 
-
 func extractMimoU(code string) string {
 	text := strings.TrimSpace(code)
 	if text == "" {

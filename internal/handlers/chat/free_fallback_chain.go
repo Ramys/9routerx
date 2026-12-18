@@ -286,4 +286,3 @@ func (h *ChatHandler) recordFreeResilienceOutcome(provider, model string, err er
 func (h *ChatHandler) freeChainArmed(provider string) bool {
 	return h != nil && h.FreeResilience != nil && h.FreeResilience.FallbackEnabled() && isFreeRoutableProvider(provider)
 }
-

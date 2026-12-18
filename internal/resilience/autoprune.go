@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
 )
 
 // Auto-prune permanently dead connections.
@@ -23,9 +22,9 @@ import (
 // so an operator can observe the would-evict lines before arming eviction.
 
 type autopruneConfig struct {
-	Enabled  bool
+	Enabled   bool
 	Threshold int
-	DryRun   bool
+	DryRun    bool
 }
 
 func loadAutoPruneConfig() autopruneConfig {

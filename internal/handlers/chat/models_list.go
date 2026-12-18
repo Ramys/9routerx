@@ -79,7 +79,6 @@ func ConnectionHasCredential(conn *models.ProviderConnection) bool {
 	return data.APIKey != "" || data.AccessToken != "" || data.AuthToken != "" || data.RefreshToken != ""
 }
 
-
 // Upstream kind hints for model ids with no per-model type metadata
 // (src/app/api/v1/models/route.js inferKindFromUnknownModelId). The default
 // /v1/models build uses kindFilter ["llm"], so anything these match is a

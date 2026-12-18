@@ -117,6 +117,3 @@ func compressReadNumbered(s string) string {
 	result = append(result, tail...)
 	return strings.Join(result, "\n")
 }
-
-
-
