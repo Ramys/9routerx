@@ -18,6 +18,47 @@ func TestFitToolNames_NoTools(t *testing.T) {
 	}
 }
 
+// Regression: a history-only request can carry a long tool-result name in a
+// role:"tool" message (with tool_call_id) without any of the quoted declaration
+// tokens. The fast path must not skip fitting — upstream rejects names over 64
+// chars. Reported in PR #287 review by yanstd888 and coderabbitai.
+func TestFitToolNames_LongToolResultNameWithoutDeclarationTokens(t *testing.T) {
+	longName := "mcp__github_server__create_or_update_file_contents_with_commit_details_action" // 77 chars
+	body := []byte(`{"model":"gpt-4","messages":[{"role":"tool","tool_call_id":"call_1","name":"` + longName + `","content":"ok"}]}`)
+	if strings.Contains(string(body), `"tools"`) || strings.Contains(string(body), `"tool_calls"`) {
+		t.Fatalf("test fixture must not contain declaration tokens")
+	}
+	got, toolMap := FitToolNames(body)
+	if !strings.Contains(string(got), `_1"`) && !strings.Contains(string(got), longName[:59]) {
+		t.Errorf("expected long tool-result name to be fitted, got: %s", got)
+	}
+	if len(toolMap) == 0 {
+		t.Errorf("expected restore map for fitted tool-result name")
+	}
+}
+
+// Regression: legacy role:"function" result messages carry the tool name with
+// no tool_call_id at all — no quoted token in the old list matched this shape.
+func TestFitToolNames_LongLegacyFunctionResultName(t *testing.T) {
+	longName := "mcp__github_server__create_or_update_file_contents_with_commit_details_action" // 77 chars
+	body := []byte(`{"model":"gpt-4","messages":[{"role":"function","name":"` + longName + `","content":"ok"}]}`)
+	got, toolMap := FitToolNames(body)
+	if !strings.Contains(string(got), longName[:59]) || len(toolMap) == 0 {
+		t.Errorf("expected legacy function-result name fitted with restore map, got: %s map=%v", got, toolMap)
+	}
+}
+
+// Regression: Responses input items can name tools via custom_tool_call, which
+// contains "tool_call" but not the previously checked "tool_calls" token.
+func TestFitToolNames_LongCustomToolCallInputName(t *testing.T) {
+	longName := "mcp__github_server__create_or_update_file_contents_with_commit_details_action" // 77 chars
+	body := []byte(`{"model":"gpt-4","input":[{"type":"custom_tool_call","call_id":"c1","name":"` + longName + `","input":"{}"}]}`)
+	got, toolMap := FitToolNames(body)
+	if !strings.Contains(string(got), longName[:59]) || len(toolMap) == 0 {
+		t.Errorf("expected custom_tool_call input name fitted with restore map, got: %s map=%v", got, toolMap)
+	}
+}
+
 func TestFitToolNames_ToolsUnder64(t *testing.T) {
 	body := []byte(`{
 		"model": "gpt-4",
