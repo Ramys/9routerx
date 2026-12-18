@@ -9,6 +9,7 @@ package providers
 // This is the display/routing prefix used by /v1/models; ProviderAliasMap below
 // stays the alias -> canonical id table used when resolving incoming model ids.
 var RegistryAliases = map[string]string{
+	"freemilk":             "fm",
 	"antigravity":          "ag",
 	"api-airforce":         "af",
 	"assemblyai":           "aai",
@@ -22,6 +23,7 @@ var RegistryAliases = map[string]string{
 	"bluesminds":           "bm",
 	"brave-search":         "brave",
 	"byteplus":             "bpm",
+	"chatgpt":              "cgpt",
 	"chutes":               "ch",
 	"claude":               "cc",
 	"cline":                "cl",
@@ -100,12 +102,11 @@ var RegistryAliases = map[string]string{
 	"tinyfish":            "tinyfish",
 	"v1m":                 "v1m",
 	"vercel-ai-gateway":   "vercel",
-	"vertex":              "vx",
-	"vertex-partner":      "vxp",
 	"volcengine-ark":      "ark",
 	"voyage-ai":           "voyage",
 	"xiaomi-mimo":         "mimo",
 	"xiaomi-tokenplan":    "xmtp",
+	"yiyan-web":           "mweb",
 	"zed":                 "zd",
 	"hcnsec":              "hc",
 }

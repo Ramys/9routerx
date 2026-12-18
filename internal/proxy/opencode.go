@@ -16,7 +16,7 @@ import (
 const (
 	// DefaultOpenCodeUA is the official OpenCode fingerprint User-Agent.
 	// OpenCode v2 fingerprint required by the free-tier /inference/openai/v1 API.
-	DefaultOpenCodeUA = "opencode/latest/2.1.4/cli"
+	DefaultOpenCodeUA = "opencode/latest/2.5.1/cli"
 
 	// DefaultOpenCodeV1UA is the pre-v2 identity kept by the keyed lanes
 	// (opencode-zen, opencode-go): upstream decolua/9router#4842 moves only
@@ -289,9 +289,10 @@ func BuildOpenCodeHeaders(rawHeaders map[string]string, sessionID string, isStre
 		"x-session-id":          session,
 		"b3":                    b3,
 		"traceparent":           traceparent,
-		// Upstream defaults the project to "global"
-		// (open-sse/executors/opencode.js buildHeaders).
-		"x-opencode-project": "global",
+		// The free-tier gate accounts quota per project; "global" is the
+		// shared bucket every gateway-shaped client exhausts first. Derive
+		// this installation's id the way the CLI resolves a session's.
+		"x-opencode-project": OpenCodeProjectID(),
 	}
 	if isStream {
 		res["Accept"] = "text/event-stream"

@@ -24,7 +24,7 @@ var webCookieBrandExpectations = map[string]struct {
 	mustContain    string
 	mustNotContain string
 }{
-	"muse-web":       {mustContain: "Yiyan", mustNotContain: "Muse"},
+	"yiyan-web":      {mustContain: "Yiyan", mustNotContain: "Muse"},
 	"perplexity-web": {mustContain: "Perplexity"},
 	"grok-web":       {mustContain: "Grok"},
 	"gemini-web":     {mustContain: "Gemini"},
@@ -37,6 +37,7 @@ var webCookieBrandExpectations = map[string]struct {
 	"arena-ai":       {mustContain: "Arena"},
 	"uc-web":         {mustContain: "UC"},
 	"meta-web":       {mustContain: "Meta AI", mustNotContain: "Muse"},
+	"musat-web":      {mustContain: "Muse"},
 }
 
 // TestWebCookieProviders_KeepTheirBrand walks every web-cookie entry in the

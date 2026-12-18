@@ -21,6 +21,9 @@ func RegisterAll() {
 	Register("atria", func() Executor { return ForwardOpenAI })
 	Register("agnes", func() Executor { return ForwardOpenAI })
 	Register("uncloseai", func() Executor { return ForwardOpenAI })
+	Register("gptme", func() Executor { return ForwardGptme })
+	Register("nous", func() Executor { return ForwardOpenAI })
+	Register("venice-free", func() Executor { return ForwardVeniceFree })
 	Register("friendliai", func() Executor { return ForwardOpenAI })
 	Register("databricks", func() Executor { return ForwardDatabricks })
 	Register("snowflake", func() Executor { return ForwardSnowflake })
@@ -238,14 +241,18 @@ func RegisterAll() {
 	Register("ollama-local", func() Executor { return ForwardOpenAI })
 	Register("minimax-cn", func() Executor { return ForwardOpenAI })
 	Register("muse", func() Executor { return ForwardMuse })
-	Register("muse-web", func() Executor { return ForwardMuseWeb })
+	Register("yiyan-web", func() Executor { return ForwardMuseWeb })
 	// meta-web gates chat behind ENABLE_WEB_EXECUTORS (default off) like
 	// the other web-cookie executors; ForwardMetaWeb enforces the gate.
 	Register("meta-web", func() Executor { return ForwardMetaWeb })
+	// musat-web (muse.ai) is double-gated: ENABLE_WEB_EXECUTORS + MUSE_WEB_ENABLED,
+	// both default off. ForwardMusatWeb enforces both.
+	Register("musat-web", func() Executor { return ForwardMusatWeb })
 	Register("kimi-coding", func() Executor { return ForwardKimi })
 	Register("claude", func() Executor { return ForwardOpenAI })
 	Register("perplexity-agent", func() Executor { return ForwardCodex })
 	Register("codex", func() Executor { return ForwardCodex })
+	Register("chatgpt", func() Executor { return ForwardChatGPTPlan })
 	Register("grok-cli", func() Executor { return ForwardGrokCLI })
 	Register("iflow", func() Executor { return ForwardIflow })
 	Register("kimchi", func() Executor { return ForwardKimchi })
@@ -325,6 +332,7 @@ func RegisterAll() {
 	Register("trae", func() Executor { return ForwardTrae })
 	Register("windsurf", func() Executor { return ForwardWindsurf })
 	Register("zed", func() Executor { return ForwardZed })
+	Register("freemilk", freeMilkExecutor)
 	Register("minimax-code", func() Executor { return ForwardMinimaxCode })
 	Register("minimax-code-global", func() Executor { return ForwardMinimaxCode })
 	Register("daoxe", func() Executor { return ForwardOpenAI })

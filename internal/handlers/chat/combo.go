@@ -20,6 +20,7 @@ import (
 	"9routerx/proxy/internal/models"
 	"9routerx/proxy/internal/providers"
 	internalproxy "9routerx/proxy/internal/proxy"
+	"9routerx/proxy/internal/thinking"
 	"9routerx/proxy/internal/translator"
 )
 
@@ -50,6 +51,16 @@ func (h *ChatHandler) comboFallbackCombos(comboName string) []string {
 	return cfg.FallbackCombos
 }
 
+// normalizeComboName strips request-only decorations from the model string a
+// client used to address a combo: the "(level)" thinking suffix and the "[1m]"
+// context marker are overrides, not part of the name. Every bookkeeping read
+// (budget, strategy, rotation state, usage stamp) is keyed by the name, so
+// passing the raw string silently missed all of them.
+func normalizeComboName(name string) string {
+	stripped, _ := thinking.ParseSuffix(stripModelContextMarker(name))
+	return stripped
+}
+
 // detectNewTurn reports whether the request body starts a new conversation
 // turn. A turn boundary is the most recent plain-text user message; a request
 // whose last user-type message is a tool result continues the current turn,
@@ -62,9 +73,14 @@ func detectNewTurn(body []byte) bool {
 			Role    string         `json:"role"`
 			Content jsontext.Value `json:"content"`
 		} `json:"messages"`
+		Input jsontext.Value `json:"input"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		return true
+	}
+	// The Responses lane sends `input[]` items instead of `messages[]`.
+	if len(req.Messages) == 0 && len(req.Input) > 0 {
+		return detectNewTurnInput(req.Input)
 	}
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		msg := req.Messages[i]
@@ -74,26 +90,47 @@ func detectNewTurn(body []byte) bool {
 		if msg.Role != "user" {
 			continue
 		}
-		return contentHasText(msg.Content)
+		return contentHasPayload(msg.Content)
 	}
 	return true
 }
 
-// contentHasText reports whether OpenAI message content contains plain text.
-func contentHasText(content jsontext.Value) bool {
+// detectNewTurnInput reads the Responses lane's input: a plain string prompt,
+// or an item array where a function_call_output continues the turn.
+func detectNewTurnInput(input jsontext.Value) bool {
+	var prompt string
+	if err := json.Unmarshal(input, &prompt); err == nil {
+		return prompt != ""
+	}
+	var items []struct {
+		Type string `json:"type"`
+		Role string `json:"role"`
+	}
+	if err := json.Unmarshal(input, &items); err != nil {
+		return true
+	}
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].Type == "function_call_output" || items[i].Type == "tool_result" {
+			return false
+		}
+		if items[i].Role == "user" {
+			return true
+		}
+	}
+	return true
+}
+
+// contentHasPayload reports whether a message's content carries anything the
+// model was asked to look at: text or media parts. An image-only user turn is
+// still a new turn; a text-only check called it a continuation.
+func contentHasPayload(content jsontext.Value) bool {
 	var s string
 	if err := json.Unmarshal(content, &s); err == nil {
 		return s != ""
 	}
-	var parts []struct {
-		Text string `json:"text"`
-	}
+	var parts []map[string]jsontext.Value
 	if err := json.Unmarshal(content, &parts); err == nil {
-		for _, p := range parts {
-			if p.Text != "" {
-				return true
-			}
-		}
+		return len(parts) > 0
 	}
 	return false
 }
@@ -438,6 +475,24 @@ func (h *ChatHandler) comboRespectsStoredOrder(comboName string) bool {
 	return cfg.RespectStoredOrder
 }
 
+// comboStickyConfig reads the per-combo sticky mode and TTL. It mirrors
+// comboRespectsStoredOrder: a failed settings read is "not set", because the
+// caller is mid-request and the count-only behaviour is the historical default.
+func (h *ChatHandler) comboStickyConfig(comboName string) (string, int) {
+	if h.Repo == nil || comboName == "" {
+		return "", 0
+	}
+	settings, err := h.Repo.GetSettings()
+	if err != nil || settings == nil {
+		return "", 0
+	}
+	cfg, ok := settings.ComboStrategies[comboName]
+	if !ok {
+		return "", 0
+	}
+	return cfg.StickyMode, cfg.StickyTTLSeconds
+}
+
 // ApplyComboStrategy rotates the array of models based on the selected strategy.
 // It treats every call as a new turn (backward-compatible wrapper).
 func (h *ChatHandler) ApplyComboStrategy(strategy string, models []string, comboName string, stickyLimit int) []string {
@@ -462,6 +517,9 @@ func (h *ChatHandler) applyComboStrategy(strategy string, models []string, combo
 		if stickyLimit <= 0 {
 			stickyLimit = 1
 		}
+		// The TTL pair lives in the combo's strategy row and was parsed and
+		// saved but never read here: a combo set to ttl kept rotating by count.
+		mode, ttlSeconds := h.comboStickyConfig(comboName)
 		h.stickyMu.Lock()
 		defer h.stickyMu.Unlock()
 		if h.stickyState == nil {
@@ -483,12 +541,24 @@ func (h *ChatHandler) applyComboStrategy(strategy string, models []string, combo
 		// after the pointer has advanced for the next turn.
 		servingIndex := state.Index % len(models)
 		if newTurn {
-			// Advance the rotation pointer at the turn boundary.
-			state.ConsecutiveUseCount++
-			if state.ConsecutiveUseCount >= stickyLimit {
+			now := time.Now()
+			ttlExpired := mode == "ttl" && ttlSeconds > 0 && !state.LastUsed.IsZero() &&
+				now.Sub(state.LastUsed) >= time.Duration(ttlSeconds)*time.Second
+			if ttlExpired {
+				// The prompt-cache window the pin existed for has gone cold:
+				// rotate now instead of waiting for the use count.
 				state.Index = (servingIndex + 1) % len(models)
 				state.ConsecutiveUseCount = 0
+				servingIndex = state.Index
+			} else {
+				// Advance the rotation pointer at the turn boundary.
+				state.ConsecutiveUseCount++
+				if state.ConsecutiveUseCount >= stickyLimit {
+					state.Index = (servingIndex + 1) % len(models)
+					state.ConsecutiveUseCount = 0
+				}
 			}
+			state.LastUsed = now
 			state.ServingIndex = servingIndex
 		} else {
 			servingIndex = state.ServingIndex
@@ -501,7 +571,7 @@ func (h *ChatHandler) applyComboStrategy(strategy string, models []string, combo
 
 		return rotated
 	case "capacity":
-		fallthrough
+		return h.applyCapacityOrder(models)
 	default:
 		out := make([]string, len(models))
 		copy(out, models)
@@ -509,9 +579,45 @@ func (h *ChatHandler) applyComboStrategy(strategy string, models []string, combo
 	}
 }
 
+// applyCapacityOrder puts free-tier members first. A combo set to capacity is
+// asking to spend nothing before it spends anything, and a free model costs
+// nothing. The partition is stable, so the operator's order survives inside
+// each group and a combo with no free member keeps its exact order.
+func (h *ChatHandler) applyCapacityOrder(models []string) []string {
+	out := make([]string, 0, len(models))
+	for _, m := range models {
+		if providers.IsFreeTierModel(m) {
+			out = append(out, m)
+		}
+	}
+	for _, m := range models {
+		if !providers.IsFreeTierModel(m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // keysString returns a comma-separated list of map keys.
 func keysString(m map[string]bool) string {
 	return strings.Join(slices.Sorted(maps.Keys(m)), ",")
+}
+
+// preOutputQuotaBody words the terminal billing-quota refusal with the
+// upstream's structured code, so the account earns the quota cooldown
+// instead of a generic rate-limit lock.
+func preOutputQuotaBody(code, message string) []byte {
+	body, err := json.Marshal(map[string]any{
+		"error": map[string]any{
+			"message": message,
+			"type":    code,
+			"code":    code,
+		},
+	})
+	if err != nil {
+		return upstreamErrorBody(message)
+	}
+	return body
 }
 
 // upstreamErrorBody renders the terminal error a combo answers with when no
@@ -658,6 +764,7 @@ func (h *ChatHandler) comboEntrySendable(modelInfo *ModelInfo, excludeIDs []stri
 // adapterModels holds the capacity-adapter entries injected for this request;
 // their history is trimmed to their context window before forwarding.
 func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWriter, body []byte, comboModels []string, strategy string, isStream bool, translateResponse bool, comboName string, stickyLimit int, adapterModels ...string) {
+	comboName = normalizeComboName(comboName)
 	if FallbackAttemptRecorderFrom(ctx) == nil {
 		rec := NewFallbackAttemptRecorder()
 		defer RoutingExplainFromRecorder(rec)
@@ -666,14 +773,20 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 	ctx = WithComboDispatch(ctx, comboName)
 	// N3: the combo's own ceiling is scored once per dispatch, before the
 	// ladder is walked — a refusal must not spend the members it refuses.
-	comboModels, blocked := h.comboBudgetGate(ctx, w, comboName, comboModels)
+	comboModels, blocked, releaseBudget := h.comboBudgetGate(ctx, w, comboName, comboModels, body)
 	if blocked {
 		return
+	}
+	if releaseBudget != nil {
+		defer releaseBudget()
 	}
 	cw := newCommittedResponseWriter(w)
 	cw.stream = isStream
 	cw.responsesClient = translator.IsResponsesClient(ctx)
-	h.handleComboFallbackWithVisited(ctx, cw, body, comboModels, strategy, isStream, translateResponse, comboName, stickyLimit, nil, true, adapterModels...)
+	// One shared dispatch budget for the whole request: a fallback graph that
+	// branches (or shares descendants) must not re-run the ladder per path.
+	fallbackBudget := maxFallbackAttempts
+	h.handleComboFallbackWithVisited(ctx, cw, body, comboModels, strategy, isStream, translateResponse, comboName, stickyLimit, nil, &fallbackBudget, true, adapterModels...)
 }
 
 // routeComboModels is the single strategy dispatcher for both the chat and
@@ -681,6 +794,16 @@ func (h *ChatHandler) handleComboFallback(ctx context.Context, w http.ResponseWr
 // tokenmaxxing, so cache-optimized, auto, quota-weighted, reset-aware and lkgp
 // silently fell back to stored order even though the UI offered them.
 func (h *ChatHandler) routeComboModels(ctx context.Context, body []byte, comboModels []string, strategy, comboName string, stickyLimit int) (context.Context, []string) {
+	// RespectStoredOrder skips the rotation and walks the stored list as-is,
+	// so the order the operator arranged in the editor is the fallback chain.
+	// Only smart and tokenmaxxing are exempt: they compute dynamic ranking (by
+	// task suitability and quota allowance), so honoring stored order would
+	// defeat the evaluation they exist to perform. Every other strategy,
+	// including the omniroute ones, was previously exempt too because the
+	// check sat after their early returns.
+	if strategy != "smart" && strategy != "tokenmaxxing" && h.comboRespectsStoredOrder(comboName) {
+		return ctx, slices.Clone(comboModels)
+	}
 	var ordered []string
 	switch strategy {
 	case "smart":
@@ -700,14 +823,11 @@ func (h *ChatHandler) routeComboModels(ctx context.Context, body []byte, comboMo
 	case "complexity":
 		return ctx, h.applyComplexityRouting(body, comboModels)
 	}
-	if h.comboRespectsStoredOrder(comboName) {
-		return ctx, slices.Clone(comboModels)
-	}
 	ordered = h.applyComboStrategy(strategy, comboModels, comboName, stickyLimit, detectNewTurn(body))
 	return ctx, ordered
 }
 
-func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *committedResponseWriter, body []byte, comboModels []string, strategy string, isStream bool, translateResponse bool, comboName string, stickyLimit int, visited map[string]bool, isRoot bool, adapterModels ...string) {
+func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *committedResponseWriter, body []byte, comboModels []string, strategy string, isStream bool, translateResponse bool, comboName string, stickyLimit int, visited map[string]bool, fallbackBudget *int, isRoot bool, adapterModels ...string) {
 	var lastErr *upstreamError
 	var retry passRetry
 	responseTimeout, timeoutGrace := h.comboTimeoutPolicy(comboName)
@@ -743,6 +863,14 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 	// The smart and tokenmaxxing strategies are exempt: they compute dynamic
 	// ranking (by task suitability and quota allowance respectively), so honoring
 	// stored order would defeat the evaluation they exist to perform.
+	//
+	// The key's model policy is applied to the seats BEFORE routing: the
+	// entry-point gate only saw the requested id, so every seat behind a combo
+	// name has to be admitted here or not dispatched at all.
+	comboModels, allowed := h.comboSeatsAllowed(ctx, cw, comboModels)
+	if !allowed {
+		return
+	}
 	ctx, models := h.routeComboModels(ctx, body, comboModels, strategy, comboName, stickyLimit)
 
 	// B7 context-window fallback (default OFF): when the knob is on and the
@@ -947,9 +1075,11 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 				if timeoutGate != nil && timeoutGate.timedOut() && ctx.Err() == nil {
 					fwdErr = context.DeadlineExceeded
 				}
-				if streamPeeker != nil && fwdErr == nil {
+				if streamPeeker != nil {
 					if finishErr := streamPeeker.Finish(); finishErr != nil {
-						fwdErr = finishErr
+						if fwdErr == nil || errors.Is(finishErr, internalproxy.ErrStreamingInbandError) {
+							fwdErr = finishErr
+						}
 					}
 				}
 				RecordAttemptFromContext(ctx, connID, connObjName(picked), modelInfo.Provider, modelInfo.Model, 0, fwdErr, time.Since(attemptStart).Milliseconds())
@@ -979,6 +1109,42 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 					if timeoutGate != nil && timeoutGate.timedOut() && ctx.Err() == nil {
 						log.Warn("combo", "model response timeout, falling back to next model", "provider", modelInfo.Provider, "model", modelInfo.Model)
 						lastErr = comboTimeoutError()
+						break
+					}
+					if errors.Is(fwdErr, internalproxy.ErrStreamingPreOutputQuota) {
+						// A 200 stream whose first frame is a structured
+						// billing-quota code is credential-scoped: the
+						// stream was never committed, so the failure is
+						// reversible. Park the sick account for the quota
+						// cooldown and rotate to the next combo member
+						// instead of stopping the chain.
+						log.Warn("combo", "pre-output billing-quota error, rotating to next member", "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connID)
+						code := "insufficient_quota"
+						var quotaErr *internalproxy.PreOutputQuotaError
+						if errors.As(fwdErr, &quotaErr) && quotaErr.Code != "" {
+							code = quotaErr.Code
+						}
+						ue := &upstreamError{StatusCode: http.StatusTooManyRequests, Body: preOutputQuotaBody(code, fwdErr.Error())}
+						h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
+						retry.note(ue)
+						lastErr = ue
+						break
+					}
+					if errors.Is(fwdErr, internalproxy.ErrStreamingInbandError) {
+						// A provider-injected in-band error is an explicit
+						// failure signal. The peeker already committed the
+						// error frame to the client, so stop the chain and
+						// do not fail over to the next combo member.
+						log.Warn("combo", "in-band upstream error, stopping chain, no failover", "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connID)
+						var ue *upstreamError
+						if !errors.As(fwdErr, &ue) {
+							ue = &upstreamError{StatusCode: http.StatusBadGateway, Body: upstreamErrorBody(fwdErr.Error())}
+						}
+						if providers.RetryableStatusCodes[ue.StatusCode] {
+							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
+						}
+						retry.note(ue)
+						lastErr = ue
 						break
 					}
 					if errors.Is(fwdErr, internalproxy.ErrStreamingZeroContent) {
@@ -1157,9 +1323,13 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 				if cw.IsCommitted() {
 					return
 				}
+				if *fallbackBudget <= 0 {
+					break
+				}
+				*fallbackBudget--
 				clearRouteHeaders(cw)
 
-				h.handleComboFallbackWithVisited(ctx, cw, body, flattened, strat, isStream, translateResponse, fbComboName, sticky, nextVisited, false, adapterModels...)
+				h.handleComboFallbackWithVisited(ctx, cw, body, flattened, strat, isStream, translateResponse, fbComboName, sticky, nextVisited, fallbackBudget, false, adapterModels...)
 				if cw.IsCommitted() {
 					return
 				}
@@ -1195,6 +1365,7 @@ func (h *ChatHandler) handleComboFallbackWithVisited(ctx context.Context, cw *co
 // adapterModels holds the capacity-adapter entries injected for this request;
 // their history is trimmed to their context window before forwarding.
 func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.ResponseWriter, translatedReq map[string]any, comboModels []string, strategy string, isStream bool, comboName string, stickyLimit int, adapterModels ...string) {
+	comboName = normalizeComboName(comboName)
 	if FallbackAttemptRecorderFrom(ctx) == nil {
 		rec := NewFallbackAttemptRecorder()
 		defer RoutingExplainFromRecorder(rec)
@@ -1202,17 +1373,22 @@ func (h *ChatHandler) handleMessagesComboFallback(ctx context.Context, w http.Re
 	}
 	ctx = WithComboDispatch(ctx, comboName)
 	// N3: the same ceiling as the Chat Completions lane, before the ladder.
-	comboModels, blocked := h.comboBudgetGate(ctx, w, comboName, comboModels)
+	requestBody, _ := json.Marshal(translatedReq)
+	comboModels, blocked, releaseBudget := h.comboBudgetGate(ctx, w, comboName, comboModels, requestBody)
 	if blocked {
 		return
+	}
+	if releaseBudget != nil {
+		defer releaseBudget()
 	}
 	cw := newCommittedResponseWriter(w)
 	cw.stream = isStream
 	cw.responsesClient = translator.IsResponsesClient(ctx)
-	h.handleMessagesComboFallbackWithVisited(ctx, cw, translatedReq, comboModels, strategy, isStream, comboName, stickyLimit, nil, true, adapterModels...)
+	fallbackBudget := maxFallbackAttempts
+	h.handleMessagesComboFallbackWithVisited(ctx, cw, translatedReq, comboModels, strategy, isStream, comboName, stickyLimit, nil, &fallbackBudget, true, adapterModels...)
 }
 
-func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context, cw *committedResponseWriter, translatedReq map[string]any, comboModels []string, strategy string, isStream bool, comboName string, stickyLimit int, visited map[string]bool, isRoot bool, adapterModels ...string) {
+func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context, cw *committedResponseWriter, translatedReq map[string]any, comboModels []string, strategy string, isStream bool, comboName string, stickyLimit int, visited map[string]bool, fallbackBudget *int, isRoot bool, adapterModels ...string) {
 	var lastErr *upstreamError
 	var retry passRetry
 	responseTimeout, timeoutGrace := h.comboTimeoutPolicy(comboName)
@@ -1228,6 +1404,12 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 	var quotaWait *quotaWaitConfig
 	if settings, _ := h.Repo.GetSettings(); settings != nil && settings.QuotaWaitEnabled {
 		quotaWait = &quotaWaitConfig{maxWait: time.Duration(settings.QuotaWaitMaxSeconds) * time.Second}
+	}
+	// The same per-seat policy as the chat ladder: the entry gate judged the
+	// requested id only, so the seats are admitted here before routing.
+	comboModels, allowed := h.comboSeatsAllowed(ctx, cw, comboModels)
+	if !allowed {
+		return
 	}
 	ctx, models = h.routeComboModels(ctx, bodyJSON, comboModels, strategy, comboName, stickyLimit)
 	if required := DetectRequiredCapabilities(bodyJSON); len(required) > 0 {
@@ -1380,9 +1562,11 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 				if timeoutGate != nil && timeoutGate.timedOut() && ctx.Err() == nil {
 					fwdErr = context.DeadlineExceeded
 				}
-				if streamPeeker != nil && fwdErr == nil {
+				if streamPeeker != nil {
 					if finishErr := streamPeeker.Finish(); finishErr != nil {
-						fwdErr = finishErr
+						if fwdErr == nil || errors.Is(finishErr, internalproxy.ErrStreamingInbandError) {
+							fwdErr = finishErr
+						}
 					}
 				}
 				RecordAttemptFromContext(ctx, connID, connObjName(picked), modelInfo.Provider, modelInfo.Model, 0, fwdErr, time.Since(attemptStart).Milliseconds())
@@ -1412,6 +1596,42 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 					if timeoutGate != nil && timeoutGate.timedOut() && ctx.Err() == nil {
 						log.Warn("combo", "model response timeout, falling back to next model", "provider", modelInfo.Provider, "model", modelInfo.Model)
 						lastErr = comboTimeoutError()
+						break
+					}
+					if errors.Is(fwdErr, internalproxy.ErrStreamingPreOutputQuota) {
+						// A 200 stream whose first frame is a structured
+						// billing-quota code is credential-scoped: the
+						// stream was never committed, so the failure is
+						// reversible. Park the sick account for the quota
+						// cooldown and rotate to the next combo member
+						// instead of stopping the chain.
+						log.Warn("combo", "pre-output billing-quota error, rotating to next member", "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connID)
+						code := "insufficient_quota"
+						var quotaErr *internalproxy.PreOutputQuotaError
+						if errors.As(fwdErr, &quotaErr) && quotaErr.Code != "" {
+							code = quotaErr.Code
+						}
+						ue := &upstreamError{StatusCode: http.StatusTooManyRequests, Body: preOutputQuotaBody(code, fwdErr.Error())}
+						h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
+						retry.note(ue)
+						lastErr = ue
+						break
+					}
+					if errors.Is(fwdErr, internalproxy.ErrStreamingInbandError) {
+						// A provider-injected in-band error is an explicit
+						// failure signal. The peeker already committed the
+						// error frame to the client, so stop the chain and
+						// do not fail over to the next combo member.
+						log.Warn("combo", "in-band upstream error, stopping chain, no failover", "provider", modelInfo.Provider, "model", modelInfo.Model, "conn", connID)
+						var ue *upstreamError
+						if !errors.As(fwdErr, &ue) {
+							ue = &upstreamError{StatusCode: http.StatusBadGateway, Body: upstreamErrorBody(fwdErr.Error())}
+						}
+						if providers.RetryableStatusCodes[ue.StatusCode] {
+							h.comboLockRetryable(ctx, &excludeIDs, connID, modelInfo.Provider, modelInfo.Model, ue)
+						}
+						retry.note(ue)
+						lastErr = ue
 						break
 					}
 					if errors.Is(fwdErr, internalproxy.ErrStreamingZeroContent) {
@@ -1579,9 +1799,13 @@ func (h *ChatHandler) handleMessagesComboFallbackWithVisited(ctx context.Context
 				if cw.IsCommitted() {
 					return
 				}
+				if *fallbackBudget <= 0 {
+					break
+				}
+				*fallbackBudget--
 				clearRouteHeaders(cw)
 
-				h.handleMessagesComboFallbackWithVisited(ctx, cw, translatedReq, flattened, strat, isStream, fbComboName, sticky, nextVisited, false, adapterModels...)
+				h.handleMessagesComboFallbackWithVisited(ctx, cw, translatedReq, flattened, strat, isStream, fbComboName, sticky, nextVisited, fallbackBudget, false, adapterModels...)
 				if cw.IsCommitted() {
 					return
 				}
@@ -1720,7 +1944,23 @@ var fusionDefaults = FusionTuning{
 // handleFusion implements combo fusion: parallel model fan-out + judge synthesis.
 // Matches JS handleFusionChat in combo.js.
 func (h *ChatHandler) handleFusion(ctx context.Context, w http.ResponseWriter, body []byte, comboModels []string, strategy string, isStream bool, translateResponse bool, comboName string, stickyLimit int, customJudgeModel string) {
+	comboName = normalizeComboName(comboName)
 	cw := newCommittedResponseWriter(w)
+	// N3: fusion spends the same members as the serial ladder, so the combo's
+	// ceiling is scored before the panel fans out.
+	comboModels, blocked, releaseBudget := h.comboBudgetGate(ctx, cw, comboName, comboModels, body)
+	if blocked {
+		return
+	}
+	if releaseBudget != nil {
+		defer releaseBudget()
+	}
+	// The panel fans out to every member, so the key's model policy is
+	// applied to the panel before the strategy orders it.
+	comboModels, allowed := h.comboSeatsAllowed(ctx, cw, comboModels)
+	if !allowed {
+		return
+	}
 	panel := h.ApplyComboStrategy(strategy, comboModels, comboName, stickyLimit)
 	if len(panel) == 0 {
 		handlerutil.WriteJSONError(cw, http.StatusBadRequest, "fusion combo has no models")
@@ -1808,6 +2048,15 @@ func (h *ChatHandler) handleFusion(ctx context.Context, w http.ResponseWriter, b
 		return
 	}
 
+	// A custom judge is dispatched like any other model, and it is named by the
+	// operator's combo config rather than by the client, so it gets the same
+	// per-key policy check the panel seats get.
+	if customJudgeModel != "" {
+		if err := h.checkModelAccess(requestKeyFromContext(ctx), judgeModel); err != nil {
+			writeModelAccessError(cw, err)
+			return
+		}
+	}
 	modelInfo := h.resolveModelEntry(judgeModel)
 	if modelInfo == nil {
 		handlerutil.WriteJSONError(cw, http.StatusBadGateway, fmt.Sprintf("unresolved judge model: %s", judgeModel))

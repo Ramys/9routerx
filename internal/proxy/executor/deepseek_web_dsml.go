@@ -49,13 +49,10 @@ var (
 	// An opening tag is `<` followed by the namespace. It cannot match a closing
 	// tag, whose `<` is followed by `/` — so a scan for openers never trips over
 	// a terminator.
-	deepSeekDSMLBlockOpen     = regexp.MustCompile(`<[｜|]{1,2}\s*DSML\s*[｜|]{1,2}`)
-	deepSeekDSMLCallsOpen     = regexp.MustCompile(`<[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*calls\b`)
 	deepSeekDSMLInvokeOpen    = regexp.MustCompile(`<[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*invoke\b`)
 	deepSeekDSMLParameterOpen = regexp.MustCompile(`<[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*parameter\b`)
 
 	// A closing tag may or may not carry the slash, so `/?` is deliberate.
-	deepSeekDSMLCallsClose     = regexp.MustCompile(`</?[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*calls\s*>`)
 	deepSeekDSMLInvokeClose    = regexp.MustCompile(`</?[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*invoke\s*>`)
 	deepSeekDSMLParameterClose = regexp.MustCompile(`</?[｜|]{1,2}\s*DSML\s*[｜|]{1,2}\s*parameter\s*>`)
 	// Any opening or closing DSML tag, whatever element it names. The scrubber
@@ -464,7 +461,3 @@ func deepSeekStripDSML(text string) string {
 	return strings.TrimSpace(clean)
 }
 
-// deepSeekDSMLInvokeCount reports how many invokes an answer carries, for the log.
-func deepSeekDSMLInvokeCount(text string) int {
-	return len(deepSeekDSMLInvokeOpen.FindAllStringIndex(text, -1))
-}
