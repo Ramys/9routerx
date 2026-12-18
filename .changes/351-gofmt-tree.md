@@ -1,5 +1,5 @@
 ## Changed
-- gofmt applied to the Go files that carry no pre-existing errcheck/staticcheck finding (59 files on the current main), so the `--new-from-rev` lint ratchet stays green while the tree gets cleaner.
+- gofmt applied to the Go files that carry no pre-existing errcheck/staticcheck finding (57 files on the current main), so the `--new-from-rev` lint ratchet stays green while the tree gets cleaner.
 
 ## Verification
 - `gofmt -l` over every changed file is empty; `go build ./...` passes.
