@@ -385,8 +385,11 @@ func (ex *pkceExchange) requestToken(ctx context.Context) (*pkceTokens, *exchang
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	if ex.provider == "gitlab" {
-		// Caller-supplied base: re-check the resolved address at dial time.
+		// Caller-supplied base: re-check the resolved address at dial time,
+		// and never follow a redirect — a 307/308 would replay the form
+		// body, client_secret included, to a host the gate never judged.
 		client.Transport = proxy.NewSafeTransport()
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	tokenResp, err := client.Do(tokenReq)
 	if err != nil {
@@ -618,6 +621,11 @@ func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string, tr
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
 	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
+	if transport != nil {
+		// Caller-supplied base (GitLab): a redirect would carry the bearer
+		// request to a host the SSRF gate never judged.
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

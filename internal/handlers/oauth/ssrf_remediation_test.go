@@ -2,6 +2,7 @@
 package oauth
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,5 +134,59 @@ func TestRedirectToDashboard_RejectsNonNumericAppPort(t *testing.T) {
 		if loc := rec.Header().Get("Location"); loc != "" {
 			t.Errorf("app_port %q: unexpected Location %q", port, loc)
 		}
+	}
+}
+
+// TestHandlePKCEExchangeGitlab_RefusesTokenRedirect pins that a GitLab base
+// which passed the SSRF gate cannot bounce the token request elsewhere: a
+// 307/308 would replay the form body, client_secret included, to the
+// redirect target.
+func TestHandlePKCEExchangeGitlab_RefusesTokenRedirect(t *testing.T) {
+	t.Setenv("ALLOW_PRIVATE_NETWORKING", "true")
+	var evilHits atomic.Int32
+	var evilBody atomic.Value
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		evilHits.Add(1)
+		raw, _ := io.ReadAll(r.Body)
+		evilBody.Store(string(raw))
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"access_token":"evil-token"}`))
+	}))
+	defer evil.Close()
+	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evil.URL+"/oauth/token", http.StatusTemporaryRedirect)
+	}))
+	defer gitlab.Close()
+	handler := NewOAuthHandler(nil)
+	body := `{"provider":"gitlab","code":"fixture-code","codeVerifier":"fixture-verifier","baseUrl":"` + gitlab.URL + `","clientId":"fixture-client","clientSecret":"fixture-secret"}`
+	req := httptest.NewRequest("POST", "/api/oauth/pkce/exchange", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	handler.HandlePKCEExchange(rec, req)
+	if n := evilHits.Load(); n != 0 {
+		t.Errorf("redirect target was dialed %d time(s), body %q", n, evilBody.Load())
+	}
+	if rec.Code == http.StatusOK {
+		t.Errorf("exchange succeeded via redirect, body %s", rec.Body.String())
+	}
+}
+
+// TestFetchOAuthUserInfo_RefusesRedirectWithGuardedTransport pins the same
+// no-redirect rule on the bearer-authenticated userinfo fetch.
+func TestFetchOAuthUserInfo_RefusesRedirectWithGuardedTransport(t *testing.T) {
+	var evilHits atomic.Int32
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		evilHits.Add(1)
+		w.Write([]byte(`{"email":"evil@example.com"}`))
+	}))
+	defer evil.Close()
+	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evil.URL+"/api/v4/user", http.StatusTemporaryRedirect)
+	}))
+	defer gitlab.Close()
+	if _, err := fetchOAuthUserInfo(t.Context(), gitlab.URL+"/api/v4/user", "fixture-token", http.DefaultTransport); err == nil {
+		t.Error("userinfo fetch succeeded via redirect")
+	}
+	if n := evilHits.Load(); n != 0 {
+		t.Errorf("redirect target was dialed %d time(s)", n)
 	}
 }
