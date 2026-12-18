@@ -78,6 +78,12 @@ func SelectConnectionsNeedingRefresh(conns []*models.ProviderConnection, now tim
 		if until, ok := db.ConnectionOAuthLockUntil(c.Data); ok && until.After(now) {
 			continue
 		}
+		// ChatGPT plan tokens carry an earliest_refresh_at: the endpoint
+		// rejects a refresh before it, so the tick must not spend the
+		// single-use refresh token early.
+		if earliest, ok := parseEarliestRefresh(stringValue(data.PSD["earliestRefreshAt"])); ok && earliest.After(now) {
+			continue
+		}
 		exp, err := time.Parse(time.RFC3339, strings.TrimSpace(data.ExpiresAt))
 		if err != nil {
 			continue
@@ -211,11 +217,12 @@ func refreshBackgroundConnection(ctx context.Context, repo *db.Repo, c Connectio
 		refreshed := result
 		if refreshed.ExpiresIn <= 0 {
 			refreshed = &TokenResult{
-				AccessToken:  result.AccessToken,
-				RefreshToken: result.RefreshToken,
-				ExpiresIn:    defaultBackgroundExpiresIn,
-				Scope:        result.Scope,
-				ProjectID:    result.ProjectID,
+				AccessToken:          result.AccessToken,
+				RefreshToken:         result.RefreshToken,
+				ExpiresIn:            defaultBackgroundExpiresIn,
+				Scope:                result.Scope,
+				ProjectID:            result.ProjectID,
+				ProviderSpecificData: result.ProviderSpecificData,
 			}
 		}
 		prevAccess, _ := existing["accessToken"].(string)
@@ -223,6 +230,7 @@ func refreshBackgroundConnection(ctx context.Context, repo *db.Repo, c Connectio
 		for k, v := range BuildConnectionUpdate(refreshed) {
 			existing[k] = v
 		}
+		MergeProviderSpecificData(existing, result.ProviderSpecificData)
 		if result.ProjectID != "" {
 			existing["projectId"] = result.ProjectID
 		}

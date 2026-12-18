@@ -407,6 +407,7 @@ func (h *ChatHandler) refreshOAuthLocked(connectionID, currentToken string) (oau
 	for k, v := range update {
 		existing[k] = v
 	}
+	oauth.MergeProviderSpecificData(existing, refreshResult.ProviderSpecificData)
 	if refreshResult.ProjectID != "" {
 		existing["projectId"] = refreshResult.ProjectID
 	}

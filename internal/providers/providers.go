@@ -2354,6 +2354,12 @@ var KnownProviders = map[string]ProviderConfig{
 			"version": codexRegistryVersion(),
 		},
 	},
+	"chatgpt": {
+		BaseURL:    "https://api.openai.com/v1/responses",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+		Format:     "openai-responses",
+	},
 	"grok-cli": {
 		BaseURL:    "https://cli-chat-proxy.grok.com/v1/responses",
 		AuthHeader: "Authorization",

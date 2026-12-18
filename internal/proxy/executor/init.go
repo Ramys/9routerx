@@ -252,6 +252,7 @@ func RegisterAll() {
 	Register("claude", func() Executor { return ForwardOpenAI })
 	Register("perplexity-agent", func() Executor { return ForwardCodex })
 	Register("codex", func() Executor { return ForwardCodex })
+	Register("chatgpt", func() Executor { return ForwardChatGPTPlan })
 	Register("grok-cli", func() Executor { return ForwardGrokCLI })
 	Register("iflow", func() Executor { return ForwardIflow })
 	Register("kimchi", func() Executor { return ForwardKimchi })

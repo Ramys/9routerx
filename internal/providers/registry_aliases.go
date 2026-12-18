@@ -23,6 +23,7 @@ var RegistryAliases = map[string]string{
 	"bluesminds":           "bm",
 	"brave-search":         "brave",
 	"byteplus":             "bpm",
+	"chatgpt":              "cgpt",
 	"chutes":               "ch",
 	"claude":               "cc",
 	"cline":                "cl",
