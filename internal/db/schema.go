@@ -765,6 +765,9 @@ var keiRouterTables = []tableDef{
 			{"id", "INTEGER PRIMARY KEY AUTOINCREMENT"},
 			{"key", "TEXT NOT NULL"},
 			{"oldValue", "TEXT NOT NULL DEFAULT ''"},
+			// oldValue is display-capped at 4KB; oldValueFull carries the
+			// whole rollback payload so large values stay restorable.
+			{"oldValueFull", "TEXT NOT NULL DEFAULT ''"},
 			{"newValue", "TEXT NOT NULL DEFAULT ''"},
 			{"source", "TEXT NOT NULL DEFAULT ''"},
 			{"at", "TEXT NOT NULL"},

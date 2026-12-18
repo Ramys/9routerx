@@ -31,11 +31,12 @@ func (r *Repo) updateSettings(merge func(existing map[string]any) error) error {
 		return fmt.Errorf("update settings: %w", err)
 	}
 	// Settings history (E3): snapshot the pre-merge state BEFORE the merge
-	// mutates it, so the diff lands per changed key.
-	before := make(map[string]any, len(existing))
-	for k, v := range existing {
-		before[k] = v
-	}
+	// mutates it, so the diff lands per changed key. The snapshot must be a
+	// deep copy: several writers mutate nested maps in place
+	// (SetProviderStrategy, DeleteComboStrategy, ...), and a shallow copy
+	// would share those maps with the merged state, making old == new in
+	// the diff and silently dropping the history entry.
+	before := deepCopySettings(existing)
 
 	if err := merge(existing); err != nil {
 		return err
@@ -57,6 +58,25 @@ func (r *Repo) updateSettings(merge func(existing map[string]any) error) error {
 		return fmt.Errorf("update settings raw: %w", err)
 	}
 	return nil
+}
+
+// deepCopySettings clones the settings blob through a JSON round-trip. The
+// blob came from JSON, so the round-trip is lossless for its value shapes;
+// on the unexpected failure it falls back to a shallow copy rather than
+// blocking the write.
+func deepCopySettings(existing map[string]any) map[string]any {
+	b, err := json.Marshal(existing)
+	if err == nil {
+		var clone map[string]any
+		if err := json.Unmarshal(b, &clone); err == nil && clone != nil {
+			return clone
+		}
+	}
+	clone := make(map[string]any, len(existing))
+	for k, v := range existing {
+		clone[k] = v
+	}
+	return clone
 }
 
 // SetAutoUpdate updates the autoUpdate flag in the settings table.
