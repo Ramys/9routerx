@@ -40,9 +40,14 @@ func FitToolNames(body []byte) ([]byte, map[string]string) {
 	// substring "tool" or "function". The Responses `input` array is gated
 	// explicitly as well, because applyName records the "name" of any input
 	// item, which can appear without either substring.
+	//
+	// A body that uses \u escapes (e.g. "role":"\u0074ool") hides those
+	// substrings from a raw byte scan while decoding still yields the same
+	// keys and values, so escaped bodies always take the decoding path.
 	if !bytes.Contains(body, []byte(`tool`)) &&
 		!bytes.Contains(body, []byte(`function`)) &&
-		!bytes.Contains(body, []byte(`"input"`)) {
+		!bytes.Contains(body, []byte(`"input"`)) &&
+		!bytes.Contains(body, []byte(`\u`)) {
 		return body, nil
 	}
 
