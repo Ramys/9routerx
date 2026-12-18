@@ -659,6 +659,23 @@ func TestCodexProxy_stopFailsPendingSessions(t *testing.T) {
 	}
 }
 
+func TestCodexProxy_cancelLeavesOtherPendingSessions(t *testing.T) {
+	p := &codexProxy{sessions: map[string]*codexSession{}}
+	p.register("state-a", "verifier-1", codexRedirectURI, "")
+	p.register("state-b", "verifier-2", codexRedirectURI, "")
+
+	p.cancel("state-a")
+
+	sess, _ := p.lookup("state-a")
+	if sess.status != "error" || sess.errMsg == "" {
+		t.Fatalf("cancelled session = %+v, want error with a message", sess)
+	}
+	sess, _ = p.lookup("state-b")
+	if sess.status != "pending" {
+		t.Fatalf("other pending session = %q, want pending", sess.status)
+	}
+}
+
 func TestCodexProxy_sweepStaleSessions(t *testing.T) {
 	p := &codexProxy{sessions: map[string]*codexSession{}}
 	p.register("state-old", "verifier", codexRedirectURI, "")

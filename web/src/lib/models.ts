@@ -70,6 +70,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "speechify": "speechify",
   "sail": "sail",
   "jamai": "jamai",
+  "jetbrains": "jb",
   "deeprelay": "deeprelay",
   "opendesign-go": "opendesign-go",
   "qwencloud": "qwencloud",
@@ -4990,6 +4991,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "Llama 3.2 3B",
       "name": "Llama 3.2 3B"
+    }
+  ],
+  "jetbrains": [
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna (1.05M Context)"
     }
   ],
   "amazon-q": [

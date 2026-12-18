@@ -71,14 +71,18 @@ type codexSession struct {
 // anyway. port is a field rather than a constant so tests can bind an
 // ephemeral one and still exercise the real listener.
 type codexProxy struct {
-	mu       sync.Mutex
-	port     int
-	addr     string
-	listener net.Listener
-	srv      *http.Server
-	appPort  string
-	sessions map[string]*codexSession
-	idle     *time.Timer
+	mu   sync.Mutex
+	port int
+	// callbackPaths are the request paths treated as an OAuth callback.
+	// Empty keeps the Codex/ChatGPT defaults (/auth/callback, /callback);
+	// JetBrains' loopback redirect is the bare http://localhost:62345/.
+	callbackPaths []string
+	addr          string
+	listener      net.Listener
+	srv           *http.Server
+	appPort       string
+	sessions      map[string]*codexSession
+	idle          *time.Timer
 	// exchange completes a login; wired by the start handler because it needs
 	// the OAuthHandler's repository to persist the connection.
 	exchange func(ctx context.Context, code string, sess *codexSession) (pkceExchangeResult, error)
@@ -162,6 +166,17 @@ func (p *codexProxy) clear(state string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.sessions, state)
+}
+
+// cancel fails one pending login without touching the shared listener, so a
+// closing modal cannot abort a login another tab is still waiting on.
+func (p *codexProxy) cancel(state string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if sess, ok := p.sessions[state]; ok && (sess.status == "pending" || sess.status == "exchanging") {
+		sess.status = "error"
+		sess.errMsg = "The login was cancelled. Close this window and click Login again."
+	}
 }
 
 // start binds the fixed loopback port and arms the idle timer. A port that is
@@ -275,11 +290,26 @@ func (p *codexProxy) stopIfIdle() {
 	}
 }
 
+// isCallbackPath reports whether path is an OAuth redirect target for this
+// listener. Codex/ChatGPT use the two OpenAI-registered paths; JetBrains
+// registers the bare origin (http://localhost:62345/), so its callback is "/".
+func (p *codexProxy) isCallbackPath(path string) bool {
+	if len(p.callbackPaths) > 0 {
+		for _, cb := range p.callbackPaths {
+			if path == cb {
+				return true
+			}
+		}
+		return false
+	}
+	return path == "/auth/callback" || path == "/callback"
+}
+
 // ServeHTTP handles the loopback redirect. It is deliberately not mounted on
 // the main router: OpenAI redirects the browser here by port, so it has to be
 // reachable without the dashboard session.
 func (p *codexProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/auth/callback" && r.URL.Path != "/callback" {
+	if !p.isCallbackPath(r.URL.Path) {
 		http.NotFound(w, r)
 		return
 	}

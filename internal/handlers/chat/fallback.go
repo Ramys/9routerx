@@ -1349,6 +1349,17 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 			refreshedKey, _, rErr = h.forceRefreshOAuthToken(connectionID)
 		}
 		if rErr == nil && refreshedKey != "" && refreshedKey != apiKey {
+			// forceRefreshOAuthToken persisted the refreshed provider fields;
+			// re-read them so the retry does not replay the pre-refresh
+			// ConnData (JetBrains authenticates with the rotated Grazie JWT).
+			if connData != nil && h.Repo != nil {
+				if fresh, fErr := h.Repo.GetProviderConnectionByID(connectionID); fErr == nil && fresh != nil && fresh.Data != "" {
+					var freshData ConnectionData
+					if json.Unmarshal([]byte(fresh.Data), &freshData) == nil {
+						connData.ProviderSpecificData = freshData.ProviderSpecificData
+					}
+				}
+			}
 			log.Info("fallback", "reactive 401 token refresh success, retrying request", "conn", connectionID)
 			apiKey = NormalizeProviderToken(provider, refreshedKey)
 			if exec := executor.Get(provider); exec != nil {

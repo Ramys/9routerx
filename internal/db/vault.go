@@ -52,6 +52,7 @@ var providerSpecificSecretFields = []string{
 	"accessToken",
 	"refreshToken",
 	"idToken",
+	"grazieJwt",
 	"apiKey",
 	"secretAccessKey",
 	"awsSecretAccessKey",

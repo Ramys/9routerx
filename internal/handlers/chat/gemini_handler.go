@@ -500,6 +500,7 @@ func (h *ChatHandler) forceRefreshLocked(connectionID string) (oauthTokenResult,
 		if result.ProjectID != "" {
 			existing["projectId"] = result.ProjectID
 		}
+		oauth.MergeProviderSpecificData(existing, result.ProviderSpecificData)
 		existing["expiresAt"] = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second).Format(time.RFC3339)
 		mergedJSON, err := json.Marshal(existing)
 		if err != nil {

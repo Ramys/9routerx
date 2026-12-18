@@ -901,6 +901,21 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
+	// JetBrains AI (Grazie Lite): the OpenAI-compatible endpoint under
+	// api.jetbrains.ai authenticates with the Grazie JWT in a custom header,
+	// not a Bearer token (xrouter registry jetbrains.js transport.headers).
+	"jetbrains": {
+		BaseURL:    JetBrainsInferenceURL,
+		CatalogURL: JetBrainsModelsURL,
+		AuthHeader: "Grazie-Authenticate-JWT",
+		AuthScheme: "raw",
+		StaticHeaders: map[string]string{
+			"Grazie-Agent":             `{"name":"Pulse","version":"1"}`,
+			"X-Forced-License-Free":    "2",
+			"X-Accept-EAP-License":     "false",
+			"X-Accept-Release-License": "false",
+		},
+	},
 	// WorkBuddy: streaming-only gateway on www.workbuddy.ai (OmniRoute
 	// open-sse registry n/workbuddy family, pinned 632d84f5).
 	"workbuddy": {

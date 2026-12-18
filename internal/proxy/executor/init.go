@@ -216,6 +216,7 @@ func RegisterAll() {
 	Register("codestral", func() Executor { return ForwardOpenAI })
 	Register("ai21", func() Executor { return ForwardOpenAI })
 	Register("openference", func() Executor { return ForwardOpenAI })
+	Register("jetbrains", func() Executor { return ForwardJetBrains })
 	Register("workbuddy", func() Executor { return ForwardWorkbuddy })
 	Register("nanobanana", func() Executor { return ForwardOpenAI })
 	Register("opencode-go", func() Executor { return ForwardOpencodeGo })
