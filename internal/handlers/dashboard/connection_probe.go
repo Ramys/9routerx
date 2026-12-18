@@ -38,7 +38,6 @@ const (
 	// connectionProxyProbeTimeout mirrors the proxy pool test timeout.
 	connectionProxyProbeTimeout = 5 * time.Second
 
-	codexCLIVersion          = providers.CodexCLIVersion
 	grokCLIProbeURL          = "https://cli-chat-proxy.grok.com/v1/user"
 	grokCLIProbeUA           = providers.GrokCLIPagerUserAgent
 	kimchiProbeURL           = "https://api.cast.ai/v1/llm/openai/supported-providers"
@@ -169,7 +168,7 @@ var oauthProbeConfigs = map[string]oauthProbeConfig{
 		method:         http.MethodPost,
 		authHeader:     "Authorization",
 		authPrefix:     "Bearer ",
-		extraHeaders:   map[string]string{"Content-Type": "application/json", "originator": "codex_cli_rs", "User-Agent": providers.CodexCLIUserAgent, "version": providers.CodexCLIVersionHeader},
+		extraHeaders:   map[string]string{"Content-Type": "application/json", "originator": "codex_cli_rs", "User-Agent": "codex_cli_rs/" + providers.CodexCLIVersionDefault, "version": providers.CodexCLIVersionDefault},
 		body:           `{"model":"gpt-5.3-codex","input":[],"stream":false,"store":false}`,
 		acceptStatuses: []int{http.StatusBadRequest},
 		refreshable:    true,

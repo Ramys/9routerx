@@ -894,6 +894,12 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 	if ProviderOverrideKey(provider) == "commandcode" {
 		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "x-command-code-version", providers.CommandCodeCLIVersion())
 	}
+	if ProviderOverrideKey(provider) == "codex" {
+		// The registry snapshot is built at init; re-stamp the identity pair
+		// from the live layer (env, npm cache, pin) on every request.
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "User-Agent", providers.CodexCLIUserAgent())
+		resolvedCfg = providers.WithStaticHeader(resolvedCfg, "version", providers.CodexCLIVersionHeader())
+	}
 	return h.applyProviderOverrides(provider, resolvedCfg), nil
 }
 
