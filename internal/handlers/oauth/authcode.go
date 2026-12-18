@@ -216,7 +216,7 @@ func (h *OAuthHandler) HandleAuthCodeExchange(w http.ResponseWriter, r *http.Req
 		} else {
 			infoURL += "?access_token=" + url.QueryEscape(tokens.AccessToken)
 		}
-		if info, err := fetchOAuthUserInfo(r.Context(), infoURL, tokens.AccessToken); err == nil {
+		if info, err := fetchOAuthUserInfo(r.Context(), infoURL, tokens.AccessToken, nil); err == nil {
 			if body.Provider == "iflow" {
 				var ui struct {
 					Success bool `json:"success"`

@@ -18,6 +18,7 @@ import (
 	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/providers"
+	"9routerx/proxy/internal/proxy"
 )
 
 // pkceConfig describes a standard OAuth2 authorization_code+PKCE provider.
@@ -399,6 +400,23 @@ func resolvePKCEExchange(body pkceExchangeBody, r *http.Request) (*pkceExchange,
 		if ex.base == "" {
 			ex.base = "https://gitlab.com"
 		}
+		// baseUrl is caller-supplied and the token request carries the client
+		// secret, so it passes the same gate as the GitLab PAT path:
+		// metadata endpoints unconditionally, private/loopback targets only
+		// under the operator's opt-in. The guarded transport re-checks the
+		// resolved address at dial time.
+		ctx := context.Background()
+		if r != nil {
+			ctx = r.Context()
+		}
+		if handlerutil.IsCloudMetadataURL(ctx, ex.base) {
+			return nil, exchangeFail(http.StatusBadRequest, "GitLab base URL is not allowed")
+		}
+		if !proxy.IsPrivateNetworkingAllowed() {
+			if err := handlerutil.AssertPublicURL(ex.base); err != nil {
+				return nil, exchangeFail(http.StatusBadRequest, "GitLab base URL is not allowed")
+			}
+		}
 		ex.tokenURL = ex.base + "/oauth/token"
 		if body.ClientID != "" {
 			ex.clientID = body.ClientID
@@ -456,6 +474,13 @@ func (ex *pkceExchange) requestToken(ctx context.Context) (*pkceTokens, *exchang
 	tokenReq.Header.Set("Accept", "application/json")
 
 	client := &http.Client{Timeout: 15 * time.Second}
+	if ex.provider == "gitlab" {
+		// Caller-supplied base: re-check the resolved address at dial time,
+		// and never follow a redirect — a 307/308 would replay the form
+		// body, client_secret included, to a host the gate never judged.
+		client.Transport = proxy.NewSafeTransport()
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	tokenResp, err := client.Do(tokenReq)
 	if err != nil {
 		return nil, exchangeFail(http.StatusBadGateway, "token exchange failed: %v", err)
@@ -543,7 +568,7 @@ func (ex *pkceExchange) buildConnectionData(ctx context.Context, tokens *pkceTok
 		extra["gitlabBaseUrl"] = ex.base
 	}
 	if ex.cfg.userInfoPath != "" && ex.base != "" { // GitLab: fetch user profile
-		if u, err := fetchOAuthUserInfo(ctx, ex.base+ex.cfg.userInfoPath, tokens.AccessToken); err == nil {
+		if u, err := fetchOAuthUserInfo(ctx, ex.base+ex.cfg.userInfoPath, tokens.AccessToken, proxy.NewSafeTransport()); err == nil {
 			if v, _ := u["email"].(string); v != "" {
 				email = v
 			} else if v, _ := u["public_email"].(string); v != "" {
@@ -721,15 +746,22 @@ func discoverOIDCEndpoints(issuer string) (oidcEndpoints, error) {
 	return oidcEndpoints{doc.AuthorizationEndpoint, doc.TokenEndpoint}, nil
 }
 
-// fetchOAuthUserInfo GETs a bearer-authenticated userinfo endpoint.
-func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string) (map[string]any, error) {
+// fetchOAuthUserInfo GETs a bearer-authenticated userinfo endpoint. A nil
+// transport keeps the default client; callers dialing a caller-supplied base
+// (GitLab) pass the SSRF-guarded transport.
+func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string, transport http.RoundTripper) (map[string]any, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, userInfoURL, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
+	if transport != nil {
+		// Caller-supplied base (GitLab): a redirect would carry the bearer
+		// request to a host the SSRF gate never judged.
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
