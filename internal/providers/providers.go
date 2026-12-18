@@ -2189,6 +2189,7 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"fish-audio": {
 		BaseURL:    "https://api.fish.audio/v1/tts",
+		TTSURL:     "https://api.fish.audio/v1/tts",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
