@@ -168,6 +168,17 @@ func (p *codexProxy) clear(state string) {
 	delete(p.sessions, state)
 }
 
+// cancel fails one pending login without touching the shared listener, so a
+// closing modal cannot abort a login another tab is still waiting on.
+func (p *codexProxy) cancel(state string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if sess, ok := p.sessions[state]; ok && (sess.status == "pending" || sess.status == "exchanging") {
+		sess.status = "error"
+		sess.errMsg = "The login was cancelled. Close this window and click Login again."
+	}
+}
+
 // start binds the fixed loopback port and arms the idle timer. A port that is
 // already taken is reported as such rather than retried elsewhere: the
 // redirect URI registered with OpenAI names port 1455, so listening anywhere

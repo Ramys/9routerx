@@ -148,7 +148,7 @@
   let providerNoticeApiKeyUrl = $derived(selectedCatalogItem?.notice?.apiKeyUrl || '')
   let isOAuth = $derived(selectedCatalogItem?.category === 'oauth')
   let isClineOAuth = $derived(providerId === 'cline' || providerId === 'clinepass')
-  let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'chatgpt' || providerId === 'xai' || providerId === 'gitlab' || providerId === 'openference')
+  let isPKCEOAuth = $derived(providerId === 'claude' || providerId === 'codex' || providerId === 'chatgpt' || providerId === 'xai' || providerId === 'gitlab' || providerId === 'openference' || providerId === 'jetbrains')
   let isAuthCodeOAuth = $derived(providerId === 'gemini-cli' || providerId === 'iflow')
   let isCustomOAuth = $derived(providerId === 'trae' || providerId === 'windsurf' || providerId === 'zed')
   // Upstream parity: providers with authModes ["apikey","oauth"] offer both an
@@ -1734,7 +1734,7 @@
     } else if (providerId === 'openference') {
       void api.openferenceStopProxy().catch(() => {})
     } else if (providerId === 'jetbrains') {
-      void api.jetbrainsStopProxy().catch(() => {})
+      void api.jetbrainsStopProxy(pkceState).catch(() => {})
     } else if (providerId === 'devin-desktop') {
       void api.devinStopProxy(pkceState).catch(() => {})
     }

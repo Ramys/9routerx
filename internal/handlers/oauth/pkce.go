@@ -174,10 +174,11 @@ var pkceProviders = map[string]*pkceConfig{
 	// jetbrains: JetBrains AI Assistant / Junie CLI public PKCE client
 	// (xrouter src/lib/oauth/providers/jetbrains.js). The loopback callback
 	// is pinned to localhost:62345 with path "/" and the inference lane uses
-	// the Grazie Lite JWT provisioned after the token exchange.
+	// the Grazie Lite JWT provisioned after the token exchange. The client id
+	// comes from KnownOAuthConfigs so an env override applies here too.
 	"jetbrains": {
 		providers:        []string{"jetbrains"},
-		clientID:         providers.JetBrainsOAuthClientID,
+		clientID:         providers.KnownOAuthConfigs["jetbrains"].ClientID,
 		authorizeURL:     providers.JetBrainsAuthorizeURL,
 		tokenURL:         providers.JetBrainsTokenURL,
 		scope:            providers.JetBrainsScope,

@@ -659,6 +659,7 @@ func (h *DashboardHandler) probeOAuthConnection(ctx context.Context, conn *model
 			return probeOutcome{message: "Token expired and refresh failed"}
 		}
 		accessToken = tokens.AccessToken
+		mergeProbeProviderData(&data, tokens)
 		refreshed = true
 	}
 
@@ -718,12 +719,34 @@ func (h *DashboardHandler) probeOAuthEndpoint(ctx context.Context, connectionID,
 	if attempt.status == http.StatusUnauthorized && cfg.refreshable && !refreshed && data.RefreshToken != "" {
 		retryTokens := h.refreshConnectionToken(ctx, connectionID, provider, data, client)
 		if retryTokens != nil {
-			retry := runOAuthProbe(ctx, cfg, client, retryTokens.AccessToken, data)
+			retryData := data
+			mergeProbeProviderData(&retryData, retryTokens)
+			retryToken := retryTokens.AccessToken
+			if provider == "jetbrains" {
+				if jwt, _ := retryData.ProviderSpecificData["grazieJwt"].(string); jwt != "" {
+					retryToken = jwt
+				}
+			}
+			retry := runOAuthProbe(ctx, cfg, client, retryToken, retryData)
 			return probeOutcome{valid: retry.valid, message: retry.message, refreshed: true, tokens: retryTokens}
 		}
 		return probeOutcome{message: "Token invalid or revoked"}
 	}
 	return probeOutcome{message: attempt.message, refreshed: refreshed, tokens: tokens}
+}
+
+// mergeProbeProviderData keeps the probe request in sync with provider fields
+// minted during a token refresh (JetBrains rotates its Grazie license JWT).
+func mergeProbeProviderData(data *connectionProbeData, tokens *oauth.TokenResult) {
+	if data == nil || tokens == nil || len(tokens.ProviderSpecificData) == 0 {
+		return
+	}
+	if data.ProviderSpecificData == nil {
+		data.ProviderSpecificData = map[string]any{}
+	}
+	for k, v := range tokens.ProviderSpecificData {
+		data.ProviderSpecificData[k] = v
+	}
 }
 
 // probeCline ports the cline branch: probe users/me, refresh on 401, retry.
@@ -1051,6 +1074,7 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 			raw["expiresIn"] = out.tokens.ExpiresIn
 			raw["expiresAt"] = time.Now().Add(time.Duration(out.tokens.ExpiresIn) * time.Second).UTC().Format(time.RFC3339)
 		}
+		oauth.MergeProviderSpecificData(raw, out.tokens.ProviderSpecificData)
 	}
 
 	encoded, err := json.Marshal(raw)

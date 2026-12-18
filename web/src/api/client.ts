@@ -2469,7 +2469,8 @@ export const api = {
     request<{ status: string; connectionId?: string; email?: string; error?: string }>(
       `/api/oauth/jetbrains/poll-status?state=${encodeURIComponent(state)}`
     ),
-  jetbrainsStopProxy: () => request<{ success: boolean }>('/api/oauth/jetbrains/stop-proxy'),
+  jetbrainsStopProxy: (state?: string) =>
+    request<{ success: boolean }>(`/api/oauth/jetbrains/stop-proxy${state ? `?state=${encodeURIComponent(state)}` : ''}`),
   openferenceStartProxy: (params: { appPort: string; state: string; codeVerifier: string; redirectUri: string }) => {
     const q = new URLSearchParams({ app_port: params.appPort, state: params.state, code_verifier: params.codeVerifier, redirect_uri: params.redirectUri })
     return request<{ success: boolean; reason?: string }>(`/api/oauth/openference/start-proxy?${q.toString()}`)

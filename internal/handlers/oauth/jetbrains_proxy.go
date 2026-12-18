@@ -81,6 +81,13 @@ func (h *OAuthHandler) HandleJetBrainsPollStatus(w http.ResponseWriter, r *http.
 }
 
 func (h *OAuthHandler) HandleJetBrainsStopProxy(w http.ResponseWriter, r *http.Request) {
-	jetbrainsLoopback.stop()
+	// The dashboard sends the state it started: cancel just that login and
+	// retire the listener only when no other tab still waits on it.
+	if state := r.URL.Query().Get("state"); state != "" {
+		jetbrainsLoopback.cancel(state)
+		jetbrainsLoopback.stopIfIdle()
+	} else {
+		jetbrainsLoopback.stop()
+	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"success": true})
 }

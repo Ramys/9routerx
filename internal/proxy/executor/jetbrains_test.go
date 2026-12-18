@@ -4,6 +4,7 @@ package executor
 import (
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"9routerx/proxy/internal/providers"
+	"9routerx/proxy/internal/proxy"
 )
 
 func TestForwardJetBrainsShapesBodyAndUsesGrazieJWT(t *testing.T) {
@@ -145,10 +147,15 @@ func TestForwardJetBrainsRejectsOverCapWithoutTransport(t *testing.T) {
 		Body: []byte(`{"messages":[{"role":"user","content":"` + strings.Repeat("a", 5_200_001) + `"}]}`),
 	}
 	rec := httptest.NewRecorder()
-	if err := ForwardJetBrains(rec, req); err != nil {
-		t.Fatalf("ForwardJetBrains: %v", err)
+	err := ForwardJetBrains(rec, req)
+	var upstreamErr *proxy.UpstreamError
+	if !errors.As(err, &upstreamErr) {
+		t.Fatalf("ForwardJetBrains error = %T %v, want *proxy.UpstreamError", err, err)
 	}
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"code":"context_length_exceeded"`) {
-		t.Fatalf("status/body = %d %s", rec.Code, rec.Body.String())
+	if upstreamErr.StatusCode != http.StatusBadRequest || !strings.Contains(string(upstreamErr.Body), `"code":"context_length_exceeded"`) {
+		t.Fatalf("status/body = %d %s", upstreamErr.StatusCode, upstreamErr.Body)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("executor wrote %q; the handler owns the error response", rec.Body.String())
 	}
 }

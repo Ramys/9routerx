@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"9routerx/proxy/internal/proxy"
 )
 
 const (
@@ -30,10 +32,7 @@ func ForwardJetBrains(w http.ResponseWriter, req *Request) error {
 	if len(req.Body) > 0 {
 		body, fits := transformJetBrainsBody(req.Body, req.IsStream)
 		if !fits {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = w.Write([]byte(jetBrainsContextError))
-			return nil
+			return &proxy.UpstreamError{StatusCode: http.StatusBadRequest, Body: []byte(jetBrainsContextError)}
 		}
 		req.Body = body
 	}

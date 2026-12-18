@@ -28,11 +28,15 @@ func refreshJetBrains(ctx context.Context, p *Params) (*TokenResult, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
+	oauthCfg := providers.KnownOAuthConfigs["jetbrains"]
 	form := url.Values{}
 	form.Set("grant_type", "refresh_token")
-	form.Set("client_id", providers.JetBrainsOAuthClientID)
+	form.Set("client_id", oauthCfg.ClientID)
+	if oauthCfg.ClientSecret != "" {
+		form.Set("client_secret", oauthCfg.ClientSecret)
+	}
 	form.Set("refresh_token", p.RefreshToken)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, providers.JetBrainsTokenURL, strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, oauthCfg.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
 		return nil, fmt.Errorf("jetbrains refresh request: %w", err)
 	}
@@ -48,7 +52,7 @@ func refreshJetBrains(ctx context.Context, p *Params) (*TokenResult, error) {
 		return nil, fmt.Errorf("jetbrains refresh response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, &providers.OAuthRefreshError{Status: resp.StatusCode, Body: "JetBrains token refresh rejected"}
+		return nil, &providers.OAuthRefreshError{Status: resp.StatusCode, Body: truncateBody(body)}
 	}
 	var payload struct {
 		AccessToken  string `json:"access_token"`
