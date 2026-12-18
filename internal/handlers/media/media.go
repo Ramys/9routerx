@@ -1526,11 +1526,7 @@ func (h *MediaHandler) forwardMediaRequest(w http.ResponseWriter, r *http.Reques
 			targetURL = strings.TrimSuffix(baseURL, "/v1") + endpoint
 		}
 	case "/v1/audio/speech", "/audio/speech":
-		if !hasCustomBaseURL && providerCfg.TTSURL != "" {
-			targetURL = providerCfg.TTSURL
-		} else {
-			targetURL = strings.TrimSuffix(baseURL, "/v1") + "/v1/audio/speech"
-		}
+		targetURL = resolveTTSURL(providerCfg, baseURL, hasCustomBaseURL)
 	case "/v1/audio/transcriptions", "/audio/transcriptions":
 		if !hasCustomBaseURL && providerCfg.STTURL != "" {
 			targetURL = providerCfg.STTURL
@@ -1709,6 +1705,13 @@ func isVideoCreateEndpoint(endpoint string) bool {
 // BuildEmbeddingsURL converts a chat completions URL to an embeddings URL.
 func BuildEmbeddingsURL(baseURL string) string {
 	return buildEmbeddingsURL(baseURL)
+}
+
+func resolveTTSURL(providerCfg *providers.ProviderConfig, baseURL string, hasCustomBaseURL bool) string {
+	if !hasCustomBaseURL && providerCfg.TTSURL != "" {
+		return providerCfg.TTSURL
+	}
+	return strings.TrimSuffix(baseURL, "/v1") + "/v1/audio/speech"
 }
 
 func buildEmbeddingsURL(baseURL string) string {

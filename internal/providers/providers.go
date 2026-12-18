@@ -186,10 +186,10 @@ var modelsListURL = map[string]string{
 	// SuperToken is an OpenAI-compatible gateway; its catalogue is the
 	// standard /v1/models shape (the endpoint the chat lane already posts to).
 	"supertoken": "https://std.ai.id/v1/models",
-	"dahl":        "https://inference.dahl.global/v1/models",
-	"atria":       "https://api.atria-asi.ai/v1/models",
-	"agnes":       "https://apihub.agnes-ai.com/v1/models",
-	"bai":         "https://api.b.ai/v1/models",
+	"dahl":       "https://inference.dahl.global/v1/models",
+	"atria":      "https://api.atria-asi.ai/v1/models",
+	"agnes":      "https://apihub.agnes-ai.com/v1/models",
+	"bai":        "https://api.b.ai/v1/models",
 	// Meta's Model API refuses /v1/models without the protocol version header,
 	// so the live-catalog fetch carries it on top of the bearer token
 	// (upstream PROVIDER_MODELS_CONFIG.muse).
@@ -776,7 +776,7 @@ var KnownProviders = map[string]ProviderConfig{
 		NoAuth:        true,
 	},
 	"antigravity": {
-		BaseURL:    "https://daily-cloudcode-pa.googleapis.com",
+		BaseURL:    "https://cloudcode-pa.googleapis.com",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Format:     "gemini-native",
@@ -851,7 +851,7 @@ var KnownProviders = map[string]ProviderConfig{
 		ThinkingFormat: "openai",
 	},
 	"mimo-free": {
-		BaseURL:       "https://api.xiaomimimimo.com/api/free-ai/openai/chat",
+		BaseURL:       "https://api.xiaomimimo.com/api/free-ai/openai/chat",
 		AuthHeader:    "Authorization",
 		AuthScheme:    "bearer",
 		DefaultAPIKey: "mimo-dynamic",
@@ -2189,6 +2189,7 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"fish-audio": {
 		BaseURL:    "https://api.fish.audio/v1/tts",
+		TTSURL:     "https://api.fish.audio/v1/tts",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
@@ -2346,10 +2347,11 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 		StaticHeaders: map[string]string{
 			"originator": "codex_cli_rs",
-			"User-Agent": CodexCLIUserAgent,
+			"User-Agent": codexRegistryUserAgent(),
 			// Upstream sends `version` next to the User-Agent; the codex
-			// backend gates newer models on the pair.
-			"version": CodexCLIVersionHeader,
+			// backend gates newer models on the pair. The request path
+			// re-stamps both headers from CodexCLIVersion().
+			"version": codexRegistryVersion(),
 		},
 	},
 	"grok-cli": {
@@ -2451,11 +2453,11 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"firecrawl": {
 		// Firecrawl serves .dev, not .com; upstream hits
-		// https://api.firecrawl.dev/v1/scrape (registry/firecrawl.js:20).
-		BaseURL:    "https://api.firecrawl.dev/v1",
+		// https://api.firecrawl.dev/v2/scrape (registry/firecrawl.js:20).
+		BaseURL:    "https://api.firecrawl.dev/v2",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
-		FetchURL:   "https://api.firecrawl.dev/v1/scrape",
+		FetchURL:   "https://api.firecrawl.dev/v2/scrape",
 	},
 	"freebuff": {
 		BaseURL:    "https://www.codebuff.com/api/v1/chat/completions",
@@ -2781,7 +2783,7 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 	},
 	"gemini-cli": {
-		BaseURL:    "https://daily-cloudcode-pa.googleapis.com/v1internal",
+		BaseURL:    "https://cloudcode-pa.googleapis.com/v1internal",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 		Format:     "gemini-native",
