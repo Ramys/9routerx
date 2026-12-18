@@ -468,7 +468,7 @@ func qoderEndpoint(req *Request) string {
 
 // qoderRegionForEndpoint derives the deployment from the endpoint host.
 //
-// The executor is registered for both qoder and qoder-cn, and the two must
+// The executor is registered for qoder, qoder-cn and qoder-team, and they must
 // never be routed to each other's host (AGENTS.md section 3.A). The host is
 // what actually decides: qoder-cn's gateway is gateway.qoder.com.cn, and a
 // connection-level baseUrl override names its own host too. An override on
