@@ -51,7 +51,7 @@ func TestComboBudgetGateUnboundedPasses(t *testing.T) {
 	h := &ChatHandler{Repo: repo}
 	rec := httptest.NewRecorder()
 	members := []string{"openai/gpt-4o-mini", "openai/gpt-4.1"}
-	got, blocked := h.comboBudgetGate(context.Background(), rec, "n3-open", members)
+	got, blocked, _ := h.comboBudgetGate(context.Background(), rec, "n3-open", members, nil)
 	if blocked {
 		t.Fatal("unbounded combo was blocked")
 	}
@@ -65,7 +65,7 @@ func TestComboBudgetGateRejectMode(t *testing.T) {
 	stampComboSpend(t, repo, "n3-budgeted", 2.0) // past the $1 ceiling
 	h := &ChatHandler{Repo: repo}
 	rec := httptest.NewRecorder()
-	_, blocked := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", []string{"openai/gpt-4o-mini"})
+	_, blocked, _ := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", []string{"openai/gpt-4o-mini"}, nil)
 	if !blocked {
 		t.Fatal("breached combo was not blocked")
 	}
@@ -84,7 +84,7 @@ func TestComboBudgetGateDowngradeMode(t *testing.T) {
 	h := &ChatHandler{Repo: repo}
 	rec := httptest.NewRecorder()
 	members := []string{"openai/gpt-4o-mini", "openai/gpt-4.1"}
-	got, blocked := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", members)
+	got, blocked, _ := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", members, nil)
 	if blocked {
 		t.Fatal("downgrade mode blocked instead of restricting")
 	}
@@ -113,7 +113,7 @@ func TestComboBudgetGateBelowCeilingPasses(t *testing.T) {
 	stampComboSpend(t, repo, "n3-budgeted", 0.5) // under the ceiling
 	h := &ChatHandler{Repo: repo}
 	rec := httptest.NewRecorder()
-	_, blocked := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", []string{"openai/gpt-4o-mini"})
+	_, blocked, _ := h.comboBudgetGate(context.Background(), rec, "n3-budgeted", []string{"openai/gpt-4o-mini"}, nil)
 	if blocked {
 		t.Fatal("combo under its ceiling was blocked")
 	}
@@ -131,8 +131,98 @@ func TestComboBudgetGateNilRepo(t *testing.T) {
 	h := &ChatHandler{}
 	rec := httptest.NewRecorder()
 	members := []string{"openai/gpt-4o-mini"}
-	got, blocked := h.comboBudgetGate(context.Background(), rec, "anything", members)
+	got, blocked, _ := h.comboBudgetGate(context.Background(), rec, "anything", members, nil)
 	if blocked || len(got) != len(members) {
 		t.Errorf("nil repo intervened: blocked=%v got=%v", blocked, got)
+	}
+}
+
+// A second dispatch must see the first one's in-flight cost, not just the
+// completed ledger rows: the check and the spend write are not atomic, so
+// without a reservation both requests read the same spend and pass together.
+func TestComboBudgetGateReservesInFlightSpend(t *testing.T) {
+	repo := comboBudgetTestSetup(t, 1_000_000, budget.PeriodTotal) // $1
+	h := &ChatHandler{Repo: repo}
+	members := []string{"openai/gpt-4o-mini"}
+	// One request reserves ~$0.60 of the $1 ceiling, so two cannot both fit.
+	body := []byte(`{"model":"n3-budgeted","max_tokens":1000000,"messages":[{"role":"user","content":"hi"}]}`)
+
+	_, blocked, release := h.comboBudgetGate(context.Background(), httptest.NewRecorder(), "n3-budgeted", members, body)
+	if blocked {
+		t.Fatal("first request blocked")
+	}
+	if release == nil {
+		t.Fatal("first request did not reserve the in-flight cost")
+	}
+	_, blocked, release2 := h.comboBudgetGate(context.Background(), httptest.NewRecorder(), "n3-budgeted", members, body)
+	if !blocked {
+		t.Fatal("second concurrent request passed although the first reserved the budget")
+	}
+	if release2 != nil {
+		release2()
+	}
+
+	release()
+	_, blocked, release3 := h.comboBudgetGate(context.Background(), httptest.NewRecorder(), "n3-budgeted", members, body)
+	if blocked {
+		t.Fatal("request blocked after the reservation was released")
+	}
+	if release3 != nil {
+		release3()
+	}
+}
+
+// TestNormalizeComboName pins C1: a "(level)" suffix and a "[1m]" context
+// marker are request overrides, not part of the combo's name.
+func TestNormalizeComboName(t *testing.T) {
+	cases := map[string]string{
+		"mycombo":           "mycombo",
+		"mycombo(high)":     "mycombo",
+		"mycombo[1m]":       "mycombo",
+		"mycombo(high)[1m]": "mycombo",
+	}
+	for in, want := range cases {
+		if got := normalizeComboName(in); got != want {
+			t.Errorf("normalizeComboName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestComboBudgetGateAppliesToSuffixedComboName pins the consequence: a
+// breached combo must still answer 402 when the client addressed it with a
+// thinking suffix, because the budget lookup is keyed by the resolved name.
+func TestComboBudgetGateAppliesToSuffixedComboName(t *testing.T) {
+	repo := comboBudgetTestSetup(t, 1_000_000, budget.PeriodTotal)
+	stampComboSpend(t, repo, "n3-budgeted", 2.0)
+	h := &ChatHandler{Repo: repo}
+	rec := httptest.NewRecorder()
+	h.handleComboFallback(context.Background(), rec,
+		[]byte(`{"model":"n3-budgeted(high)","messages":[{"role":"user","content":"hi"}]}`),
+		[]string{"openai/gpt-4o-mini"}, "fallback", false, false, "n3-budgeted(high)", 1)
+	if rec.Code != 402 {
+		t.Fatalf("status = %d, want 402 (budget scored on the resolved combo name)", rec.Code)
+	}
+}
+
+// TestResolveComboRoutingKeepsGlobalLimitForPartialEntry pins C6: an entry that
+// sets only (say) a judge model must not reset the sticky limit to the
+// hardcoded 1 and shadow the global value.
+func TestResolveComboRoutingKeepsGlobalLimitForPartialEntry(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	t.Cleanup(cleanup)
+	repo := db.NewRepo(database)
+	if err := repo.UpdateSettingsRaw(map[string]any{
+		"comboStrategies":            map[string]any{"c1": map[string]any{"judgeModel": "j1"}},
+		"comboStickyRoundRobinLimit": 5,
+	}); err != nil {
+		t.Fatalf("UpdateSettingsRaw: %v", err)
+	}
+	h := NewChatHandler(repo)
+	strategy, sticky, judge := h.resolveComboRouting("c1", "fallback")
+	if sticky != 5 {
+		t.Errorf("stickyLimit = %d, want the global 5", sticky)
+	}
+	if strategy != "fallback" || judge != "j1" {
+		t.Errorf("strategy/judge = %q/%q, want fallback/j1", strategy, judge)
 	}
 }

@@ -13,12 +13,15 @@ const (
 	ProviderDeepSeek = "deepseek-web"
 	ProviderGemini   = "gemini-web"
 	ProviderChatGPT  = "chatgpt-web"
-	ProviderMuse     = "muse-web"
+	ProviderYiyan    = "yiyan-web"
 	ProviderMeta     = "meta-web"
+	// ProviderMusat is muse.ai's web-session lane. Distinct from ProviderYiyan
+	// (yiyan-web = Baidu Yiyan, formerly muse-web).
+	ProviderMusat = "musat-web"
 )
 
 // Providers lists the web-executor provider ids in dashboard order.
-var Providers = []string{ProviderDeepSeek, ProviderGemini, ProviderChatGPT, ProviderMuse, ProviderMeta}
+var Providers = []string{ProviderDeepSeek, ProviderGemini, ProviderChatGPT, ProviderYiyan, ProviderMeta, ProviderMusat}
 
 // EnabledSettingsKey maps a provider to the settings-blob key the dashboard's
 // toggle endpoint writes. Empty for an unknown provider.
@@ -30,10 +33,12 @@ func EnabledSettingsKey(provider string) string {
 		return "webExecGeminiEnabled"
 	case ProviderChatGPT:
 		return "webExecChatGPTEnabled"
-	case ProviderMuse:
+	case ProviderYiyan:
 		return "webExecMuseEnabled"
 	case ProviderMeta:
 		return "webExecMetaEnabled"
+	case ProviderMusat:
+		return "webExecMusatEnabled"
 	default:
 		return ""
 	}
@@ -52,10 +57,12 @@ func ProviderEnabled(settings *db.SettingsData, provider string) bool {
 		return settings.WebExecGeminiEnabled
 	case ProviderChatGPT:
 		return settings.WebExecChatGPTEnabled
-	case ProviderMuse:
+	case ProviderYiyan:
 		return settings.WebExecMuseEnabled
 	case ProviderMeta:
 		return settings.WebExecMetaEnabled
+	case ProviderMusat:
+		return settings.WebExecMusatEnabled
 	default:
 		return false
 	}
