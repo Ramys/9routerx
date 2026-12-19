@@ -2623,6 +2623,13 @@ var KnownProviders = map[string]ProviderConfig{
 		FetchURL:     "https://api.tavily.com/extract",
 		FetchMethod:  "POST",
 	},
+	"desearch": {
+		BaseURL:      "https://api.desearch.ai/web",
+		AuthHeader:   "authorization",
+		AuthScheme:   "raw",
+		SearchURL:    "https://api.desearch.ai/web",
+		SearchMethod: "GET",
+	},
 	"xquik": {
 		BaseURL:      "https://xquik.com/api/v1/x/tweets/search",
 		AuthHeader:   "x-api-key",
