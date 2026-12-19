@@ -10,7 +10,8 @@ import (
 // decode through unmarshalNumbered like the repair/squeeze passes: a plain
 // decode rounds integers above 2^53 elsewhere in the body (trace/span IDs,
 // tool arguments) through float64. Each case carries bigID in a field the
-// rewriter does not touch and asserts the literal survives.
+// rewriter does not touch and asserts the exact numeric form survives, so a
+// re-encode as a JSON string would fail too.
 
 func TestApplyGeminiSafetySettingsPreservesLargeIntegers(t *testing.T) {
 	body := []byte(`{"contents":[],"trace":{"span_id":` + bigID + `}}`)
@@ -21,7 +22,7 @@ func TestApplyGeminiSafetySettingsPreservesLargeIntegers(t *testing.T) {
 	if !strings.Contains(string(out), `"safetySettings"`) {
 		t.Fatalf("safetySettings not added: %s", out)
 	}
-	if !strings.Contains(string(out), bigID) {
+	if !strings.Contains(string(out), `"span_id":`+bigID) {
 		t.Fatalf("large integer lost precision: %s", out)
 	}
 }
@@ -32,7 +33,7 @@ func TestDedupeToolsDeepSeekPreservesLargeIntegers(t *testing.T) {
 	if strings.Count(string(out), `"lookup"`) != 1 {
 		t.Fatalf("duplicate tool not dropped: %s", out)
 	}
-	if !strings.Contains(string(out), bigID) {
+	if !strings.Contains(string(out), `"span_id":`+bigID) {
 		t.Fatalf("large integer lost precision: %s", out)
 	}
 }
@@ -47,7 +48,7 @@ func TestHardenAntigravityRequestPreservesLargeIntegersAndCaps(t *testing.T) {
 		if !strings.Contains(string(out), `"maxOutputTokens":64000`) {
 			t.Fatalf("maxOutputTokens not capped at 64000: %s", out)
 		}
-		if !strings.Contains(string(out), bigID) {
+		if !strings.Contains(string(out), `"span_id":`+bigID) {
 			t.Fatalf("large integer lost precision: %s", out)
 		}
 	})
@@ -59,7 +60,7 @@ func TestHardenAntigravityRequestPreservesLargeIntegersAndCaps(t *testing.T) {
 		if !strings.Contains(string(out), `"maxOutputTokens":13192`) {
 			t.Fatalf("maxOutputTokens not raised above thinkingBudget: %s", out)
 		}
-		if !strings.Contains(string(out), bigID) {
+		if !strings.Contains(string(out), `"span_id":`+bigID) {
 			t.Fatalf("large integer lost precision: %s", out)
 		}
 	})
@@ -71,7 +72,7 @@ func TestStripThoughtSignaturesPreservesLargeIntegers(t *testing.T) {
 	if strings.Contains(string(out), "thoughtSignature") {
 		t.Fatalf("thoughtSignature not stripped: %s", out)
 	}
-	if !strings.Contains(string(out), bigID) {
+	if !strings.Contains(string(out), `"span_id":`+bigID) {
 		t.Fatalf("large integer lost precision: %s", out)
 	}
 }
@@ -82,7 +83,7 @@ func TestReplaceThoughtSignaturesPreservesLargeIntegers(t *testing.T) {
 	if !strings.Contains(string(out), `"thoughtSignature":"replacement"`) {
 		t.Fatalf("thoughtSignature not replaced: %s", out)
 	}
-	if !strings.Contains(string(out), bigID) {
+	if !strings.Contains(string(out), `"span_id":`+bigID) {
 		t.Fatalf("large integer lost precision: %s", out)
 	}
 }
