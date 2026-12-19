@@ -60,8 +60,12 @@ func writeSubq(c *writerCtx) {
 		c.body["reasoning_effort"] = "max"
 	case "medium", "high":
 		c.body["reasoning_effort"] = "high"
-	default:
+	case "none", "minimal", "low":
 		c.body["reasoning_effort"] = "low"
+	default:
+		// An unrecognised level is not a request for low: omit the
+		// field, same as auto, and let SubQ's default apply.
+		delete(c.body, "reasoning_effort")
 	}
 }
 
