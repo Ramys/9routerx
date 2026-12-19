@@ -197,6 +197,8 @@ var modelsListURL = map[string]string{
 	// SumoPod exposes the standard OpenAI /v1/models catalogue (auth required,
 	// same contract as tokenharbor/dahl).
 	"sumopod": "https://ai.sumopod.com/v1/models",
+	// Atlara exposes its catalogue at /v1/models (needs the key).
+	"atlara": "https://api.atlara.ai/v1/models",
 	// MartLLM publishes its catalogue on the standard OpenAI /v1/models shape
 	// without a key, so Check Latest Models works before a key is pasted.
 	"martllm":             "https://api.martllm.com/v1/models",
@@ -3015,6 +3017,11 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"tokenharbor": {
 		BaseURL:    "https://tokenharbor.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"atlara": {
+		BaseURL:    "https://api.atlara.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
