@@ -1398,8 +1398,11 @@ export function isAuthenticated(): boolean {
   return false
 }
 
-// Helper to get an auth header only when a key was explicitly stored.
-// Dashboard sessions authenticate with the HttpOnly cookie.
+// Dashboard requests authenticate with the HttpOnly session cookie, a
+// dashboard access token, or the local CLI token. The engine API key is kept
+// for /v1 clients and media runners only: sending it on /api calls makes the
+// dashboard middleware refuse management routes (and can lock the UI out of
+// an open install after the first key is created).
 export function isUsableAPIKey(value: string): boolean {
   return /^[!-~]+$/.test(value.trim()) && value.trim().length > 0
 }
@@ -1411,11 +1414,7 @@ export function getStoredAPIKey(): string {
 }
 
 export function getAuthHeaders(): Record<string, string> {
-  const token = getStoredAPIKey()
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  }
+  return { 'Content-Type': 'application/json' }
 }
 
 export function formatApiError(value: unknown, fallback = 'Unknown error'): string {
