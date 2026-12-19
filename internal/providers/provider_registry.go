@@ -3440,6 +3440,24 @@ var ProviderRegistry = map[string]ProviderMeta{
 			Text:      "Login Google memakai klien FreeMilk. Aktifkan lewat tombol FreeMilk di dashboard atau FREEMILK_ENABLED=true. Jatah harian berlaku per akun. Mode chat mengikuti katalog akun.",
 		},
 	},
+	// Google AI Ultra plan — the per-user-quota lane on the Gemini
+	// Interactions API.
+	"google-ai-plan": {
+		ID:           "google-ai-plan",
+		Name:         "Google AI Ultra",
+		Alias:        "gaip",
+		Category:     CategoryOAuth,
+		Priority:     20,
+		Color:        "#4285F4",
+		Icon:         "diamond",
+		ServiceKinds: []string{"llm"},
+		Usage:        true,
+		Website:      "https://ai.dev/connect",
+		Notice: &Notice{
+			Text:      "Requires an active Google AI Ultra plan; requests follow the Gemini API Unpaid Services terms (Google may use and review prompts), so avoid confidential code.",
+			SignupURL: "https://ai.dev/ultra",
+		},
+	},
 	"kiro": {
 		ID:           "kiro",
 		Name:         "Kiro AI",
