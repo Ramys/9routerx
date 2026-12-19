@@ -106,5 +106,5 @@ curl http://127.0.0.1:20128/v1/chat/completions \
 
 ## 更多文档
 
-- 安装与迁移指南：[wiki — installation](https://yanstd888.github.io/9routerx/installation.html)
+- 安装与迁移指南：[wiki — installation](https://9routerx.yanstd.dev/installation.html)
 - 英文主 README：[README.md](../../../README.md)

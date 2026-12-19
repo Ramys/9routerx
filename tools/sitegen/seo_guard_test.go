@@ -30,7 +30,7 @@ func TestSeoClaimsAndCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "9routerx/readme.html") {
+	if !strings.Contains(string(b), "9routerx.yanstd.dev/readme.html") {
 		t.Error("readme template canonical/og:url not scoped to readme.html")
 	}
 	b, err = os.ReadFile("wiki_template.go")
@@ -90,7 +90,7 @@ func TestSeoClaimsAndCanonical(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s missing: %v", page, err)
 		}
-		want := "https://yanstd888.github.io/9routerx/" + page
+		want := "https://9routerx.yanstd.dev/" + page
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s canonical/og:url does not point at %s", page, want)
 		}

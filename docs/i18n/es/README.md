@@ -112,7 +112,7 @@ Consulta la tabla completa en el README en inglés.
 
 ## Documentación Avanzada
 
-- Guía de instalación y migración: [wiki — installation](https://yanstd888.github.io/9routerx/installation.html)
+- Guía de instalación y migración: [wiki — installation](https://9routerx.yanstd.dev/installation.html)
 - README principal (inglés): [README.md](../../../README.md)
 - Contribución: [CONTRIBUTING.md](../../../CONTRIBUTING.md)
 
