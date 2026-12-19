@@ -101,6 +101,7 @@ var ProviderAliasMap = map[string]string{
 	"muse-web":       "yiyan-web",
 	"maweb":          "meta-web",
 	"musat":          "musat-web",
+	"muse-hatch":     "musat-web",
 	"uc":             "uc-web",
 	"veo-free":       "veoaifree-web",
 	"hf":             "huggingface",
