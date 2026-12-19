@@ -114,6 +114,7 @@ var RegistryAliases = map[string]string{
 	"xiaomi-mimo":         "mimo",
 	"xiaomi-tokenplan":    "xmtp",
 	"yiyan-web":           "mweb",
+	"musat-web":           "muse-hatch",
 	"zed":                 "zd",
 	"hcnsec":              "hc",
 }
