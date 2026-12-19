@@ -15,6 +15,7 @@ export interface ProviderModel {
 }
 
 export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
+  "freemilk": "fm",
   "ghe-copilot": "ghe-copilot",
   "devin-desktop": "devin-desktop",
   "volcengine-agent-plan": "veap",
@@ -22,6 +23,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "agnes-cn": "agnescn",
   "alibaba-cn": "ali-cn",
   "zcode": "zcode",
+  "gptme": "gptme",
   "agnes": "agnes",
   "bai": "bai",
   "atria": "atria",
@@ -31,6 +33,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "sumopod": "sp",
   "aimlapi": "aimlapi",
   "martllm": "martllm",
+  "subq": "subq",
   "cheapllm": "cheapllm",
   "powertokens": "pt",
   "radeon": "radeon",
@@ -316,7 +319,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "mistral": "mistral",
   "mmf": "mmf",
   "muse": "muse",
-  "muse-web": "mweb",
+  "yiyan-web": "mweb",
   "nan": "nan",
   "tinyfish": "tinyfish",
   "morph": "morph",
@@ -434,6 +437,14 @@ const FREEBUFF_MODELS: ProviderModel[] = [
 ];
 
 export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
+  "freemilk": [
+    { "id": "claude-opus-5.5-promo", "name": "Claude Opus 5.5 Promo" },
+    { "id": "kimi-k3.1-pro-promo", "name": "Kimi K3.1 Pro Promo" },
+    { "id": "glm-5.3-flash", "name": "GLM 5.3 Flash" },
+    { "id": "deepseek-v4.1-flash-1017", "name": "DeepSeek V4.1 Flash 1017" },
+    { "id": "deepseek-v4.1-flash-1214", "name": "DeepSeek V4.1 Flash 1214" },
+    { "id": "gpt-6-luna", "name": "GPT 6 Luna" },
+  ],
   "moonshot": [
     { id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", contextLength: 1048576, maxOutputTokens: 1048576, capabilities: ["vision", "video", "reasoning", "tools"], supportedThinkingEfforts: ["low", "high", "max"] },
     { id: "kimi-k3.1-pro-highspeed", name: "Kimi K3.1 Pro Highspeed", contextLength: 1048576, maxOutputTokens: 1048576, capabilities: ["vision", "video", "reasoning", "tools"], supportedThinkingEfforts: ["low", "high", "max"] },
@@ -2553,6 +2564,16 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     { "id": "inkling-2-mini" },
     { "id": "ultra-ultra-fast-credits" },
   ],
+"subq": [
+    {
+      "id": "subq-savant-1.4",
+      "name": "SubQ Savant 1.4"
+    },
+    {
+      "id": "subq-savant-latest",
+      "name": "SubQ Savant (latest)"
+    }
+  ],
 "martllm": [
     {
       "id": "anthropic/claude-sonnet-5.5",
@@ -3107,6 +3128,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "Qwen/Qwen4-Max",
+    "name": "Qwen/Qwen4-Max",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "amazon/ergo-1.0",
+    "name": "amazon/ergo-1.0",
+    "supportedFormats": ["openai", "claude"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "claude-fable-5",
     "name": "claude-fable-5",
     "supportedFormats": ["claude"],
@@ -3269,6 +3302,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "google/gemini-4-neon",
+    "name": "google/gemini-4-neon",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "gpt-5.3-codex",
     "name": "gpt-5.3-codex",
     "supportedFormats": ["openai"],
@@ -3341,6 +3380,24 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "gpt-6.2-astra",
+    "name": "gpt-6.2-astra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "gpt-6.2-sol",
+    "name": "gpt-6.2-sol",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "gpt-6.3-astra",
+    "name": "gpt-6.3-astra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "inclusionai/ling-3.1-flash",
     "name": "inclusionai/ling-3.1-flash",
     "supportedFormats": ["openai"],
@@ -3361,6 +3418,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "meta/muse-ember",
     "name": "meta/muse-ember",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "meta/muse-ember-1.1",
+    "name": "meta/muse-ember-1.1",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3409,6 +3472,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "minimax/minimax-m3.1-flash",
     "name": "minimax/minimax-m3.1-flash",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "minimax/minimax-m4",
+    "name": "minimax/minimax-m4",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3473,8 +3542,26 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
+    "id": "recursive/flint-v1.1:free",
+    "name": "recursive/flint-v1.1:free",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "reflection/beam-contributor:free",
+    "name": "reflection/beam-contributor:free",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
     "id": "sakana/fugu-ultra",
     "name": "sakana/fugu-ultra",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "stealth/crux-alpha:free",
+    "name": "stealth/crux-alpha:free",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3497,14 +3584,38 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
-    "id": "stepfun/Step-5-Preview",
-    "name": "stepfun/Step-5-Preview",
+    "id": "stepfun/Step-5",
+    "name": "stepfun/Step-5",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "subquadratic/subq-savant-1.4",
+    "name": "subquadratic/subq-savant-1.4",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "subquadratic/subq-savant-1.4:free",
+    "name": "subquadratic/subq-savant-1.4:free",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
   {
     "id": "tencent/hy3-paid",
     "name": "tencent/hy3-paid",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "tencent/hy4",
+    "name": "tencent/hy4",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "tencent/hy4-flash",
+    "name": "tencent/hy4-flash",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3517,6 +3628,18 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "thinkingmachines/inkling",
     "name": "thinkingmachines/inkling",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "thinkingmachines/inkling-2-mini",
+    "name": "thinkingmachines/inkling-2-mini",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "thinkingmachines/inkling-2-small",
+    "name": "thinkingmachines/inkling-2-small",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -3601,6 +3724,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
   {
     "id": "zai-org/GLM-5.3",
     "name": "zai-org/GLM-5.3",
+    "supportedFormats": ["openai"],
+    "capabilities": ["vision", "reasoning", "tools"]
+  },
+  {
+    "id": "zai-org/GLM-5.4",
+    "name": "zai-org/GLM-5.4",
     "supportedFormats": ["openai"],
     "capabilities": ["vision", "reasoning", "tools"]
   },
@@ -4391,6 +4520,10 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "glm-4.5-air",
       "name": "GLM-4.5-Air"
     }
+  ],
+  "gptme": [
+    { id: "gpt-6-luna", name: "GPT-6 Luna", contextLength: 1050000 },
+    { id: "gpt-6-1-terra", name: "GPT-6.1 Terra", contextLength: 1050000 },
   ],
   "zcode": [
     {
@@ -8229,7 +8362,7 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "name": "MiMo Auto"
     }
   ],
-  "muse-web": [
+  "yiyan-web": [
     {
       "id": "ernie-4.0",
       "name": "ERNIE 4.0"
