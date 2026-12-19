@@ -197,6 +197,8 @@ var modelsListURL = map[string]string{
 	// SumoPod exposes the standard OpenAI /v1/models catalogue (auth required,
 	// same contract as tokenharbor/dahl).
 	"sumopod": "https://ai.sumopod.com/v1/models",
+	// Nodecode serves public model metadata at /v1/models (https://nodecode.ai/cyber).
+	"nodecode": "https://api.nodecode.ai/v1/models",
 	// TOTU AI publishes the standard keyed OpenAI /v1/models catalogue.
 	"totu-ai": "https://totu-ai.com/v1/models",
 	// MartLLM publishes its catalogue on the standard OpenAI /v1/models shape
@@ -3017,6 +3019,11 @@ var KnownProviders = map[string]ProviderConfig{
 	},
 	"tokenharbor": {
 		BaseURL:    "https://tokenharbor.ai/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	"nodecode": {
+		BaseURL:    "https://api.nodecode.ai/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
