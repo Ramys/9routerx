@@ -30,7 +30,7 @@ func TestSeoClaimsAndCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "9routerx/readme.html") {
+	if !strings.Contains(string(b), "9routerx.yanstd.dev/readme.html") {
 		t.Error("readme template canonical/og:url not scoped to readme.html")
 	}
 	b, err = os.ReadFile("wiki_template.go")
