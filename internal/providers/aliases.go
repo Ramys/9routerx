@@ -225,6 +225,7 @@ var ProviderAliasMap = map[string]string{
 	// array in order, so tokenrouter's aliases[] entry wins
 	// (open-sse/services/model.js:16-19). Verified against upstream:
 	// resolveProviderAlias("tr") === "tokenrouter".
+	"totu":     "totu-ai",
 	"tr":       "tokenrouter",
 	"marscode": "trae",
 	"voyage":   "voyage-ai",
