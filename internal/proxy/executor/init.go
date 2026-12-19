@@ -273,6 +273,7 @@ func RegisterAll() {
 	// but the site answers an anonymous client, so it needs the full executor —
 	// the session tokens, the nested request array and the line stream are not
 	// anything the shared passthrough can express.
+	Register("google-ai-plan", func() Executor { return ForwardGoogleAiPlan })
 	Register("gemini-web", func() Executor { return ForwardGeminiWeb })
 	// grok-web posts to grok.com's conversations/new behind Cloudflare with a
 	// browser Cookie header and answers NDJSON, not an OpenAI stream — the

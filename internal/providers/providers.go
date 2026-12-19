@@ -776,6 +776,15 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthScheme: "bearer",
 		Format:     "gemini-openai",
 	},
+	"google-ai-plan": {
+		BaseURL:    "https://generativelanguage.googleapis.com/v1beta",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+		Format:     "gemini-native",
+		StaticHeaders: map[string]string{
+			"User-Agent": "opencode/2.5.1",
+		},
+	},
 	// Gemini Web: gemini.google.com reached directly over HTTP, the way the
 	// page's own JavaScript reaches it. This was never an API — but it is an
 	// HTTP surface, and the executor drives it without a browser.

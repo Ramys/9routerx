@@ -571,6 +571,8 @@ func mountOAuthRoutes(r interface {
 	r.Get("/api/oauth/commandcode/auto-import", oauthH.HandleCommandcodeAutoImport)
 	r.Get("/api/oauth/commandcode-go/authorize", oauthH.HandleCommandCodeGoAuthorize)
 	r.Post("/api/oauth/commandcode-go/exchange", oauthH.HandleCommandCodeGoExchange)
+	r.Get("/api/oauth/google-ai-plan/authorize", oauthH.HandleGoogleAiPlanAuthorize)
+	r.Post("/api/oauth/google-ai-plan/exchange", oauthH.HandleGoogleAiPlanExchange)
 	r.Post("/api/oauth/grok-cli/bulk-import", oauthH.HandleOAuthGrokCliBulkImport)
 	r.Post("/api/oauth/freebuff/initiate", oauthH.HandleFreebuffInitiate)
 	r.Post("/api/oauth/freebuff/poll", oauthH.HandleFreebuffPoll)

@@ -82,6 +82,7 @@ var ProviderAliasMap = map[string]string{
 	"fw":             "fireworks",
 	"gb":             "grok-cli",
 	"gc":             "gemini-cli",
+	"gaip":           "google-ai-plan",
 	"gweb":           "gemini-web",
 	"gcli":           "grok-cli",
 	"cweb":           "chatgpt-web",
