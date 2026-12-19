@@ -144,6 +144,7 @@ func (h *ChatHandler) handleAccountFallback(
 		return h.tryForwardWithConnection(forwardRequestParams{
 			Ctx: ctx, W: w, Provider: provider, Model: model,
 			ConnectionID: connObj.ID, ConnName: connObjName(connObj), ConnEmail: connObjEmail(connObj),
+			AuthType: connObj.AuthType,
 			ConnData: connData, Body: body, Attempts: 1,
 			IsStream: isStream, TranslateResponse: translateResponse, Endpoint: endpoint,
 		})
@@ -344,6 +345,7 @@ func (h *ChatHandler) handleAccountFallback(
 		if err := h.tryForwardWithConnection(forwardRequestParams{
 			Ctx: ctx, W: w, Provider: provider, Model: model,
 			ConnectionID: connObj.ID, ConnName: connObjName(connObj), ConnEmail: connObjEmail(connObj),
+			AuthType: connObj.AuthType,
 			ConnData: connData, Body: body, Attempts: attemptCount(ctx),
 			IsStream: isStream, TranslateResponse: translateResponse, Endpoint: endpoint,
 		}); err == nil {
@@ -735,6 +737,7 @@ type forwardRequestParams struct {
 	ConnName          string // human-readable account name, for logs
 	ConnEmail         string
 	ConnData          *ConnectionData
+	AuthType          string // connection auth mode; empty when unknown
 	Body              []byte
 	IsStream          bool
 	TranslateResponse bool
@@ -769,6 +772,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	connectionID, connData := f.ConnectionID, f.ConnData
 	body, isStream := f.Body, f.IsStream
 	translateResponse, endpoint := f.TranslateResponse, f.Endpoint
+	authType := f.AuthType
 	if provider == "moonshot" {
 		body = restoreMoonshotOriginal(ctx, body)
 	}
@@ -1302,6 +1306,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 			ClaudeClient:   endpoint == "/v1/v1/messages" || endpoint == "/v1/messages",
 			TranslateResp:  translateResponse,
 			ConnectionID:   connectionID,
+			AuthType:       authType,
 			Connections:    h.Repo,
 			SessionID:      sessionID,
 			ToolNameMap:    claudeToolMap,
@@ -1374,6 +1379,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 					ClaudeClient:   endpoint == "/v1/v1/messages" || endpoint == "/v1/messages",
 					TranslateResp:  translateResponse,
 					ConnectionID:   connectionID,
+					AuthType:       authType,
 					SessionID:      sessionID,
 					ToolNameMap:    claudeToolMap,
 					UpstreamClaude: upstreamClaude && !claudeNative,
@@ -1424,6 +1430,7 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 					IsStream:       isStream,
 					ClaudeClient:   endpoint == "/v1/v1/messages" || endpoint == "/v1/messages",
 					UpstreamClaude: upstreamClaude,
+					AuthType:       authType,
 				}
 				if connData != nil && len(connData.ProviderSpecificData) > 0 {
 					retryReq.ConnData = connData.ProviderSpecificData
