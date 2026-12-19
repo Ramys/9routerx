@@ -2904,6 +2904,11 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
+	// ACP CLI lanes: the executor speaks JSON-RPC to a local CLI over stdio,
+	// so there is no HTTP upstream and no gateway credential.
+	"devin-cli":    {BaseURL: "acp://stdio", NoAuth: true},
+	"agy-acp":      {BaseURL: "acp://stdio", NoAuth: true},
+	"opencode-acp": {BaseURL: "acp://stdio", NoAuth: true},
 	"daoxe": {
 		BaseURL:    "https://api.daoxe.com/v1/chat/completions",
 		AuthHeader: "Authorization",
