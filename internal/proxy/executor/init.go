@@ -9,6 +9,7 @@ func RegisterAll() {
 	// poll), so it cannot use the generic Chat Completions forwarder.
 	Register("replicate", func() Executor { return ForwardReplicate })
 	Register("devin-desktop", func() Executor { return ForwardDevinDesktop })
+	Register("cursor", func() Executor { return ForwardCursor })
 	Register("volcengine-agent-plan", func() Executor { return ForwardOpenAI })
 	Register("volcengine-coding-plan", func() Executor { return ForwardOpenAI })
 	Register("agnes-cn", func() Executor { return ForwardOpenAI })
