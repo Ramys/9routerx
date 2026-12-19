@@ -62,6 +62,7 @@ var ProviderAliasMap = map[string]string{
 	"cinf":           "cheaperinference",
 	"hp":             "haiper",
 	"nlpc":           "nlpcloud",
+	"cmc-go":         "commandcode-go",
 	"cmc-goat":       "commandcode-goat",
 	"cmc":            "commandcode",
 	"cp":             "clinepass",
