@@ -70,7 +70,16 @@ func (h *OAuthHandler) freebuffConnection(connectionID string) (*models.Provider
 		return nil, nil
 	}
 	if connectionID != "" {
-		return h.Repo.GetProviderConnectionByID(connectionID)
+		conn, err := h.Repo.GetProviderConnectionByID(connectionID)
+		if err != nil {
+			return nil, err
+		}
+		// The credential of any provider could be named by id; only a Freebuff
+		// connection's token may be sent to the Freebuff API (X-bf0ed45a90).
+		if conn != nil && conn.Provider != "freebuff" {
+			return nil, nil
+		}
+		return conn, nil
 	}
 
 	conns, err := h.Repo.GetProviderConnections("freebuff", true)
@@ -102,6 +111,11 @@ func (h *OAuthHandler) HandleFreebuffSessionStatus(w http.ResponseWriter, r *htt
 				log.Error("oauth", "failed to query connection by id", "conn", connectionID, "error", err)
 				handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to query connection")
 				return
+			}
+			// Only a Freebuff connection's credential may be sent to the
+			// Freebuff API (X-bf0ed45a90).
+			if conn != nil && conn.Provider != "freebuff" {
+				conn = nil
 			}
 		}
 	} else {
@@ -306,6 +320,12 @@ func updateConnectionFreebuffModel(repo *db.Repo, conn *models.ProviderConnectio
 	}
 	var dataMap map[string]any
 	if err := json.Unmarshal([]byte(conn.Data), &dataMap); err != nil {
+		dataMap = make(map[string]any)
+	}
+	// conn.Data holding the JSON literal `null` unmarshals without error and leaves
+	// dataMap nil; the writes below would panic. Start from an empty map, exactly as
+	// the unmarshal-error path above already does.
+	if dataMap == nil {
 		dataMap = make(map[string]any)
 	}
 	oldModel, _ := dataMap["freebuffModel"].(string)

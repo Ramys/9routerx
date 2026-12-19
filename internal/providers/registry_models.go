@@ -191,6 +191,7 @@ var ProviderModels = map[string][]string{
 	"speechify":           {},
 	"sail":                {"openai/gpt-oss-120b"},
 	"jamai":               {},
+	"jetbrains":           {"gpt-6-luna"},
 	"deeprelay":           {"deepseek-v4.1-flash", "deepseek-v4-pro", "kimi-k3.1-pro", "glm-5.3", "qwen3.8-max", "minimax-m3.1-flash"},
 	"opendesign-go":       {"deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flashx", "claude-haiku-5.5"},
 	"qwencloud":           {"auto", "qwen4-max", "qwen3.8-flash", "glm-5.3", "deepseek-v4-pro"},
@@ -455,6 +456,7 @@ var ProviderModels = map[string][]string{
 	// model_config; they stay listed so the picker still offers them.
 	"qoder":                {"ultimate", "auto", "performance", "efficient", "lite", "qmodel_38max", "qmodel_latest", "qmodel", "qfmodel", "kmodel_latest", "kmodel", "gmodel", "gfmodel", "dmodel", "dfmodel", "mmodel", "smodel", "cmodel"},
 	"qoder-cn":             {"ultimate", "auto", "performance", "efficient", "lite", "qmodel_38max", "qmodel_latest", "qmodel", "qfmodel", "kmodel_latest", "kmodel", "gmodel", "gfmodel", "dmodel", "dfmodel", "mmodel", "smodel", "cmodel"},
+	"qoder-team":           {"ultimate", "auto", "performance", "efficient", "lite", "qmodel_38max", "qmodel_latest", "qmodel", "qfmodel", "kmodel_latest", "kmodel", "gmodel", "gfmodel", "dmodel", "dfmodel", "mmodel", "smodel", "cmodel"},
 	"recraft":              {"recraftv3", "recraftv2"},
 	"runway":               {"gen4_image", "gen4_image_turbo", "gen4_turbo", "gen3a_turbo"},
 	"runwayml":             {"gen4_image", "gen4_image_turbo", "gen4_turbo", "gen3a_turbo"},

@@ -71,6 +71,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "speechify": "speechify",
   "sail": "sail",
   "jamai": "jamai",
+  "jetbrains": "jb",
   "deeprelay": "deeprelay",
   "opendesign-go": "opendesign-go",
   "qwencloud": "qwencloud",
@@ -369,6 +370,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "poolside": "ps",
   "qoder": "qd",
   "qoder-cn": "qdcn",
+  "qoder-team": "qdteam",
   "recraft": "recraft",
   "runwayml": "runway",
   "sambanova": "samba",
@@ -5000,6 +5002,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "Llama 3.2 3B",
       "name": "Llama 3.2 3B"
+    }
+  ],
+  "jetbrains": [
+    {
+      "id": "gpt-6-luna",
+      "name": "GPT-6 Luna (1.05M Context)"
     }
   ],
   "amazon-q": [
@@ -11487,6 +11495,80 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "cmodel",
       "name": "Cantus"
     },
+  ],
+  "qoder-team": [
+    {
+      "id": "ultimate",
+      "name": "Ultimate"
+    },
+    {
+      "id": "auto",
+      "name": "Auto"
+    },
+    {
+      "id": "performance",
+      "name": "Performance"
+    },
+    {
+      "id": "efficient",
+      "name": "Efficient"
+    },
+    {
+      "id": "lite",
+      "name": "Lite"
+    },
+    {
+      "id": "qmodel_38max",
+      "name": "Qwen3.8-Max"
+    },
+    {
+      "id": "qmodel_latest",
+      "name": "Qwen3.7-Max"
+    },
+    {
+      "id": "qmodel",
+      "name": "Qwen3.7-Plus"
+    },
+    {
+      "id": "qfmodel",
+      "name": "Qwen3.8-Flash"
+    },
+    {
+      "id": "kmodel_latest",
+      "name": "Kimi-K3"
+    },
+    {
+      "id": "kmodel",
+      "name": "Kimi-K2.7-Code"
+    },
+    {
+      "id": "gmodel",
+      "name": "GLM-5.3"
+    },
+    {
+      "id": "gfmodel",
+      "name": "GLM-5.3-Flash"
+    },
+    {
+      "id": "dmodel",
+      "name": "DeepSeek-V4-Pro"
+    },
+    {
+      "id": "dfmodel",
+      "name": "DeepSeek-V4-Flash"
+    },
+    {
+      "id": "mmodel",
+      "name": "MiniMax-M3"
+    },
+    {
+      "id": "smodel",
+      "name": "Sonus"
+    },
+    {
+      "id": "cmodel",
+      "name": "Cantus"
+    }
   ],
   "qd": [
     {

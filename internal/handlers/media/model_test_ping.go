@@ -43,6 +43,10 @@ const (
 	probeMaxTokens   = 1024
 	probeTextLimit   = 240
 	probeBodyReadCap = 8 << 20
+	// probeRequestLimit bounds the Test button's request body. It is a tiny
+	// JSON object ({model, kind}); anything past this is not a probe and must
+	// not be read into memory (the combo test already caps at 1 MB).
+	probeRequestLimit = 1 << 20
 )
 
 type testModelRequest struct {
@@ -54,12 +58,16 @@ type testModelRequest struct {
 // Test button. Body: {"model":"<provider>/<model>","kind":"<service kind>"},
 // where an absent kind means a plain LLM chat probe.
 func (h *MediaHandler) HandleTestModel(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(io.LimitReader(r.Body, probeRequestLimit+1))
 	if err != nil {
 		handlerutil.WriteJSON(w, http.StatusBadRequest, testModelResult{Error: "failed to read body"})
 		return
 	}
 	defer r.Body.Close()
+	if len(body) > probeRequestLimit {
+		handlerutil.WriteJSON(w, http.StatusRequestEntityTooLarge, testModelResult{Error: "request body too large"})
+		return
+	}
 
 	var req testModelRequest
 	if err := json.Unmarshal(body, &req); err != nil || req.Model == "" {
@@ -115,27 +123,28 @@ func (h *MediaHandler) probeModel(r *http.Request, model, kind string) testModel
 	}
 
 	rec := httptest.NewRecorder()
-	h.dispatchProbe(rec, probe, kind)
-
-	result := readProbeResult(rec, kind)
-	result.LatencyMs = time.Since(start).Milliseconds()
-	result.ConnectionID = connectionRecorder.ID()
-	// A probe that was refused before any upstream call is "not tested", not
-	// "model dead". The resolver answers a pinned-but-ineligible or a
-	// zero-candidate provider with an error and zero network I/O; without this
-	// the dashboard painted an instant red with latencyMs ~0 that read as the
-	// model being broken (P-2). Surface it as a note so the operator knows
-	// nothing was asked of the model. The pin is not redirected on purpose
-	// (connections.go), so the honest answer is "nothing was attempted".
-	if !result.OK && !result.Blocked && isNotAttemptedVerdict(result.Error) {
-		result.Note = "not tested: " + result.Error
-		result.Error = ""
+	if ctx.Err() == nil {
+		h.dispatchProbe(rec, probe, kind)
 	}
-	if result.OK {
+	if err := ctx.Err(); err != nil {
+		connectionRecorder.MarkNotAttempted(err.Error())
+	}
+	latencyMs := time.Since(start).Milliseconds()
+	connectionID := connectionRecorder.ID()
+	if reason := connectionRecorder.NotAttemptedReason(); reason != "" {
+		return testModelResult{
+			Skipped: true, LatencyMs: latencyMs, ConnectionID: connectionID,
+			Note: "not tested: " + reason,
+		}
+	}
+	result := readProbeResult(rec, kind)
+	result.LatencyMs = latencyMs
+	result.ConnectionID = connectionID
+	if result.OK && !result.Skipped {
 		// A green badge must not hide another account for this model that is still
 		// parked: the probe reached one connection, and a second one can still be
 		// under a cooldown that will reject real traffic (L-1b).
-		if lockedUntil, ok := h.earliestModelLock(connectionRecorder.ID()); ok {
+		if lockedUntil, ok := h.earliestModelLock(connectionID); ok {
 			result.Locked = true
 			result.LockedUntil = lockedUntil
 			if result.Note == "" {
@@ -144,34 +153,6 @@ func (h *MediaHandler) probeModel(r *http.Request, model, kind string) testModel
 		}
 	}
 	return result
-}
-
-// notAttemptedMarkers are the gateway-authored sentences that mean "this probe
-// never reached the upstream". Like cooldownMarkers they are produced by this
-// codebase, so matching on them cannot sweep in a provider's own wording.
-var notAttemptedMarkers = []string{
-	// getBestConnectionWithContext, when the pinned connection is disabled and
-	// the probe refuses to redirect (internal/handlers/chat/connections.go).
-	"a probe is not redirected to another account",
-	// The resolver, when the provider has no selectable connection at all.
-	"no active connections for provider",
-	// The disabled-arm wording of the same refusal.
-	"connection disabled",
-	"not eligible",
-}
-
-// isNotAttemptedVerdict reports whether a probe error means "nothing was asked
-// of the model", so it belongs in a note rather than a red row.
-func isNotAttemptedVerdict(errText string) bool {
-	if errText == "" {
-		return false
-	}
-	for _, marker := range notAttemptedMarkers {
-		if strings.Contains(errText, marker) {
-			return true
-		}
-	}
-	return false
 }
 
 // earliestModelLock reports the earliest account-wide cooldown still active on
@@ -229,10 +210,12 @@ func (h *MediaHandler) dispatchProbe(rec *httptest.ResponseRecorder, probe *http
 }
 
 // isProbeKind reports whether the dashboard asked for something this handler
-// knows how to probe. "" is the LLM default and is always probeable.
+// knows how to probe. "" is the LLM default and is always probeable; "llm" and
+// "chat" are the catalog's names for that same chat lane (ModelItem.kind falls
+// back to "llm"), so they must not be refused as unsupported.
 func isProbeKind(kind string) bool {
 	switch kind {
-	case "", "embedding", "image", "tts", "stt", "video", "systemone":
+	case "", "llm", "chat", "embedding", "image", "tts", "stt", "video", "systemone":
 		return true
 	}
 	return false
@@ -352,6 +335,7 @@ func silentWAV() []byte {
 // measurement instead of its browser clock.
 type testModelResult struct {
 	OK        bool   `json:"ok"`
+	Skipped   bool   `json:"skipped,omitempty"`
 	LatencyMs int64  `json:"latencyMs"`
 	Status    int    `json:"status,omitempty"`
 	Note      string `json:"note,omitempty"`
@@ -378,13 +362,13 @@ func readProbeResult(rec *httptest.ResponseRecorder, kind string) testModelResul
 
 	// Check for inconclusive mid-stream timeout / abort (e.g. status 499/504 with valid first token stream data)
 	if (status == 499 || status == 504) && hasReceivedFirstToken(body) {
-		return testModelResult{OK: true, Status: status, Note: "inconclusive (first token received)"}
+		return testModelResult{OK: true, Skipped: true, Status: status, Note: "inconclusive (first token received)"}
 	}
 	if (status == 499 || status == 504) && len(bytes.TrimSpace(body)) == 0 {
 		// The upstream hung and the proxy cut it off with nothing streamed back.
 		// That is inconclusive — the model may be fine — so report it as such
 		// instead of a hard failure the UI would paint red.
-		return testModelResult{OK: true, Status: status, Note: "inconclusive (no response body)"}
+		return testModelResult{OK: true, Skipped: true, Status: status, Note: "inconclusive (no response body)"}
 	}
 
 	if status != http.StatusOK {
@@ -617,9 +601,15 @@ func (b probeBody) hasImages() bool {
 
 // hasVideoJob reports a created video job: an id, a queued status, or a URL to
 // the finished recording. A job endpoint returns the job, never a data array.
+// A job that reports its own failure is not alive: counting any status string
+// painted a failed job green.
 func (b probeBody) hasVideoJob() bool {
 	if b.hasImages() {
 		return true
+	}
+	switch strings.ToLower(b.fieldString("status")) {
+	case "failed", "error", "cancelled", "canceled":
+		return false
 	}
 	return b.fieldString("id") != "" ||
 		b.fieldString("video_url") != "" ||

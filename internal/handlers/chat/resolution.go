@@ -4,6 +4,7 @@ package chat
 import (
 	"9routerx/proxy/internal/budget"
 	"9routerx/proxy/internal/db"
+	json "9routerx/proxy/internal/fastjson"
 	"9routerx/proxy/internal/freeresilience"
 	"9routerx/proxy/internal/handlers/shared"
 	"9routerx/proxy/internal/middleware"
@@ -16,7 +17,7 @@ import (
 	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/shutdown"
 	"9routerx/proxy/internal/thinking"
-	json "encoding/json/v2"
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -52,6 +53,16 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 			}
 			if v, ok := stored["claudeWebEnabled"].(bool); ok {
 				executor.SetClaudeWebEnabled(v)
+			}
+			// The musat-web dashboard toggle writes this key; without the
+			// restore the gate reset to off on every restart.
+			if v, ok := stored["webExecMusatEnabled"].(bool); ok {
+				executor.SetMusatWebEnabled(v)
+			}
+			// The global Web Executors toggle writes this key. The startup
+			// seed is env-gated, so this restore is what survives a restart.
+			if v, ok := stored["webExecutorsEnabled"].(bool); ok {
+				executor.SetWebExecutorsEnabled(v)
 			}
 			if raw, ok := stored["fallback"].(map[string]any); ok {
 				if mode, ok := raw["context_guard"].(string); ok {
@@ -532,8 +543,7 @@ func codexOnlyModelSlug(model string) bool {
 	return strings.HasPrefix(lower, "gpt-daybreak-") || strings.HasPrefix(lower, "gpt-reserve")
 }
 
-// resolvePrefixProvider checks if a provider name is a providerNode prefix.
-// If so, it finds the matching connection and returns a pinned ModelInfo.
+// resolvePrefixProvider resolves a node prefix, pinning only a sole account.
 func (h *ChatHandler) resolvePrefixProvider(prefix string, model string) *ModelInfo {
 	if h.Repo == nil {
 		return nil
@@ -543,30 +553,31 @@ func (h *ChatHandler) resolvePrefixProvider(prefix string, model string) *ModelI
 		return nil
 	}
 
-	conn, _, err := h.getBestConnection(node.ID, "", nil, model)
-	if err != nil || conn == nil {
-		// A provider refusal is the one failure this must not swallow into a
-		// bare-prefix lookup: the prefix is not a provider any connection is
-		// registered under, so the client would read "no active connections for
-		// provider: <prefix>" and never see the reason the node gave — an expired
-		// contract, a spent lifetime quota, or a node at its own capacity.
-		// Pinning the node lets the dispatch path answer with its own typed
-		// refusal, which is what it does for every other caller.
-		//
-		// Every other failure keeps the previous behaviour: resolution falls
-		// through to the bare prefix and the connection error surfaces from the
-		// path that owns it.
-		if _, refused := providerLimitRefusal(err); refused {
-			return &ModelInfo{Provider: node.ID, Model: model}
-		}
+	// Access checks and combo expansion resolve prefixes too. Leave the
+	// rotation counter to dispatch, even when a second account is disabled.
+	conns, err := h.Repo.GetProviderConnections(node.ID, false)
+	if err != nil {
 		return nil
 	}
-
-	return &ModelInfo{
-		Provider:     node.ID,
-		Model:        model,
-		ConnectionID: conn.ID,
+	for _, conn := range conns {
+		if conn.IsActive != 1 {
+			continue
+		}
+		info := &ModelInfo{Provider: node.ID, Model: model}
+		if len(conns) > 1 {
+			return info
+		}
+		// Keep the node ID on a refusal so dispatch can report the cause.
+		ctx := context.Background()
+		if _, blocked := h.providerNodeBlocked(ctx, nil, node.ID, h.providerLimitsFor(ctx, nil, node.ID)); blocked {
+			return info
+		}
+		if ineligible, _ := h.pinnedConnectionIneligible(conn, nil, model, false); !ineligible {
+			info.ConnectionID = conn.ID
+		}
+		return info
 	}
+	return nil
 }
 
 // wireModelForNode rewrites a client-facing model id onto the id the node's
@@ -609,7 +620,8 @@ func (h *ChatHandler) resolveComboRouting(comboName string, fallbackStrategy str
 		return strategy, stickyLimit, ""
 	}
 
-	if cs, ok := settings.ComboStrategies[comboName]; ok {
+	cs, hasEntry := settings.ComboStrategies[comboName]
+	if hasEntry {
 		if cs.Strategy != "" {
 			strategy = cs.Strategy
 		}
@@ -617,15 +629,15 @@ func (h *ChatHandler) resolveComboRouting(comboName string, fallbackStrategy str
 			stickyLimit = cs.StickyLimit
 		}
 		judgeModel = cs.JudgeModel
-		return strategy, stickyLimit, judgeModel
 	}
-
-	if settings.ComboStrategy != "" {
+	// A per-combo entry that sets only some fields must not shadow the global
+	// values for the rest: absent fields fall through, field by field.
+	if (!hasEntry || cs.Strategy == "") && settings.ComboStrategy != "" {
 		strategy = settings.ComboStrategy
 	}
-	if settings.ComboStickyRoundRobinLimit > 0 {
+	if (!hasEntry || cs.StickyLimit <= 0) && settings.ComboStickyRoundRobinLimit > 0 {
 		stickyLimit = settings.ComboStickyRoundRobinLimit
 	}
 
-	return strategy, stickyLimit, ""
+	return strategy, stickyLimit, judgeModel
 }

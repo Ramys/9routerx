@@ -293,6 +293,7 @@ var modelsListURL = map[string]string{
 	"ollama":     "https://ollama.com/api/tags",
 	"openrouter": "https://openrouter.ai/api/v1/models",
 	"hcnsec":     "https://api.hcnsec.cn/v1/models",
+	"helbi":      "https://api.helbi.id/v1/models",
 }
 
 // modelsListHeaders carries the extra headers one live-catalogue endpoint
@@ -911,6 +912,21 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:    "https://api.openference.com/v1/chat/completions",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
+	},
+	// JetBrains AI (Grazie Lite): the OpenAI-compatible endpoint under
+	// api.jetbrains.ai authenticates with the Grazie JWT in a custom header,
+	// not a Bearer token (xrouter registry jetbrains.js transport.headers).
+	"jetbrains": {
+		BaseURL:    JetBrainsInferenceURL,
+		CatalogURL: JetBrainsModelsURL,
+		AuthHeader: "Grazie-Authenticate-JWT",
+		AuthScheme: "raw",
+		StaticHeaders: map[string]string{
+			"Grazie-Agent":             `{"name":"Pulse","version":"1"}`,
+			"X-Forced-License-Free":    "2",
+			"X-Accept-EAP-License":     "false",
+			"X-Accept-Release-License": "false",
+		},
 	},
 	// WorkBuddy: streaming-only gateway on www.workbuddy.ai (OmniRoute
 	// open-sse registry n/workbuddy family, pinned 632d84f5).
@@ -1700,6 +1716,11 @@ var KnownProviders = map[string]ProviderConfig{
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",
 	},
+	"helbi": {
+		BaseURL:    "https://api.helbi.id/v1/chat/completions",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
 	// HelixMind: mechanical passthrough from the OmniRoute open-sse registry
 	// (pinned 632d84f5).
 	"helixmind": {
@@ -2366,6 +2387,12 @@ var KnownProviders = map[string]ProviderConfig{
 			"version": codexRegistryVersion(),
 		},
 	},
+	"chatgpt": {
+		BaseURL:    "https://api.openai.com/v1/responses",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+		Format:     "openai-responses",
+	},
 	"grok-cli": {
 		BaseURL:    "https://cli-chat-proxy.grok.com/v1/responses",
 		AuthHeader: "Authorization",
@@ -2649,6 +2676,12 @@ var KnownProviders = map[string]ProviderConfig{
 	// Qoder CN is a distinct deployment with its own gateway and credentials.
 	// It is never aliased onto qoder (AGENTS.md section 3.A).
 	"qoder-cn": {
+		BaseURL:    "https://gateway.qoder.com.cn/algo/api/v2/service/pro/sse/agent_chat_generation",
+		AuthHeader: "Authorization",
+		AuthScheme: "bearer",
+	},
+	// Qoder Teams is a third deployment, never aliased onto qoder or qoder-cn.
+	"qoder-team": {
 		BaseURL:    "https://gateway.qoder.com.cn/algo/api/v2/service/pro/sse/agent_chat_generation",
 		AuthHeader: "Authorization",
 		AuthScheme: "bearer",

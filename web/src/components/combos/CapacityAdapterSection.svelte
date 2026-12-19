@@ -1,17 +1,21 @@
 <!-- 9RouterX — all source code port and modification by https://github.com/yanstd888/ — https://t.me/aiclub_id -->
 <script lang="ts">
   import { t } from '../../lib/i18n.svelte'
-  import { ArrowDown, ArrowUp, Brain, Eye, Headphones, X } from 'lucide-svelte'
+  import { ArrowDown, ArrowUp, Brain, Eye, X } from 'lucide-svelte'
   import Button from '../../lib/ui/Button.svelte'
   import Card from '../../lib/ui/Card.svelte'
   import Toggle from '../../lib/ui/Toggle.svelte'
   import type { CapacityAdapterState } from './types'
   import { getModelCaps } from '../../lib/models'
 
+  type PoolKey = keyof CapacityAdapterState
+  const previewLimit = 3
+  let expanded = $state<Partial<Record<PoolKey, boolean>>>({})
+
   interface Props {
     capacityAdapter: CapacityAdapterState
     onSaveAdapter: (next: CapacityAdapterState) => void
-    onOpenModelPicker: (target: 'vision' | 'audio') => void
+    onOpenModelPicker: (target: PoolKey) => void
   }
 
   let {
@@ -20,24 +24,35 @@
     onOpenModelPicker,
   }: Props = $props()
 
-  function toggleAdapter(type: 'vision' | 'audioInput', enabled: boolean) {
+  // One descriptor per pool, so the four cards render from one block instead
+  // of four hand-copied ones that drift apart.
+  const pools: { key: PoolKey; label: string; hint: string; icon: string; showCaps: boolean }[] = [
+    { key: 'vision', label: 'Vision', hint: '— images (png, jpg, webp, …)', icon: 'visibility', showCaps: true },
+    { key: 'audioInput', label: 'Audio', hint: '— audio input', icon: 'graphic_eq', showCaps: false },
+    { key: 'pdf', label: 'PDF', hint: '— document input', icon: 'description', showCaps: false },
+    { key: 'videoInput', label: 'Video', hint: '— video input', icon: 'videocam', showCaps: false },
+  ]
+
+  function toggleAdapter(type: PoolKey, enabled: boolean) {
     onSaveAdapter({
       ...capacityAdapter,
       [type]: { ...capacityAdapter[type], enabled },
     })
   }
 
-  function toggleAdapterRoundRobin(type: 'vision' | 'audioInput', roundRobin: boolean) {
+  function toggleAdapterRoundRobin(type: PoolKey, roundRobin: boolean) {
     onSaveAdapter({
       ...capacityAdapter,
       [type]: { ...capacityAdapter[type], roundRobin },
     })
   }
 
-  function moveAdapterModel(type: 'vision' | 'audioInput', index: number, delta: number) {
+  function moveAdapterModel(type: PoolKey, index: number, delta: number) {
     const arr = [...capacityAdapter[type].models]
     const target = index + delta
     if (target < 0 || target >= arr.length) return
+    // Keep the moved row visible when it crosses the preview boundary.
+    if (target >= previewLimit) expanded[type] = true
     const temp = arr[index]
     arr[index] = arr[target]
     arr[target] = temp
@@ -47,7 +62,7 @@
     })
   }
 
-  function removeAdapterModel(type: 'vision' | 'audioInput', index: number) {
+  function removeAdapterModel(type: PoolKey, index: number) {
     const arr = capacityAdapter[type].models.filter((_, i) => i !== index)
     onSaveAdapter({
       ...capacityAdapter,
@@ -64,189 +79,114 @@
     </div>
   </div>
   <div class="flex flex-col gap-4">
-    <!-- Vision Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.vision.enabled ? 'opacity-50' : ''}`}>
-      <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-          <Toggle
-            checked={capacityAdapter.vision.enabled}
-            onChange={(v) => toggleAdapter('vision', v)}
-          />
-
-          <div class="size-8 rounded-lg bg-brand-500/10 flex items-center justify-center shrink-0">
-            <span class="material-symbols-outlined text-brand-500 text-[18px]">visibility</span>
-          </div>
-
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <code class="font-mono text-sm font-medium text-text-main">{t('Vision')}</code>
-              <span class="text-[10px] text-text-muted">{t('— images (png, jpg, webp, …)')}</span>
-            </div>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {#if capacityAdapter.vision.models.length === 0}
-                <span class="text-xs text-text-muted italic">{t('No models')}</span>
-              {:else}
-                {#each capacityAdapter.vision.models.slice(0, 3) as model, idx}
-                  {@const vcaps = getModelCaps(model)}
-                  <code
-                    class="group/chip inline-flex min-w-0 max-w-full items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 font-mono text-xs text-text-muted"
-                  >
-                    <span class="min-w-0 max-w-[28rem] truncate" title={model}>{model}</span>
-                    {#if vcaps.vision}
-                      <Eye class="w-3 h-3 text-blue-500 shrink-0" title={t('Vision — Supports image input')} />
-                    {/if}
-                    {#if vcaps.reasoning}
-                      <Brain class="w-3 h-3 text-amber-500 shrink-0" title={t('Reasoning — Supports reasoning / thinking')} />
-                    {/if}
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('vision', idx, -1)}
-                      disabled={idx === 0}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx === 0
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title={t('Move up')}
-                    >
-                      <ArrowUp class="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('vision', idx, 1)}
-                      disabled={idx === capacityAdapter.vision.models.length - 1}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx ===
-                      capacityAdapter.vision.models.length - 1
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title={t('Move down')}
-                    >
-                      <ArrowDown class="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => removeAdapterModel('vision', idx)}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 text-text-muted hover:text-red-500 cursor-pointer"
-                      title={t('Remove model')}
-                    >
-                      <X class="w-3 h-3" />
-                    </button>
-                  </code>
-                {/each}
-                {#if capacityAdapter.vision.models.length > 3}
-                  <span class="text-[10px] text-text-muted">+{capacityAdapter.vision.models.length - 3} more</span>
-                {/if}
-              {/if}
-            </div>
-          </div>
-        </div>
-
-        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
-          <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
+    {#each pools as pool (pool.key)}
+      {@const { enabled, roundRobin, models } = capacityAdapter[pool.key]}
+      {@const isExpanded = expanded[pool.key] ?? false}
+      {@const visibleModels = isExpanded ? models : models.slice(0, previewLimit)}
+      <Card padding="sm" class={enabled ? '' : 'opacity-50'}>
+        <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
             <Toggle
-              checked={capacityAdapter.vision.roundRobin}
-              disabled={!capacityAdapter.vision.enabled}
-              onChange={(v) => toggleAdapterRoundRobin('vision', v)}
+              checked={enabled}
+              onChange={(v) => toggleAdapter(pool.key, v)}
             />
-            <span>{t('Round')}</span>
-          </label>
-          <Button
-            icon="add"
-            variant="ghost"
-            size="sm"
-            onclick={() => onOpenModelPicker('vision')}
-            disabled={!capacityAdapter.vision.enabled}
-            title={t('Add Vision model')}
-          >{t('Add Model')}</Button>
-        </div>
-      </div>
-    </Card>
 
-    <!-- Audio Adapter Card -->
-    <Card padding="sm" class={`group ${!capacityAdapter.audioInput.enabled ? 'opacity-50' : ''}`}>
-      <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-          <Toggle
-            checked={capacityAdapter.audioInput.enabled}
-            onChange={(v) => toggleAdapter('audioInput', v)}
-          />
+            <div class="size-8 rounded-lg bg-brand-500/10 flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-brand-500 text-[18px]">{pool.icon}</span>
+            </div>
 
-          <div class="size-8 rounded-lg bg-brand-500/10 flex items-center justify-center shrink-0">
-            <span class="material-symbols-outlined text-brand-500 text-[18px]">graphic_eq</span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <code class="font-mono text-sm font-medium text-text-main">{t(pool.label)}</code>
+                <span class="text-[10px] text-text-muted">{t(pool.hint)}</span>
+              </div>
+            </div>
           </div>
 
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <code class="font-mono text-sm font-medium text-text-main">{t('Audio')}</code>
-              <span class="text-[10px] text-text-muted">{t('— audio input')}</span>
-            </div>
-            <div class="mt-1 flex min-w-0 flex-wrap items-center gap-1">
-              {#if capacityAdapter.audioInput.models.length === 0}
-                <span class="text-xs text-text-muted italic">{t('No models')}</span>
-              {:else}
-                {#each capacityAdapter.audioInput.models.slice(0, 3) as model, idx}
-                  <code
-                    class="group/chip inline-flex min-w-0 max-w-full items-center gap-1 rounded bg-black/5 dark:bg-white/5 px-1.5 py-0.5 font-mono text-xs text-text-muted"
-                  >
-                    <span class="min-w-0 max-w-[28rem] truncate" title={model}>{model}</span>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('audioInput', idx, -1)}
-                      disabled={idx === 0}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx === 0
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title={t('Move up')}
-                    >
-                      <ArrowUp class="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => moveAdapterModel('audioInput', idx, 1)}
-                      disabled={idx === capacityAdapter.audioInput.models.length - 1}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 {idx ===
-                      capacityAdapter.audioInput.models.length - 1
-                        ? 'text-text-muted/20 cursor-not-allowed'
-                        : 'text-text-muted hover:text-brand-500'} cursor-pointer"
-                      title={t('Move down')}
-                    >
-                      <ArrowDown class="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onclick={() => removeAdapterModel('audioInput', idx)}
-                      class="leading-none opacity-0 group-hover/chip:opacity-100 text-text-muted hover:text-red-500 cursor-pointer"
-                      title={t('Remove model')}
-                    >
-                      <X class="w-3 h-3" />
-                    </button>
-                  </code>
-                {/each}
-                {#if capacityAdapter.audioInput.models.length > 3}
-                  <span class="text-[10px] text-text-muted">+{capacityAdapter.audioInput.models.length - 3} more</span>
+          <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
+            <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
+              <Toggle
+                checked={roundRobin}
+                disabled={!enabled}
+                onChange={(v) => toggleAdapterRoundRobin(pool.key, v)}
+              />
+              <span>{t('Round')}</span>
+            </label>
+            <Button
+              icon="add"
+              variant="ghost"
+              size="sm"
+              onclick={() => onOpenModelPicker(pool.key)}
+              disabled={!enabled}
+              title={t('Add ' + pool.label + ' model')}
+            >{t('Add Model')}</Button>
+          </div>
+        </div>
+
+        {#if models.length === 0}
+          <p class="mt-3 text-center text-xs text-text-muted italic">{t('No models')}</p>
+        {:else}
+          <ol
+            id={`adapter-${pool.key}-models`}
+            aria-label={t(pool.label)}
+            class="mt-3 divide-y divide-border-subtle rounded-[10px] border border-border-subtle text-xs"
+          >
+            {#each visibleModels as model, idx (`${model}-${idx}`)}
+              {@const caps = pool.showCaps && getModelCaps(model)}
+              <li class="flex items-center gap-2 px-2 py-1 hover:bg-surface-2">
+                <span class="w-6 shrink-0 text-center tabular-nums text-text-muted">{idx + 1}</span>
+                <code class="min-w-0 flex-1 wrap-anywhere font-mono text-text-main">{model}</code>
+                {#if caps && caps.vision}
+                  <span title={t('Vision — Supports image input')}><Eye class="size-3 text-blue-500" /></span>
                 {/if}
-              {/if}
-            </div>
-          </div>
-        </div>
-
-        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
-          <label class="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
-            <Toggle
-              checked={capacityAdapter.audioInput.roundRobin}
-              disabled={!capacityAdapter.audioInput.enabled}
-              onChange={(v) => toggleAdapterRoundRobin('audioInput', v)}
-            />
-            <span>{t('Round')}</span>
-          </label>
-          <Button
-            icon="add"
-            variant="ghost"
-            size="sm"
-            onclick={() => onOpenModelPicker('audio')}
-            disabled={!capacityAdapter.audioInput.enabled}
-            title={t('Add Audio model')}
-          >{t('Add Model')}</Button>
-        </div>
-      </div>
-    </Card>
+                {#if caps && caps.reasoning}
+                  <span title={t('Reasoning — Supports reasoning / thinking')}><Brain class="size-3 text-amber-500" /></span>
+                {/if}
+                <div class="flex shrink-0 items-center gap-1 text-text-muted">
+                  <button
+                    type="button"
+                    onclick={() => moveAdapterModel(pool.key, idx, -1)}
+                    disabled={!enabled || idx === 0}
+                    class="cursor-pointer rounded p-1.5 enabled:hover:text-brand-500 disabled:cursor-not-allowed disabled:opacity-30"
+                    title={t('Move up')}
+                  >
+                    <ArrowUp class="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => moveAdapterModel(pool.key, idx, 1)}
+                    disabled={!enabled || idx === models.length - 1}
+                    class="cursor-pointer rounded p-1.5 enabled:hover:text-brand-500 disabled:cursor-not-allowed disabled:opacity-30"
+                    title={t('Move down')}
+                  >
+                    <ArrowDown class="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onclick={() => removeAdapterModel(pool.key, idx)}
+                    disabled={!enabled}
+                    class="cursor-pointer rounded p-1.5 enabled:hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-30"
+                    title={t('Remove model')}
+                  >
+                    <X class="size-4" />
+                  </button>
+                </div>
+              </li>
+            {/each}
+          </ol>
+          {#if models.length > previewLimit}
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              aria-controls={`adapter-${pool.key}-models`}
+              onclick={() => (expanded[pool.key] = !isExpanded)}
+              class="mt-1 cursor-pointer px-2 py-1 text-xs font-medium text-brand-500 hover:underline"
+            >
+              {isExpanded ? t('Show less') : `+${models.length - previewLimit} ${t('more')}`}
+            </button>
+          {/if}
+        {/if}
+      </Card>
+    {/each}
   </div>
 </div>

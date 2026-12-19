@@ -475,7 +475,8 @@ var providerCapabilities = map[string]map[string]Capabilities{
 	"qoder":    qoderCapabilities,
 	// Qoder CN serves the identical model catalog from the CN gateway, so it
 	// shares the intl Qoder capability table verbatim.
-	"qoder-cn": qoderCapabilities,
+	"qoder-cn":   qoderCapabilities,
+	"qoder-team": qoderCapabilities,
 	// OpenCode Free (oc): the free lane's MiMo route is OpenRouter-backed and
 	// takes the plain OpenAI reasoning_effort enum verbatim ("none" really
 	// drops thinking). The global *mimo*v2.6* pattern describes Xiaomi's own
@@ -910,6 +911,11 @@ var providerCapabilities = map[string]map[string]Capabilities{
 	"gptme": {
 		"gpt-6-luna":    {ContextWindow: 1050000},
 		"gpt-6-1-terra": {ContextWindow: 1050000},
+	},
+	// jetbrains: the Grazie Lite lane serves one free model with xrouter's
+	// declared 1.05M input window and a 128K response budget.
+	"jetbrains": {
+		"gpt-6-luna": {ContextWindow: 1050000, MaxOutput: 128000},
 	},
 	// musat-web: the muse.ai web-session lane. Capabilities are the minimal
 	// honest set for the Muse chat model the UI serves; the wire is shaped for

@@ -1154,6 +1154,25 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:            &Notice{SignupURL: "https://openference.com"},
 		ModelsFetcher:     &Fetcher{URL: "https://api.openference.com/v1/models", Type: "openai"},
 	},
+	"jetbrains": {
+		// JetBrains AI Assistant / Junie CLI OAuth PKCE (xrouter registry
+		// jetbrains.js). Login provisions a Grazie Lite license JWT; the
+		// inference lane authenticates with that JWT, not the access token.
+		// One free model, gpt-6-luna, on a 1.05M context window.
+		ID:           "jetbrains",
+		Name:         "JetBrains AI (Grazie)",
+		Alias:        "jb",
+		Category:     CategoryOAuth,
+		AuthType:     "oauth",
+		Color:        "#7FFA8F",
+		Icon:         "terminal",
+		Priority:     95,
+		ServiceKinds: []string{"llm"},
+		Website:      "https://www.jetbrains.com/ai/",
+		Usage:        true,
+		AuthHint:     "Sign in with your JetBrains account (OAuth PKCE). The login redirects to http://localhost:62345/ — approve in the browser and return to the dashboard; paste the callback URL if the browser does not hand it back automatically.",
+		Notice:       &Notice{SignupURL: "https://account.jetbrains.com"},
+	},
 	"workbuddy": {
 		// Tencent WorkBuddy — a separate product from CodeBuddy CN (own host
 		// www.workbuddy.ai and account system; a CodeBuddy account does not
@@ -2323,6 +2342,18 @@ var ProviderRegistry = map[string]ProviderMeta{
 		PassthroughModels: true,
 		ModelsFetcher:     &Fetcher{URL: "https://api.greenpt.ai/v1/models", Type: "openai"},
 	},
+	"helbi": {
+		ID:            "helbi",
+		Name:          "Helbi",
+		Alias:         "helbi",
+		Category:      CategoryAPIKey,
+		AuthType:      "apikey",
+		Color:         "#E5336F",
+		Icon:          "bolt",
+		ServiceKinds:  []string{"llm"},
+		Website:       "https://helbi.id",
+		ModelsFetcher: &Fetcher{URL: "https://api.helbi.id/v1/models", Type: "openai"},
+	},
 	"helixmind": {
 		ID:                "helixmind",
 		Name:              "HelixMind",
@@ -3224,6 +3255,31 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm", "image"},
 		Website:      "https://chatgpt.com/codex",
 		Notice:       &Notice{SignupURL: "https://chatgpt.com/codex"},
+	},
+	"chatgpt": {
+		ID:                "chatgpt",
+		Name:              "ChatGPT",
+		Alias:             "cgpt",
+		Category:          CategoryOAuth,
+		Color:             "#10A37F",
+		Icon:              "smart_toy",
+		ServiceKinds:      []string{"llm"},
+		PassthroughModels: true,
+		Website:           "https://chatgpt.com",
+		Notice:            &Notice{SignupURL: "https://chatgpt.com"},
+	},
+	"qoder-team": {
+		ID:           "qoder-team",
+		Name:         "Qoder Teams",
+		Alias:        "qdteam",
+		Category:     CategoryOAuth,
+		Color:        "#EC4899",
+		Icon:         "water_drop",
+		AuthModes:    []string{"oauth", "apikey"},
+		AuthHint:     "Personal Access Token (pt-...) from https://qoder.com.cn/account/integrations",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://qoder.com.cn",
+		Notice:       &Notice{SignupURL: "https://qoder.com.cn"},
 	},
 	"qoder-cn": {
 		ID:           "qoder-cn",
