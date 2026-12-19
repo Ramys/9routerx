@@ -737,7 +737,7 @@ func opencodeStart(ctx context.Context) (map[string]any, error) {
 		"client_id": opencodeClientID, "supports_org_scope": true,
 	}, map[string]string{"User-Agent": opencodeUserAgent})
 	if err != nil {
-		return nil, fmt.Errorf("OpenCode device authorization failed: %v", err)
+		return nil, fmt.Errorf("OpenCode device authorization failed: %w", err)
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("OpenCode device authorization failed: status %d", status)

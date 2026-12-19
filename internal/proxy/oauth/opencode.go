@@ -50,7 +50,7 @@ func refreshOpencode(ctx context.Context, p *Params) (*TokenResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("OpenCode refresh POST: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := readTokenBody(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("read OpenCode refresh response: %w", err)
