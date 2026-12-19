@@ -220,6 +220,22 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Notice:            &Notice{Text: "OpenAI-compatible aggregator. One API key reaches every model, billed per-token from a prepaid wallet. Model ids are bare (e.g. claude-opus-5.5, gpt-6-astra, qwen3.8-flash:free) and are fetched live from the provider.", APIKeyURL: "https://tokenharbor.ai/dashboard"},
 		ModelsFetcher:     &Fetcher{URL: "https://tokenharbor.ai/v1/models", Type: "openai"},
 	},
+	"totu-ai": {
+		ID:           "totu-ai",
+		Name:         "TOTU AI",
+		Alias:        "totu-ai",
+		Category:     CategoryAPIKey,
+		AuthType:     "apikey",
+		Color:        "#8B5CF6",
+		Icon:         "bolt",
+		ServiceKinds: []string{"llm"},
+		Website:      "https://totu-ai.com",
+		Notice:       &Notice{Text: "OpenAI-compatible NewAPI gateway. Models and credentials are managed through the TOTU AI dashboard; the catalogue is fetched live from the provider.", APIKeyURL: "https://totu-ai.com"},
+		// The catalogue is keyed and the seed list is only a hint, so any
+		// id the account holds is accepted (upstream passthroughModels).
+		PassthroughModels: true,
+		ModelsFetcher:     &Fetcher{URL: "https://totu-ai.com/v1/models", Type: "openai"},
+	},
 	"sumopod": {
 		ID:            "sumopod",
 		Name:          "SumoPod",
