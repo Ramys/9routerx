@@ -146,6 +146,7 @@ var ProviderAliasMap = map[string]string{
 	"ocs":            "opencode-server",
 	"ocg":            "opencode-go",
 	"ocz":            "opencode-zen",
+	"od":             "opendesign",
 	"or":             "openrouter",
 	"pa":             "perplexity-agent",
 	"polly":          "aws-polly",

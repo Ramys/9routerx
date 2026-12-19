@@ -90,6 +90,7 @@ var RegistryAliases = map[string]string{
 	"opencode-server":     "ocs",
 	"opencode-go":         "ocg",
 	"opencode-zen":        "ocz",
+	"opendesign":          "od",
 	"perplexity":          "pplx",
 	"perplexity-agent":    "pa",
 	"perplexity-web":      "pw",

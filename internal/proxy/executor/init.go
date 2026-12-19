@@ -221,6 +221,7 @@ func RegisterAll() {
 	Register("nanobanana", func() Executor { return ForwardOpenAI })
 	Register("opencode-go", func() Executor { return ForwardOpencodeGo })
 	Register("opencode-zen", func() Executor { return ForwardOpencodeZen })
+	Register("opendesign", func() Executor { return ForwardOpenDesign })
 	Register("vercel-ai-gateway", func() Executor { return ForwardOpenAI })
 	Register("volcengine-ark", func() Executor { return ForwardOpenAI })
 	Register("xiaomi-mimo", func() Executor { return ForwardOpenAI })

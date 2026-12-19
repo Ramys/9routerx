@@ -336,6 +336,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "opencode-server": "ocs",
   "opencode-go": "ocg",
   "opencode-zen": "ocz",
+  "opendesign": "od",
   "openadapter": "oad",
   "conol-web": "cnl",
   "adapta-web": "adp-web",
