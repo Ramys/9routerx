@@ -531,8 +531,9 @@ var providerCapabilities = map[string]map[string]Capabilities{
 	},
 	// SubQ Savant: 4M-token window shared by input and output, text/image/file
 	// input, tools and structured outputs, reasoning always on with
-	// reasoning_effort low/high/max (no off switch). MaxOutput stays zero:
-	// the output cap is the shared window, not a separate published limit.
+	// reasoning_effort low/high/max (no off switch). MaxOutput is the shared
+	// 4M window: no separate output cap is published, and stating it
+	// explicitly prevents the generic 4096 fallback from understating it.
 	"subq": {
 		"subq-savant-1.4":    {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "subq", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304, MaxOutput: 4194304},
 		"subq-savant-latest": {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "subq", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304, MaxOutput: 4194304},

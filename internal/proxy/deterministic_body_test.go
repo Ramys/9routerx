@@ -66,6 +66,23 @@ func TestCanonicalChatBody_SemanticEquivalence(t *testing.T) {
 	}
 }
 
+func TestCanonicalChatBody_StrictJSONPassesThroughUnchanged(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"duplicate member names", `{"model":"a","model":"b","messages":[]}`},
+		{"invalid utf-8", "{\"model\":\"a\",\"messages\":[{\"role\":\"user\",\"content\":\"\xff\"}]}"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := canonicalChatBody([]byte(tt.body)); string(got) != tt.body {
+				t.Fatalf("strict-invalid chat body must pass through byte-identical:\n in: %q\nout: %q", tt.body, got)
+			}
+		})
+	}
+}
+
 func TestCanonicalChatBody_PreservesLargeIntegers(t *testing.T) {
 	body := []byte(`{"model":"subq-savant-1.4","messages":[{"role":"user","content":"hi"}],"span_id":9007199254740993}`)
 	out := canonicalChatBody(body)
