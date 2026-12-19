@@ -73,6 +73,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "jetbrains": "jb",
   "deeprelay": "deeprelay",
   "opendesign-go": "opendesign-go",
+  "autoclaw": "autoclaw",
   "qwencloud": "qwencloud",
   "rime": "rime",
   "speechflow": "speechflow",
@@ -4335,6 +4336,32 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "gemini-flash-lite-latest",
       "name": "Gemini Flash-Lite Latest"
     },
+  ],
+  "autoclaw": [
+    {
+      "id": "zai_auto",
+      "name": "Zai Auto"
+    },
+    {
+      "id": "zai_auto-fast",
+      "name": "Zai Auto Fast"
+    },
+    {
+      "id": "zai_glm-x-preview",
+      "name": "Zai GLM X Preview"
+    },
+    {
+      "id": "zaicoding_glm-5.3",
+      "name": "Zai Coding GLM 5.3"
+    },
+    {
+      "id": "zai_glm-5.3-flash",
+      "name": "Zai GLM 5.3 Flash"
+    },
+    {
+      "id": "zai_glm-5.3-flashx-legal",
+      "name": "Zai GLM 5.3 Flashx Legal"
+    }
   ],
   "gemini-web": [
     {
