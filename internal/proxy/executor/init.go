@@ -332,6 +332,7 @@ func RegisterAll() {
 	Register("sambanova", func() Executor { return ForwardOpenAI })
 	Register("tencent", func() Executor { return ForwardOpenAI })
 	Register("tokenrouter", func() Executor { return ForwardOpenAI })
+	Register("totu-ai", func() Executor { return ForwardOpenAI })
 	Register("trae", func() Executor { return ForwardTrae })
 	Register("windsurf", func() Executor { return ForwardWindsurf })
 	Register("zed", func() Executor { return ForwardZed })
