@@ -383,6 +383,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "tencent": "hunyuan",
   "together": "together",
   "tokenrouter": "tokenrouter",
+  "totu-ai": "totu-ai",
   "tortoise": "tortoise",
   "trae": "trae",
   "venice": "venice",
@@ -13059,6 +13060,20 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "x-ai/grok-4.5",
       "name": "Grok 4.5"
+    }
+  ],
+  "totu-ai": [
+    {
+      "id": "openai/gpt-5",
+      "name": "GPT-5"
+    },
+    {
+      "id": "anthropic/claude-opus-4.8",
+      "name": "Claude Opus 4.8"
+    },
+    {
+      "id": "google/gemini-3.6-flash",
+      "name": "Gemini 3.6 Flash"
     }
   ],
   "trae": [
