@@ -268,10 +268,19 @@ func TestApplyJSONSubqEffortMapping(t *testing.T) {
 		{"none", "low"}, {"minimal", "low"}, {"low", "low"},
 		{"medium", "high"}, {"high", "high"},
 		{"xhigh", "max"}, {"max", "max"},
+		// "auto" asks the upstream to decide: omit the field so SubQ's
+		// own default (high) applies instead of pinning low.
+		{"auto", ""},
 	}
 	for _, tt := range cases {
 		body := []byte(`{"model":"subq-savant-1.4","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"` + tt.in + `"}`)
 		out := ApplyJSON(body, "openai", "subq", "subq-savant-1.4", nil)
+		if tt.want == "" {
+			if strings.Contains(string(out), `"reasoning_effort"`) {
+				t.Errorf("effort %q -> %s, want no reasoning_effort field", tt.in, out)
+			}
+			continue
+		}
 		if !strings.Contains(string(out), `"reasoning_effort":"`+tt.want+`"`) {
 			t.Errorf("effort %q -> %s, want reasoning_effort %q", tt.in, out, tt.want)
 		}
