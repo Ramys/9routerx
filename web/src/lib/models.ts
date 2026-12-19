@@ -74,6 +74,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "jetbrains": "jb",
   "deeprelay": "deeprelay",
   "opendesign-go": "opendesign-go",
+  "autoclaw": "autoclaw",
   "qwencloud": "qwencloud",
   "rime": "rime",
   "speechflow": "speechflow",
@@ -120,6 +121,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "cohere": "cohere",
   "comfyui": "comfyui",
   "command-code": "cmd",
+  "commandcode-go": "cmc-go",
   "commandcode-goat": "cmc-goat",
   "commandcode": "cmc",
   "coqui": "coqui",
@@ -135,6 +137,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "freebuff": "fb",
   "gemini": "gemini",
   "gemini-cli": "gc",
+  "google-ai-plan": "gaip",
   "gemini-web": "gweb",
   "github": "gh",
   "gitlab": "gitlab",
@@ -294,6 +297,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "maritalk": "maritalk",
   "aihorde": "horde",
   "arena-ai": "arena",
+  "atlara": "atlara",
   "grok-cli": "gcli",
   "grok-web": "gw",
   "groq": "groq",
@@ -335,6 +339,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "opencode-server": "ocs",
   "opencode-go": "ocg",
   "opencode-zen": "ocz",
+  "opendesign": "od",
   "openadapter": "oad",
   "conol-web": "cnl",
   "adapta-web": "adp-web",
@@ -4323,6 +4328,54 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "kind": "embedding"
     }
   ],
+  "google-ai-plan": [
+    {
+      "id": "gemini-4-hydrogen",
+      "name": "Gemini 4 Hydrogen"
+    },
+    {
+      "id": "gemini-4-neon",
+      "name": "Gemini 4 Neon"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon"
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "name": "Gemini 3.5 Flash-Lite"
+    },
+    {
+      "id": "gemini-flash-lite-latest",
+      "name": "Gemini Flash-Lite Latest"
+    },
+  ],
+  "autoclaw": [
+    {
+      "id": "zai_auto",
+      "name": "Zai Auto"
+    },
+    {
+      "id": "zai_auto-fast",
+      "name": "Zai Auto Fast"
+    },
+    {
+      "id": "zai_glm-x-preview",
+      "name": "Zai GLM X Preview"
+    },
+    {
+      "id": "zaicoding_glm-5.3",
+      "name": "Zai Coding GLM 5.3"
+    },
+    {
+      "id": "zai_glm-5.3-flash",
+      "name": "Zai GLM 5.3 Flash"
+    },
+    {
+      "id": "zai_glm-5.3-flashx-legal",
+      "name": "Zai GLM 5.3 Flashx Legal"
+    }
+  ],
   "gemini-web": [
     {
       "id": "gemini-3.1-pro",
@@ -5012,6 +5065,16 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
     {
       "id": "gpt-6-luna",
       "name": "GPT-6 Luna (1.05M Context)"
+    }
+  ],
+  "atlara": [
+    {
+      "id": "DeepSeek-V4.1-Flash",
+      "name": "DeepSeek V4.1 Flash"
+    },
+    {
+      "id": "GLM-5.3",
+      "name": "GLM 5.3"
     }
   ],
   "amazon-q": [

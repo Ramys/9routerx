@@ -1,6 +1,6 @@
 // 9RouterX — derived from the work of https://github.com/yanstd888/ — port and modifications by the maintainers — https://t.me/aiclub_id
 // Command sitegen renders the project site published at
-// https://yanstd888.github.io/9routerx.
+// https://9routerx.yanstd.dev.
 //
 // The homepage is a pure-design landing page. It used to embed the README —
 // one source could never drift — but the landing grew into the product's front
