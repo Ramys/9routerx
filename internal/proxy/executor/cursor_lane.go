@@ -287,7 +287,6 @@ type cursorSSEEmitter struct {
 	w       http.ResponseWriter
 	flusher http.Flusher
 	req     *Request
-	usage   *translator.OpenAIUsage
 }
 
 func (e *cursorSSEEmitter) emit(chunk map[string]any) error {
