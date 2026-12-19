@@ -119,6 +119,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "cohere": "cohere",
   "comfyui": "comfyui",
   "command-code": "cmd",
+  "commandcode-go": "cmc-go",
   "commandcode-goat": "cmc-goat",
   "commandcode": "cmc",
   "coqui": "coqui",
