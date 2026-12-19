@@ -106,5 +106,5 @@ LLM 以外の無料サービスをお探しですか？13 カテゴリにわた�
 
 ## その他のドキュメント
 
-- インストール＆移行ガイド：[wiki — installation](https://yanstd888.github.io/9routerx/installation.html)
+- インストール＆移行ガイド：[wiki — installation](https://9routerx.yanstd.dev/installation.html)
 - 英語のメイン README：[README.md](../../../README.md)
