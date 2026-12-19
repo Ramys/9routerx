@@ -196,6 +196,7 @@ var ProviderModels = map[string][]string{
 	"jetbrains":           {"gpt-6-luna"},
 	"deeprelay":           {"deepseek-v4.1-flash", "deepseek-v4-pro", "kimi-k3.1-pro", "glm-5.3", "qwen3.8-max", "minimax-m3.1-flash"},
 	"opendesign-go":       {"deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.3-flashx", "claude-haiku-5.5"},
+	"autoclaw":            {"zai_auto", "zai_auto-fast", "zai_glm-x-preview", "zaicoding_glm-5.3", "zai_glm-5.3-flash", "zai_glm-5.3-flashx-legal"},
 	"qwencloud":           {"auto", "qwen4-max", "qwen3.8-flash", "glm-5.3", "deepseek-v4-pro"},
 	"rime":                {}, "speechflow": {}, "typecast": {}, "freetts": {}, "roboflow": {},
 	"x5lab": {}, "maxai": {}, "chat-oripe": {}, "meta-llama": {}, "inner-ai": {}, "twinmind": {}, "promptql": {},

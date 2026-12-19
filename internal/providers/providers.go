@@ -2919,6 +2919,7 @@ var KnownProviders = map[string]ProviderConfig{
 	"deepai":        {BaseURL: "https://api.deepai.org", AuthHeader: "api-key", AuthScheme: "raw"},
 	"deeprelay":     {BaseURL: "https://api.deeprelay.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
 	"opendesign-go": {BaseURL: "https://amr-link.open-design.ai/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer"},
+	"autoclaw":      {BaseURL: "https://autoglm-api.autoglm.ai", AuthHeader: "Authorization", AuthScheme: "bearer", Format: "openai"},
 	"qwencloud":     {BaseURL: "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1/chat/completions", AuthHeader: "Authorization", AuthScheme: "bearer", PreserveCacheControl: true},
 	"rime":          {BaseURL: "https://coda.api.rime.ai/v1", AuthHeader: "Authorization", AuthScheme: "bearer", TTSURL: "https://coda.api.rime.ai/v1/tts", STTURL: "https://stt.api.rime.ai/ws"},
 	"speechflow":    {BaseURL: "https://api.speechflow.io/asr/file/v1", AuthHeader: "X-API-Key", AuthScheme: "raw", STTURL: "https://api.speechflow.io/asr/file/v1"},

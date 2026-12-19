@@ -1923,3 +1923,16 @@ func applyCustomCaps(dst *Capabilities, custom Capabilities) {
 		dst.MaxOutput = custom.MaxOutput
 	}
 }
+
+// AutoClaw model limits: every model shares the 1,048,576-token context from
+// the installed 2.6.1 catalog; max output differs per model.
+func init() {
+	providerCapabilities["autoclaw"] = map[string]Capabilities{
+		"zai_auto":                 {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 131072},
+		"zai_auto-fast":            {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 393216},
+		"zai_glm-x-preview":        {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 307200},
+		"zaicoding_glm-5.3":        {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 307200},
+		"zai_glm-5.3-flash":        {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 131072},
+		"zai_glm-5.3-flashx-legal": {Reasoning: true, ThinkingFormat: "qwen", ContextWindow: 1000000, MaxOutput: 307200},
+	}
+}

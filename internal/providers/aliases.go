@@ -203,6 +203,7 @@ var ProviderAliasMap = map[string]string{
 	"jam":            "jamai",
 	"dr":             "deeprelay",
 	"odg":            "opendesign-go",
+	"au":             "autoclaw",
 	"qc":             "qwencloud",
 	"x5":             "x5lab",
 	"mx":             "maxai",

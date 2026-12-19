@@ -2498,6 +2498,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  autoclawCaptchaConfig: () =>
+    request<{ enabled: boolean; region?: string; prefix?: string; sceneId?: string }>(
+      '/api/oauth/autoclaw/captcha-config'
+    ),
+  autoclawAuthorize: (redirectUri?: string, captchaProof?: string) => {
+    const q = new URLSearchParams()
+    if (redirectUri) q.set('redirect_uri', redirectUri)
+    if (captchaProof) q.set('captcha_proof', captchaProof)
+    return request<{ url: string; authUrl: string; state: string; redirectUri: string; deviceId: string }>(
+      `/api/oauth/autoclaw/authorize?${q.toString()}`
+    )
+  },
+  autoclawExchange: (payload: { code: string; state?: string; redirectUri?: string; deviceId?: string; name?: string }) =>
+    request<{ status: string; connectionId: string; error?: string }>('/api/oauth/autoclaw/exchange', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   freeMilkAuthorize: () => request<FreeMilkAuthorization>('/api/oauth/freemilk/authorize'),
   freeMilkExchange: ({ state, codeVerifier, deviceId }: FreeMilkAuthorization, callbackUrl: string, name?: string) =>
     request<{ status: 'authorized'; connectionId: string }>('/api/oauth/freemilk/exchange', {
