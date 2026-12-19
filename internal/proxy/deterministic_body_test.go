@@ -65,3 +65,11 @@ func TestCanonicalChatBody_SemanticEquivalence(t *testing.T) {
 		t.Fatalf("messages missing: %s", out)
 	}
 }
+
+func TestCanonicalChatBody_PreservesLargeIntegers(t *testing.T) {
+	body := []byte(`{"model":"subq-savant-1.4","messages":[{"role":"user","content":"hi"}],"span_id":9007199254740993}`)
+	out := canonicalChatBody(body)
+	if !strings.Contains(string(out), `"span_id":9007199254740993`) {
+		t.Fatalf("large integer rounded by canonicalizer: %s", out)
+	}
+}

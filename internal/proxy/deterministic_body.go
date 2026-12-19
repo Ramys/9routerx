@@ -2,7 +2,10 @@
 package proxy
 
 import (
+	"bytes"
+	stdjson "encoding/json"
 	json "encoding/json/v2"
+	"io"
 )
 
 // deterministicOpts sorts map members by name. encoding/json/v2 leaves map
@@ -21,8 +24,16 @@ var deterministicOpts = json.Deterministic(true)
 // through byte-identical. Serialization failure falls back to the original
 // bytes, preserving the caller's behavior.
 func canonicalChatBody(body []byte) []byte {
+	// Decode with UseNumber so integers above 2^53 (ids, tool args) survive
+	// the re-serialization unrounded; json/v2 decodes interface numbers as
+	// float64, which silently rewrites 9007199254740993 to ...992.
+	dec := stdjson.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
 	var m map[string]any
-	if err := json.Unmarshal(body, &m); err != nil {
+	if err := dec.Decode(&m); err != nil {
+		return body
+	}
+	if _, err := dec.Token(); err != io.EOF {
 		return body
 	}
 	if _, ok := m["model"]; !ok {

@@ -262,3 +262,18 @@ func sameValue(a, b any) bool {
 	}
 	return string(ab) == string(bb)
 }
+
+func TestApplyJSONSubqEffortMapping(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"none", "low"}, {"minimal", "low"}, {"low", "low"},
+		{"medium", "high"}, {"high", "high"},
+		{"xhigh", "max"}, {"max", "max"},
+	}
+	for _, tt := range cases {
+		body := []byte(`{"model":"subq-savant-1.4","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"` + tt.in + `"}`)
+		out := ApplyJSON(body, "openai", "subq", "subq-savant-1.4", nil)
+		if !strings.Contains(string(out), `"reasoning_effort":"`+tt.want+`"`) {
+			t.Errorf("effort %q -> %s, want reasoning_effort %q", tt.in, out, tt.want)
+		}
+	}
+}

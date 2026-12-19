@@ -35,6 +35,28 @@ var formatWriters = map[string]func(*writerCtx){
 	"tokenrouter":      writeTokenRouter,
 	"kiro":             writeKiro,
 	"commandcode":      writeCommandcode,
+	"subq":             writeSubq,
+}
+
+// writeSubq maps the client's original effort intent onto SubQ Savant's
+// low/high/max set before the generic levelFor clamp can discard it:
+// levelFor picks the closest level at or below the request, which turned
+// medium into low and xhigh into high. SubQ's documented mapping rounds
+// the generic OpenAI levels up instead (medium -> high, xhigh -> max),
+// and reasoning cannot be disabled, so none/minimal clamp to low.
+func writeSubq(c *writerCtx) {
+	lvl := ToLevel(c.eff)
+	if lvl == "" {
+		return
+	}
+	switch lvl {
+	case "xhigh", "max", "ultra":
+		c.body["reasoning_effort"] = "max"
+	case "medium", "high":
+		c.body["reasoning_effort"] = "high"
+	default:
+		c.body["reasoning_effort"] = "low"
+	}
 }
 
 func writeOpenAI(c *writerCtx) {

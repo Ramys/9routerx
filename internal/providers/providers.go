@@ -603,9 +603,10 @@ var KnownProviders = map[string]ProviderConfig{
 	// on and temperature is fixed at 1 upstream; ForwardSubQ normalizes both
 	// before the shared forwarder sends the body.
 	"subq": {
-		BaseURL:    "https://api.subq.ai/v1/chat/completions",
-		AuthHeader: "Authorization",
-		AuthScheme: "bearer",
+		BaseURL:        "https://api.subq.ai/v1/chat/completions",
+		AuthHeader:     "Authorization",
+		AuthScheme:     "bearer",
+		ThinkingFormat: "subq",
 	},
 	"groq": {
 		BaseURL:    "https://api.groq.com/openai/v1/chat/completions",

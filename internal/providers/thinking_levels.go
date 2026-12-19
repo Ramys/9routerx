@@ -55,6 +55,7 @@ var formatLevels = map[string][]string{
 	"kimi":            levelMax,
 	"deepseek":        levelHiMax,
 	"commandcode":     levelCMDCode,
+	"subq":            {"low", "high", "max"},
 	"minimax":         levelOnOff,
 	"hunyuan":         levelBase,
 	"step":            levelBase,

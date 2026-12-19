@@ -534,8 +534,8 @@ var providerCapabilities = map[string]map[string]Capabilities{
 	// reasoning_effort low/high/max (no off switch). MaxOutput stays zero:
 	// the output cap is the shared window, not a separate published limit.
 	"subq": {
-		"subq-savant-1.4":    {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "openai", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304},
-		"subq-savant-latest": {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "openai", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304},
+		"subq-savant-1.4":    {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "subq", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304, MaxOutput: 4194304},
+		"subq-savant-latest": {Vision: true, PDF: true, Tools: true, Reasoning: true, ThinkingFormat: "subq", ThinkingCanDisable: new(false), ThinkingEffortSupported: true, ContextWindow: 4194304, MaxOutput: 4194304},
 	},
 	"poe": {
 		"gpt-5.2":         {Tools: true},

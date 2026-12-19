@@ -4,6 +4,7 @@ package executor
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -107,10 +108,12 @@ func TestNormalizeSubqBodyPreservesLargeIntegers(t *testing.T) {
 
 func TestForwardSubQSendsBearerAndNormalizedBody(t *testing.T) {
 	var path, auth string
+	var rawBody []byte
 	var body map[string]any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, auth = r.URL.Path, r.Header.Get("Authorization")
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		rawBody, _ = io.ReadAll(r.Body)
+		if err := json.Unmarshal(rawBody, &body); err != nil {
 			t.Errorf("decode body: %v", err)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -123,7 +126,7 @@ func TestForwardSubQSendsBearerAndNormalizedBody(t *testing.T) {
 		APIKey:   "sk-subq-test",
 		Client:   server.Client(),
 		Provider: "subq",
-		Body:     []byte(`{"model":"subq-savant-1.4","temperature":0.7,"reasoning_effort":"medium","messages":[{"role":"user","content":"hi"}]}`),
+		Body:     []byte(`{"model":"subq-savant-1.4","temperature":0.7,"reasoning_effort":"medium","messages":[{"role":"user","content":"hi"}],"span_id":9007199254740993}`),
 		Config: &providers.ProviderConfig{
 			BaseURL:    server.URL + "/v1/chat/completions",
 			AuthHeader: "Authorization",
@@ -146,6 +149,9 @@ func TestForwardSubQSendsBearerAndNormalizedBody(t *testing.T) {
 	}
 	if got := body["reasoning_effort"]; got != "high" {
 		t.Errorf("reasoning_effort = %v, want high", got)
+	}
+	if !strings.Contains(string(rawBody), `"span_id":9007199254740993`) {
+		t.Errorf("large integer rounded before upstream: %s", rawBody)
 	}
 	if !strings.Contains(rec.Body.String(), "subq-ok") {
 		t.Errorf("response body = %s", rec.Body.String())

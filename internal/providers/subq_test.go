@@ -34,8 +34,8 @@ func TestSubqProvider_Registered(t *testing.T) {
 	if meta.Notice == nil || meta.Notice.APIKeyURL != "https://console.subq.ai" {
 		t.Errorf("Notice = %+v", meta.Notice)
 	}
-	if meta.ModelsFetcher == nil || meta.ModelsFetcher.URL != "https://api.subq.ai/v1/models" || meta.ModelsFetcher.Type != "openai" {
-		t.Errorf("ModelsFetcher = %+v", meta.ModelsFetcher)
+	if meta.ModelsFetcher != nil {
+		t.Errorf("ModelsFetcher = %+v, want nil (suggested-model endpoint does not support type=openai)", meta.ModelsFetcher)
 	}
 	if ResolveAlias("subq") != "subq" {
 		t.Errorf("alias subq -> %q", ResolveAlias("subq"))
@@ -62,6 +62,9 @@ func TestSubqCapabilities(t *testing.T) {
 		}
 		if caps.ContextWindow != 4194304 {
 			t.Errorf("%s ContextWindow = %d, want 4194304", model, caps.ContextWindow)
+		}
+		if detail := GetCapabilitiesDetailForModel("subq", model); detail.MaxOutput != 4194304 {
+			t.Errorf("%s detail MaxOutput = %d, want shared-window 4194304 (not generic 4096)", model, detail.MaxOutput)
 		}
 		if caps.CanDisableThinking() {
 			t.Errorf("%s thinking must not be disableable (always on upstream)", model)
