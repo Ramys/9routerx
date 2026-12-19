@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	json "encoding/json/v2"
 	"errors"
@@ -329,11 +330,13 @@ func renameComboMembers(tx *sql.Tx, oldID, newID string) error {
 	type update struct{ id, models string }
 	var updates []update
 	err := func() error {
-		rows, err := tx.Query(`SELECT id, models FROM combos`)
+		// Helper ini sengaja context-free (dipanggil di tengah transaksi
+		// sinkron), dan rows dibaca tuntas sebelum UPDATE dijalankan.
+		rows, err := tx.QueryContext(context.Background(), `SELECT id, models FROM combos`)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var id, raw string
 			if err := rows.Scan(&id, &raw); err != nil {

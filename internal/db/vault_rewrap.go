@@ -6,6 +6,7 @@ package db
 // target; both hang off the same sealed column pairs (slotColumns).
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -44,12 +45,14 @@ func (r *Repo) RewrapConnectionDEKs(v *vault.Vault, newMasterKey []byte) (rewrap
 	type target struct{ id, slot string }
 	var targets []target
 	err = func() error {
-		rows, err := r.db.Query(`SELECT id, ` + sealedColumns + ` FROM providerConnections
+		// Repo ini context-free di jalur maintenance; rows dibaca tuntas
+		// sebelum rewrap per slot dijalankan.
+		rows, err := r.db.QueryContext(context.Background(), `SELECT id, `+sealedColumns+` FROM providerConnections
 		WHERE secretWrappedDEK <> '' OR tokenWrappedDEK <> '' OR refreshWrappedDEK <> ''`)
 		if err != nil {
 			return fmt.Errorf("rewrap connection DEKs: %w", err)
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var (
 				id                             string
