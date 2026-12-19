@@ -27,7 +27,7 @@ import (
 var deviceProviders = []string{
 	"qoder", "qoder-cn", "qoder-team", "kilocode", "megabrain", "workbuddy", "grok-cli", "github", "ghe-copilot", "kiro", "amazon-q", "kimi", "kimi-coding",
 	"codebuddy-cn", "codebuddy-intl", "muse", "minimax-code", "minimax-code-global", "nous",
-	"glm", "zcode", "freepi", "opencode-go", "opencode-zen",
+	"glm", "zcode", "freepi", "opencode-go", "opencode-zen", "opendesign",
 }
 
 func deviceSupported(p string) bool {
@@ -244,6 +244,8 @@ func deviceStart(ctx context.Context, provider, region, startURL, authMethod str
 		}, nil
 	case "opencode-go", "opencode-zen":
 		return opencodeStart(ctx)
+	case "opendesign":
+		return openDesignStart(ctx)
 	default:
 		return nil, fmt.Errorf("unsupported provider")
 	}
@@ -600,6 +602,8 @@ func devicePoll(ctx context.Context, provider, code string, session map[string]a
 		err = pollErr
 	case "opencode-go", "opencode-zen":
 		t, err = opencodePoll(ctx, code)
+	case "opendesign":
+		t, err = openDesignPoll(ctx, session, code)
 	default:
 		return t, "error", "unsupported provider"
 	}
@@ -633,7 +637,7 @@ func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) sav
 		"qoder": "Qoder", "qoder-cn": "Qoder CN", "qoder-team": "Qoder Teams", "kilocode": "KiloCode", "megabrain": "MegaBrain", "workbuddy": "WorkBuddy", "grok-cli": "Grok CLI",
 		"github": "GitHub", "ghe-copilot": "GHE Copilot", "kiro": "Kiro", "amazon-q": "Amazon Q", "kimi": "Kimi", "muse": "Muse",
 		"codebuddy-cn": "CodeBuddy", "codebuddy-intl": "CodeBuddy",
-		"zcode": "ZCode", "opencode-go": "OpenCode Go", "opencode-zen": "OpenCode Zen",
+		"zcode": "ZCode", "opencode-go": "OpenCode Go", "opencode-zen": "OpenCode Zen", "opendesign": "OpenDesign",
 		"nous": "Nous Research", "glm": "Zai GLM Coding",
 	}[provider])
 	id := provider + "-" + shortHash(t.access)
