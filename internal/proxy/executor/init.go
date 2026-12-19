@@ -333,6 +333,7 @@ func RegisterAll() {
 	Register("tencent", func() Executor { return ForwardOpenAI })
 	Register("tokenrouter", func() Executor { return ForwardOpenAI })
 	Register("atlara", func() Executor { return ForwardOpenAI })
+	Register("nodecode", func() Executor { return ForwardOpenAI })
 	Register("totu-ai", func() Executor { return ForwardOpenAI })
 	Register("trae", func() Executor { return ForwardTrae })
 	Register("windsurf", func() Executor { return ForwardWindsurf })

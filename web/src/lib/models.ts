@@ -326,6 +326,7 @@ export const PROVIDER_ID_TO_ALIAS: Record<string, string> = {
   "morph": "morph",
   "nanobanana": "nb",
   "nebius": "nebius",
+  "nodecode": "nodecode",
   "nvidia": "nvidia",
   "ollama": "ollama",
   "ollama-local": "ollama-local",
@@ -8693,6 +8694,12 @@ export const BUILTIN_MODELS_BY_PROVIDER: Record<string, ProviderModel[]> = {
       "id": "Qwen/Qwen3-Embedding-8B",
       "name": "Qwen3 Embedding 8B",
       "kind": "embedding"
+    }
+  ],
+  "nodecode": [
+    {
+      "id": "nodecode-cyber-v1",
+      "name": "Cyber v1"
     }
   ],
   "nvidia": [
