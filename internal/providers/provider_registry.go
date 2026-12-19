@@ -1045,10 +1045,6 @@ var ProviderRegistry = map[string]ProviderMeta{
 		ServiceKinds: []string{"llm"},
 		Website:      "https://cursor.com",
 		Notice:       &Notice{SignupURL: "https://cursor.com"},
-		// TODO_OWNER: Cursor needs a wire executor (checksum + machineId) before
-		// it can be offered again; hidden until then so Check All cannot report
-		// every model as dead on a bare api2.cursor.sh POST.
-		Hidden: true,
 	},
 	"ghe-copilot": {
 		ID: "ghe-copilot", Name: "GHE Copilot", Alias: "ghe-copilot",
