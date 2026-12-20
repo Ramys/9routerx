@@ -31,6 +31,19 @@ type ProxyPool struct {
 	// rotation after repeated failures. Never persisted as a struct field.
 	DisabledURLs map[string]bool `json:"-"`
 	index        uint64          // atomic counter for round-robin
+	probeIndex   uint64          // atomic counter for dashboard probes
+	// rotation is the shared round-robin cursor when this pool came from
+	// GetProxyPool. Pools built elsewhere (tests, fixtures) fall back to index.
+	rotation *atomic.Uint64
+}
+
+// nextIndex advances the shared cursor when there is one, so reading a fresh
+// row does not reset rotation. Zero-based: the first pick is element 0.
+func (p *ProxyPool) nextIndex() uint64 {
+	if p.rotation != nil {
+		return p.rotation.Add(1) - 1
+	}
+	return atomic.AddUint64(&p.index, 1) - 1
 }
 
 // IsEdgeRelay reports whether a pool is an edge relay (vercel/cloudflare/deno/
@@ -84,7 +97,14 @@ func IsEdgeRelayURL(rawURL string) bool {
 	return strings.HasSuffix(strings.ToLower(u.Path), "/.netlify/functions/relay")
 }
 
-var proxyPoolCache sync.Map // map[string]*ProxyPool
+var proxyPoolRotations sync.Map // map[poolRotationKey]*atomic.Uint64
+
+// poolRotationKey scopes a rotation cursor to one database handle and pool.
+// Keyed by pool id alone, two databases holding the same id shared a cursor.
+type poolRotationKey struct {
+	db     *sql.DB
+	poolID string
+}
 
 // invalidateActivePoolIDs drops this Repo's rotation candidate cache. It
 // stores a typed nil pointer rather than a nil slice: a nil slice asserts to
@@ -154,18 +174,10 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 		pool.Strategy = "round-robin"
 	}
 
-	if cached, ok := proxyPoolCache.Load(poolID); ok {
-		if pool, ok := cached.(*ProxyPool); ok {
-			return pool, nil
-		}
-	}
-	// Store the freshly-read pool. If another goroutine won the race, return
-	// its value instead of overwriting — never mutate a value in the cache,
-	// since concurrent readers use it lock-free via NextURL.
-	actual, _ := proxyPoolCache.LoadOrStore(poolID, pool)
-	if pool, ok := actual.(*ProxyPool); ok {
-		return pool, nil
-	}
+	// Rotation state is shared per database and pool; the pool value itself is
+	// always the row just read, so an external writer is visible immediately.
+	cursor, _ := proxyPoolRotations.LoadOrStore(poolRotationKey{db: r.db, poolID: poolID}, new(atomic.Uint64))
+	pool.rotation = cursor.(*atomic.Uint64)
 	return pool, nil
 }
 
@@ -175,14 +187,14 @@ func (p *ProxyPool) NextURL() string {
 	if len(p.URLs) == 0 {
 		return ""
 	}
-	if p.Strategy == "random" {
+	if normalizePoolStrategy(p.Strategy) == "random" {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(p.URLs))))
 		if err == nil {
 			return p.URLs[n.Int64()]
 		}
 		// fall through to round-robin on the (vanishingly rare) rand error
 	}
-	idx := atomic.AddUint64(&p.index, 1)
+	idx := p.nextIndex()
 	return p.URLs[idx%uint64(len(p.URLs))]
 }
 
@@ -201,6 +213,15 @@ func (p *ProxyPool) UsableURLs() []string {
 	return out
 }
 
+func (p *ProxyPool) NextProbeURL() string {
+	usable := p.UsableURLs()
+	if len(usable) == 0 {
+		return ""
+	}
+	idx := atomic.AddUint64(&p.probeIndex, 1) - 1
+	return usable[idx%uint64(len(usable))]
+}
+
 // NextUsableURL rotates over UsableURLs with NextURL's strategy semantics. It
 // exists beside NextURL instead of changing it: callers that have nothing
 // disabled keep the exact old path (and its tests), while rotation never hands
@@ -213,14 +234,14 @@ func (p *ProxyPool) NextUsableURL() string {
 	if len(usable) == len(p.URLs) {
 		return p.NextURL()
 	}
-	if p.Strategy == "random" {
+	if normalizePoolStrategy(p.Strategy) == "random" {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(usable))))
 		if err == nil {
 			return usable[n.Int64()]
 		}
 		// fall through to round-robin on the (vanishingly rare) rand error
 	}
-	idx := atomic.AddUint64(&p.index, 1)
+	idx := p.nextIndex()
 	return usable[idx%uint64(len(usable))]
 }
 
@@ -380,13 +401,14 @@ func (r *Repo) queryActivePoolIDs() ([]string, bool) {
 			continue
 		}
 		var payload struct {
-			ProxyURL string   `json:"proxyUrl"`
-			URLs     []string `json:"urls"`
+			ProxyURL string                     `json:"proxyUrl"`
+			URLs     []string                   `json:"urls"`
+			Health   map[string]poolHealthEntry `json:"health"`
 		}
 		if err := json.Unmarshal([]byte(data), &payload); err != nil {
 			continue
 		}
-		if poolPayloadHasURL(payload.ProxyURL, payload.URLs) {
+		if poolPayloadHasUsableURL(payload.ProxyURL, payload.URLs, payload.Health) {
 			ids = append(ids, id)
 		}
 	}
@@ -396,19 +418,35 @@ func (r *Repo) queryActivePoolIDs() ([]string, bool) {
 	return ids, true
 }
 
-// poolPayloadHasURL reports whether a pool carries at least one URL. A pool
-// without one cannot serve a request, so rotation must not select it — that
-// would hand a share of the traffic to a pool the resolver then refuses.
-func poolPayloadHasURL(proxyURL string, urls []string) bool {
-	if strings.TrimSpace(proxyURL) != "" {
-		return true
+// poolHealthEntry is data.health's per-URL record, as far as rotation cares.
+type poolHealthEntry struct {
+	Disabled bool `json:"disabled"`
+}
+
+// poolPayloadHasUsableURL reports whether a pool carries at least one URL the
+// health sweeper has not disabled. A pool whose every URL is parked cannot
+// serve a request, so rotation must not select it — that would hand a share of
+// the traffic to a pool the resolver then refuses.
+func poolPayloadHasUsableURL(proxyURL string, urls []string, health map[string]poolHealthEntry) bool {
+	// Mirror GetProxyPool's precedence: urls wins, proxyUrl is the legacy
+	// single-URL fallback. A stale proxyUrl must not keep an all-disabled
+	// pool in rotation.
+	if len(urls) == 0 {
+		urls = []string{proxyURL}
 	}
 	for _, u := range urls {
-		if strings.TrimSpace(u) != "" {
+		if u = strings.TrimSpace(u); u != "" && !health[u].Disabled {
 			return true
 		}
 	}
 	return false
+}
+
+// normalizePoolStrategy canonicalizes a saved strategy value. IsProxyPoolRotation
+// accepts mixed case and spaces, so NextURL must read the value the same way or
+// a pool rotates but never randomizes.
+func normalizePoolStrategy(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
 }
 
 // IsProxyPoolRotation reports whether a saved value means "rotate across the
@@ -417,7 +455,7 @@ func poolPayloadHasURL(proxyURL string, urls []string) bool {
 // accepted — it is a connection-rotation value, and taking it here used to
 // serve round-robin, promising an affinity this rotation does not keep.
 func IsProxyPoolRotation(s string) bool {
-	switch strings.ToLower(strings.TrimSpace(s)) {
+	switch normalizePoolStrategy(s) {
 	case "round-robin", "roundrobin", "random":
 		return true
 	}
@@ -427,7 +465,7 @@ func IsProxyPoolRotation(s string) bool {
 // DeleteProxyPool removes a proxy pool by id.
 func (r *Repo) DeleteProxyPool(id string) error {
 	_, err := r.db.Exec(`DELETE FROM proxyPools WHERE id = ?`, id)
-	proxyPoolCache.Delete(id)
+	proxyPoolRotations.Delete(poolRotationKey{db: r.db, poolID: id})
 	r.invalidateActivePoolIDs()
 	return err
 }
@@ -467,7 +505,6 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, isActive = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), isActive, testStatus, now, id)
-	proxyPoolCache.Delete(id)
 	r.invalidateActivePoolIDs()
 	return err
 }
@@ -492,6 +529,5 @@ func (r *Repo) SetProxyPoolStatus(id string, status string, latencyMs int64) err
 	updatedBytes, _ := json.Marshal(existing)
 	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), status, now, id)
-	proxyPoolCache.Delete(id)
 	return err
 }
