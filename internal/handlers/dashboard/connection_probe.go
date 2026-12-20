@@ -387,7 +387,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 	edgeRelay := false
 	if poolID != "" {
 		if pool, err := h.Repo.GetProxyPool(poolID); err == nil && pool != nil && pool.IsActive {
-			proxyURLStr = pool.NextURL()
+			proxyURLStr = pool.NextProbeURL()
 			edgeRelay = pool.IsEdgeRelay()
 		}
 	}
