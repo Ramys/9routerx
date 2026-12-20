@@ -31,6 +31,18 @@ type ProxyPool struct {
 	// rotation after repeated failures. Never persisted as a struct field.
 	DisabledURLs map[string]bool `json:"-"`
 	index        uint64          // atomic counter for round-robin
+	// rotation is the shared round-robin cursor when this pool came from
+	// GetProxyPool. Pools built elsewhere (tests, fixtures) fall back to index.
+	rotation *atomic.Uint64
+}
+
+// nextIndex advances the shared cursor when there is one, so reading a fresh
+// row does not reset rotation.
+func (p *ProxyPool) nextIndex() uint64 {
+	if p.rotation != nil {
+		return p.rotation.Add(1)
+	}
+	return atomic.AddUint64(&p.index, 1)
 }
 
 // IsEdgeRelay reports whether a pool is an edge relay (vercel/cloudflare/deno/
@@ -84,7 +96,14 @@ func IsEdgeRelayURL(rawURL string) bool {
 	return strings.HasSuffix(strings.ToLower(u.Path), "/.netlify/functions/relay")
 }
 
-var proxyPoolCache sync.Map // map[string]*ProxyPool
+var proxyPoolRotations sync.Map // map[poolRotationKey]*atomic.Uint64
+
+// poolRotationKey scopes a rotation cursor to one database handle and pool.
+// Keyed by pool id alone, two databases holding the same id shared a cursor.
+type poolRotationKey struct {
+	db     *sql.DB
+	poolID string
+}
 
 // invalidateActivePoolIDs drops this Repo's rotation candidate cache. It
 // stores a typed nil pointer rather than a nil slice: a nil slice asserts to
@@ -154,18 +173,10 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 		pool.Strategy = "round-robin"
 	}
 
-	if cached, ok := proxyPoolCache.Load(poolID); ok {
-		if pool, ok := cached.(*ProxyPool); ok {
-			return pool, nil
-		}
-	}
-	// Store the freshly-read pool. If another goroutine won the race, return
-	// its value instead of overwriting — never mutate a value in the cache,
-	// since concurrent readers use it lock-free via NextURL.
-	actual, _ := proxyPoolCache.LoadOrStore(poolID, pool)
-	if pool, ok := actual.(*ProxyPool); ok {
-		return pool, nil
-	}
+	// Rotation state is shared per database and pool; the pool value itself is
+	// always the row just read, so an external writer is visible immediately.
+	cursor, _ := proxyPoolRotations.LoadOrStore(poolRotationKey{db: r.db, poolID: poolID}, new(atomic.Uint64))
+	pool.rotation = cursor.(*atomic.Uint64)
 	return pool, nil
 }
 
@@ -182,7 +193,7 @@ func (p *ProxyPool) NextURL() string {
 		}
 		// fall through to round-robin on the (vanishingly rare) rand error
 	}
-	idx := atomic.AddUint64(&p.index, 1)
+	idx := p.nextIndex()
 	return p.URLs[idx%uint64(len(p.URLs))]
 }
 
@@ -215,7 +226,7 @@ func (p *ProxyPool) NextUsableURL() string {
 	if len(usable) == len(p.URLs) {
 		return p.NextURL()
 	}
-	idx := atomic.AddUint64(&p.index, 1)
+	idx := p.nextIndex()
 	return usable[idx%uint64(len(usable))]
 }
 
@@ -422,7 +433,7 @@ func IsProxyPoolRotation(s string) bool {
 // DeleteProxyPool removes a proxy pool by id.
 func (r *Repo) DeleteProxyPool(id string) error {
 	_, err := r.db.Exec(`DELETE FROM proxyPools WHERE id = ?`, id)
-	proxyPoolCache.Delete(id)
+	proxyPoolRotations.Delete(poolRotationKey{db: r.db, poolID: id})
 	r.invalidateActivePoolIDs()
 	return err
 }
@@ -462,7 +473,6 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, isActive = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), isActive, testStatus, now, id)
-	proxyPoolCache.Delete(id)
 	r.invalidateActivePoolIDs()
 	return err
 }
@@ -487,6 +497,5 @@ func (r *Repo) SetProxyPoolStatus(id string, status string, latencyMs int64) err
 	updatedBytes, _ := json.Marshal(existing)
 	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), status, now, id)
-	proxyPoolCache.Delete(id)
 	return err
 }
