@@ -225,9 +225,7 @@ func (p *ProxyPool) NextProbeURL() string {
 // NextUsableURL rotates over UsableURLs with NextURL's strategy semantics. It
 // exists beside NextURL instead of changing it: callers that have nothing
 // disabled keep the exact old path (and its tests), while rotation never hands
-// out a URL the sweeper parked. ponytail: the filtered path is round-robin
-// only; a random-strategy pool with disabled URLs loses randomness, upgrade by
-// mirroring the rand branch when that matters.
+// out a URL the sweeper parked.
 func (p *ProxyPool) NextUsableURL() string {
 	usable := p.UsableURLs()
 	if len(usable) == 0 {
@@ -235,6 +233,13 @@ func (p *ProxyPool) NextUsableURL() string {
 	}
 	if len(usable) == len(p.URLs) {
 		return p.NextURL()
+	}
+	if normalizePoolStrategy(p.Strategy) == "random" {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(usable))))
+		if err == nil {
+			return usable[n.Int64()]
+		}
+		// fall through to round-robin on the (vanishingly rare) rand error
 	}
 	idx := p.nextIndex()
 	return usable[idx%uint64(len(usable))]
