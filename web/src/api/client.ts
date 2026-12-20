@@ -281,6 +281,30 @@ export interface WebExecCheckResult {
   failures?: WebExecAccountCheck[]
 }
 
+/** One stored web session as the vault lists it (GET /api/sessions). The session material is never sent. */
+export interface StoredSession {
+  provider: string
+  accountId: string
+  createdAt: string
+  lastValidated?: string
+}
+
+/** One distilled memory (GET /api/sessions/memories): topics, never session material. */
+export interface AgentMemory {
+  scope: string
+  account?: string
+  topics: string[]
+  text: string
+  at: string
+}
+
+/** What one distill run did (POST /api/sessions/distill). */
+export interface DistillResult {
+  read: number
+  added: number
+  skipped: number
+}
+
 /** One webhook fan-out destination (FASE 10.4, GET /api/webhooks). */
 export interface WebhookTarget {
   id: string
@@ -1967,6 +1991,13 @@ export const api = {
     request<WebExecCheckResult>(`/api/webexec/${encodeURIComponent(provider)}/test`, {
       method: 'POST',
     }),
+
+  // Agent memory over the stored web sessions: the vault's metadata listing,
+  // the distilled memories, and the explicit distill run. Nothing distills
+  // without the POST.
+  getSessions: () => request<{ sessions: StoredSession[] }>('/api/sessions'),
+  getSessionMemories: () => request<{ memories: AgentMemory[] }>('/api/sessions/memories'),
+  distillSessions: () => request<DistillResult>('/api/sessions/distill', { method: 'POST' }),
 
   // FASE 10.4 webhook fan-out targets: CRUD plus a synchronous test ping. The
   // ping answers 200 with ok=false when the destination itself refused, so the

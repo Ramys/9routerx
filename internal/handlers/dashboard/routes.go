@@ -217,6 +217,12 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Put("/webexec/{provider}/toggle", h.HandleToggleWebExec)
 		r.Post("/webexec/{provider}/test", h.HandleTestWebExec)
 
+		// Agent memory over the same session vault: list the stored sessions,
+		// read the distilled memories, and run a distill on request.
+		r.Get("/sessions", h.HandleSessions)
+		r.Get("/sessions/memories", h.HandleSessionMemories)
+		r.Post("/sessions/distill", h.HandleDistillSessions)
+
 		// FASE 10.7 TLS stealth banner: the yellow compliance banner reads this
 		// on load and while the flag is on it cannot be dismissed.
 		r.Get("/tls-stealth/status", h.HandleGetTLSStealthStatus)

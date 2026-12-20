@@ -438,6 +438,13 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Put("/api/webexec/{provider}/toggle", dashH.HandleToggleWebExec)
 	r.Post("/api/webexec/{provider}/test", dashH.HandleTestWebExec)
 
+	// Agent memory over the same session vault: list the stored sessions,
+	// read the distilled memories, and run a distill on request. Nothing
+	// distills without the explicit call.
+	r.Get("/api/sessions", dashH.HandleSessions)
+	r.Get("/api/sessions/memories", dashH.HandleSessionMemories)
+	r.Post("/api/sessions/distill", dashH.HandleDistillSessions)
+
 	// Token saver testing benches & filter catalog
 	r.Get("/api/tokensaver/rtk/filters", dashH.HandleGetRTKFilters)
 	r.Post("/api/tokensaver/rtk/test", dashH.HandleTestRTK)
