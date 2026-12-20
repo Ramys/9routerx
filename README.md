@@ -102,7 +102,7 @@ Cline, Cursor and Roo Code take the same base URL (`http://127.0.0.1:20128/v1`) 
 
 | Capability | What it does | Guide |
 | :--- | :--- | :--- |
-| Combo routing and failover | Ordered model chains with <!-- GEN:PROVIDERCOUNT comboStrategies -->13<!-- /GEN --> strategy options (fallback, round-robin, sticky TTL, fusion, quota-aware and more), health probes and a circuit breaker | [Combos](https://9routerx.yanstd.dev/combos.html), [Failover](https://9routerx.yanstd.dev/failover-rate-limits.html) |
+| Combo routing and failover | Ordered model chains with <!-- GEN:PROVIDERCOUNT comboStrategies -->16<!-- /GEN --> strategy options (fallback, round-robin, sticky TTL, fusion, quota-aware and more), health probes and a circuit breaker | [Combos](https://9routerx.yanstd.dev/combos.html), [Failover](https://9routerx.yanstd.dev/failover-rate-limits.html) |
 | Token Saver | RTK tool-output compression, 50+ per-tool filters, GCF headroom, context squeezing and output-style directives | [Token Saver](https://9routerx.yanstd.dev/token-saver.html) |
 | Reversible compaction | Parks oversized payloads under a `[9rx-ref:<id>]` marker the model can recall with `get_original_context` | [Reversible Compaction](https://9routerx.yanstd.dev/reversible-compaction.html) |
 | Per-key governance | Daily USD cutoffs checked at request start, rate limits, CIDR allowlists, per-key system prompts, plan templates | [Governance](https://9routerx.yanstd.dev/governance.html), [Plans](https://9routerx.yanstd.dev/advanced-features.html) |

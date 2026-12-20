@@ -822,6 +822,8 @@ func (h *ChatHandler) routeComboModels(ctx context.Context, body []byte, comboMo
 		return ctx, h.applyLKGPRouting(ctx, comboModels)
 	case "complexity":
 		return ctx, h.applyComplexityRouting(body, comboModels)
+	case "freefirst", "freeexpiring", "freecheapest":
+		return ctx, h.applyFreeFamilyRouting(strategy, comboModels)
 	}
 	ordered = h.applyComboStrategy(strategy, comboModels, comboName, stickyLimit, detectNewTurn(body))
 	return ctx, ordered
