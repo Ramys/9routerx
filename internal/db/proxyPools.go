@@ -38,12 +38,12 @@ type ProxyPool struct {
 }
 
 // nextIndex advances the shared cursor when there is one, so reading a fresh
-// row does not reset rotation.
+// row does not reset rotation. Zero-based: the first pick is element 0.
 func (p *ProxyPool) nextIndex() uint64 {
 	if p.rotation != nil {
-		return p.rotation.Add(1)
+		return p.rotation.Add(1) - 1
 	}
-	return atomic.AddUint64(&p.index, 1)
+	return atomic.AddUint64(&p.index, 1) - 1
 }
 
 // IsEdgeRelay reports whether a pool is an edge relay (vercel/cloudflare/deno/
