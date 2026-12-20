@@ -31,6 +31,7 @@ type ProxyPool struct {
 	// rotation after repeated failures. Never persisted as a struct field.
 	DisabledURLs map[string]bool `json:"-"`
 	index        uint64          // atomic counter for round-robin
+	probeIndex   uint64          // atomic counter for dashboard probes
 	// rotation is the shared round-robin cursor when this pool came from
 	// GetProxyPool. Pools built elsewhere (tests, fixtures) fall back to index.
 	rotation *atomic.Uint64
@@ -210,6 +211,15 @@ func (p *ProxyPool) UsableURLs() []string {
 		}
 	}
 	return out
+}
+
+func (p *ProxyPool) NextProbeURL() string {
+	usable := p.UsableURLs()
+	if len(usable) == 0 {
+		return ""
+	}
+	idx := atomic.AddUint64(&p.probeIndex, 1) - 1
+	return usable[idx%uint64(len(usable))]
 }
 
 // NextUsableURL rotates over UsableURLs with NextURL's strategy semantics. It

@@ -1153,3 +1153,35 @@ func TestGetCustomModels_NilAndNonObjectCaps(t *testing.T) {
 		t.Errorf("a non-object caps block should keep the declared output, got %+v", cm)
 	}
 }
+
+// A dashboard "test" must not consume a slot of the rotation the data plane
+// uses: the probe has its own cursor.
+func TestNextProbeURL_DoesNotAdvanceRotation(t *testing.T) {
+	pool := &ProxyPool{URLs: []string{"http://a:8080", "http://b:8080", "http://c:8080"}}
+	twin := &ProxyPool{URLs: []string{"http://a:8080", "http://b:8080", "http://c:8080"}}
+	_ = pool.NextURL()
+	_ = twin.NextURL()
+
+	for range 2 {
+		if got := pool.NextProbeURL(); got == "" {
+			t.Fatal("probe returned no url")
+		}
+	}
+
+	if got, want := pool.NextURL(), twin.NextURL(); got != want {
+		t.Fatalf("production rotation after probes = %q, want %q (probe advanced it)", got, want)
+	}
+}
+
+// The probe still avoids URLs the health sweeper disabled.
+func TestNextProbeURL_SkipsDisabled(t *testing.T) {
+	pool := &ProxyPool{
+		URLs:         []string{"http://a:8080", "http://b:8080"},
+		DisabledURLs: map[string]bool{"http://a:8080": true},
+	}
+	for range 4 {
+		if got := pool.NextProbeURL(); got != "http://b:8080" {
+			t.Fatalf("probe = %q, want the only usable url", got)
+		}
+	}
+}
