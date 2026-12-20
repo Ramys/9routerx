@@ -843,6 +843,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// Usage dashboard reads, so the ceiling and the dashboard cannot disagree
 	// about what a key has spent.
 	rateLimiter.SetBudgetReader(repo)
+	rateLimiter.SetBudgetConnections(repo)
 	// The fallback itself is read per request, so an operator can raise or drop
 	// a global default without a restart. Only the window, which the live
 	// windows already depend on, is pinned at boot.
