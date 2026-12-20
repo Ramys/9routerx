@@ -1153,3 +1153,26 @@ func TestGetCustomModels_NilAndNonObjectCaps(t *testing.T) {
 		t.Errorf("a non-object caps block should keep the declared output, got %+v", cm)
 	}
 }
+
+// A random-strategy pool must stay random when some URLs are disabled; the
+// filtered path used to fall back to strict round-robin. Round-robin over two
+// usable URLs never repeats back-to-back, a random pick does so almost surely.
+func TestNextUsableURL_KeepsRandomStrategy(t *testing.T) {
+	pool := &ProxyPool{
+		Strategy:     "random",
+		URLs:         []string{"http://a:8080", "http://b:8080", "http://c:8080"},
+		DisabledURLs: map[string]bool{"http://c:8080": true},
+	}
+	prev := ""
+	for range 100 {
+		got := pool.NextUsableURL()
+		if got == "http://c:8080" {
+			t.Fatal("returned a disabled url")
+		}
+		if got == prev {
+			return
+		}
+		prev = got
+	}
+	t.Fatal("random strategy with a disabled url behaved like round-robin: no back-to-back repeat in 100 draws")
+}
