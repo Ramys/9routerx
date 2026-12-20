@@ -187,7 +187,7 @@ func (p *ProxyPool) NextURL() string {
 	if len(p.URLs) == 0 {
 		return ""
 	}
-	if p.Strategy == "random" {
+	if normalizePoolStrategy(p.Strategy) == "random" {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(p.URLs))))
 		if err == nil {
 			return p.URLs[n.Int64()]
@@ -437,13 +437,20 @@ func poolPayloadHasUsableURL(proxyURL string, urls []string, health map[string]p
 	return false
 }
 
+// normalizePoolStrategy canonicalizes a saved strategy value. IsProxyPoolRotation
+// accepts mixed case and spaces, so NextURL must read the value the same way or
+// a pool rotates but never randomizes.
+func normalizePoolStrategy(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
 // IsProxyPoolRotation reports whether a saved value means "rotate across the
 // active pools". Only the two values the provider card offers are accepted: it
 // writes exactly `round-robin` and `random`. `sticky` is deliberately not
 // accepted — it is a connection-rotation value, and taking it here used to
 // serve round-robin, promising an affinity this rotation does not keep.
 func IsProxyPoolRotation(s string) bool {
-	switch strings.ToLower(strings.TrimSpace(s)) {
+	switch normalizePoolStrategy(s) {
 	case "round-robin", "roundrobin", "random":
 		return true
 	}
