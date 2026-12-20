@@ -303,7 +303,8 @@ func ProvideServer(p ServerParams) *http.Server {
 					}
 					err = server.Serve(ln)
 				case handoff.Active():
-					ln, lerr := net.Listen("tcp", addr)
+					var lc net.ListenConfig
+					ln, lerr := lc.Listen(context.Background(), "tcp", addr)
 					if lerr != nil {
 						log.Fatalf("Server failed: %v", lerr)
 					}

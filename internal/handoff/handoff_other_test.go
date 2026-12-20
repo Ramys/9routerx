@@ -4,6 +4,7 @@
 package handoff
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -18,13 +19,13 @@ func TestStubIsOffAndSaysSo(t *testing.T) {
 	if Active() {
 		t.Fatal("Active must stay false where the handoff is unsupported")
 	}
-	if _, err := Open(t.TempDir(), "/apps/9routerx"); err != ErrUnsupported {
+	if _, err := Open(t.TempDir(), "/apps/9routerx"); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("Open = %v", err)
 	}
 	if got, err := Take(t.TempDir(), "/apps/9routerx", Hello{PID: 1}, time.Second); got != nil || err != nil {
 		t.Fatalf("Take = %v, %v", got, err)
 	}
-	if err := Hold(nil); err != ErrUnsupported {
+	if err := Hold(nil); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("Hold = %v", err)
 	}
 	if ServeListener() != nil || Held() {

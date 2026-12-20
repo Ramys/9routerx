@@ -49,14 +49,14 @@ func sockDir() (string, error) {
 		if len(filepath.Join(tmp, "s")) <= sockRoom {
 			break
 		}
-		os.RemoveAll(tmp)
+		_ = os.RemoveAll(tmp)
 		tmp, err = "", fmt.Errorf("no folder with room for a socket's path (%s)", os.TempDir())
 	}
 	if err != nil {
 		return "", err
 	}
 	if err := os.Chmod(tmp, 0o700); err != nil {
-		os.RemoveAll(tmp)
+		_ = os.RemoveAll(tmp)
 		return "", err
 	}
 	return tmp, nil
@@ -72,7 +72,7 @@ func Open(dir, exe string) (*Offer, error) {
 	sock := filepath.Join(tmp, "s")
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 	if err != nil {
-		os.RemoveAll(tmp)
+		_ = os.RemoveAll(tmp)
 		return nil, err
 	}
 	o := &Offer{dir: tmp, pointer: filepath.Join(dir, pointerName), ln: ln}
@@ -83,7 +83,7 @@ func Open(dir, exe string) (*Offer, error) {
 		return nil, err
 	}
 	if err := os.Rename(part, o.pointer); err != nil {
-		os.Remove(part)
+		_ = os.Remove(part)
 		o.Close()
 		return nil, err
 	}
@@ -102,11 +102,11 @@ func (o *Offer) Close() {
 	if b, err := os.ReadFile(o.pointer); err == nil {
 		var p pointer
 		if json.Unmarshal(b, &p) == nil && p.PID == os.Getpid() {
-			os.Remove(o.pointer)
+			_ = os.Remove(o.pointer)
 		}
 	}
-	o.ln.Close()
-	os.RemoveAll(o.dir)
+	_ = o.ln.Close()
+	_ = os.RemoveAll(o.dir)
 }
 
 // Withdraw removes the pointer, so no later process takes the Offer, and stops
@@ -115,10 +115,10 @@ func (o *Offer) Withdraw() {
 	if b, err := os.ReadFile(o.pointer); err == nil {
 		var p pointer
 		if json.Unmarshal(b, &p) == nil && p.PID == os.Getpid() {
-			os.Remove(o.pointer)
+			_ = os.Remove(o.pointer)
 		}
 	}
-	o.ln.Close()
+	_ = o.ln.Close()
 }
 
 // Conn is the new process, connected to an Offer.
@@ -130,7 +130,7 @@ type Conn struct {
 
 // Accept waits for the new process to connect and say hello, until ctx ends.
 func (o *Offer) Accept(ctx context.Context) (*Conn, error) {
-	stop := context.AfterFunc(ctx, func() { o.ln.SetDeadline(time.Now()) })
+	stop := context.AfterFunc(ctx, func() { _ = o.ln.SetDeadline(time.Now()) })
 	defer stop()
 	for {
 		c, err := o.ln.AcceptUnix()
@@ -141,18 +141,18 @@ func (o *Offer) Accept(ctx context.Context) (*Conn, error) {
 			return nil, err
 		}
 		if !ownUser(c) {
-			c.Close()
+			_ = c.Close()
 			continue
 		}
-		c.SetReadDeadline(time.Now().Add(10 * time.Second))
+		_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
 		r := bufio.NewReader(c)
 		line, err := r.ReadBytes('\n')
 		var h Hello
 		if err != nil || json.Unmarshal(line, &h) != nil || h.PID <= 0 {
-			c.Close()
+			_ = c.Close()
 			continue
 		}
-		c.SetReadDeadline(time.Time{})
+		_ = c.SetReadDeadline(time.Time{})
 		return &Conn{c: c, r: r, Hello: h}, nil
 	}
 }
@@ -188,7 +188,7 @@ func (c *Conn) Give(f *os.File, m Meta) error {
 // serves on the socket given. An error is the new one gone or not ready in
 // time: the socket is then still this one's to serve.
 func (c *Conn) AwaitAck(timeout time.Duration) error {
-	c.c.SetReadDeadline(time.Now().Add(timeout))
+	_ = c.c.SetReadDeadline(time.Now().Add(timeout))
 	line, err := c.r.ReadString('\n')
 	if err != nil {
 		return fmt.Errorf("the new process didn't say it serves: %w", err)
@@ -200,7 +200,7 @@ func (c *Conn) AwaitAck(timeout time.Duration) error {
 }
 
 // Close ends the connection; the new process reads it as the one before gone.
-func (c *Conn) Close() { c.c.Close() }
+func (c *Conn) Close() { _ = c.c.Close() }
 
 // Taken is the socket handed over, with its Meta.
 type Taken struct {
@@ -221,16 +221,17 @@ func Take(dir, exe string, hello Hello, timeout time.Duration) (*Taken, error) {
 		return nil, nil
 	}
 	deadline := time.Now().Add(timeout)
-	c, err := net.DialTimeout("unix", p.Sock, timeout)
+	d := net.Dialer{Timeout: timeout}
+	c, err := d.DialContext(context.Background(), "unix", p.Sock)
 	if err != nil {
 		return nil, err
 	}
 	uc := c.(*net.UnixConn)
 	fail := func(err error) (*Taken, error) {
-		uc.Close()
+		_ = uc.Close()
 		return nil, err
 	}
-	uc.SetDeadline(deadline)
+	_ = uc.SetDeadline(deadline)
 	b, _ := json.Marshal(hello)
 	if _, err := uc.Write(append(b, '\n')); err != nil {
 		return fail(err)
@@ -250,21 +251,21 @@ func Take(dir, exe string, hello Hello, timeout time.Duration) (*Taken, error) {
 		return fail(errors.New("no socket came with the handover"))
 	}
 	for _, fd := range fds[1:] {
-		unix.Close(fd)
+		_ = unix.Close(fd)
 	}
 	unix.CloseOnExec(fds[0])
 	var m Meta
 	if json.Unmarshal([]byte(strings.TrimSpace(string(buf[:n]))), &m) != nil {
-		unix.Close(fds[0])
+		_ = unix.Close(fds[0])
 		return fail(errors.New("the handover's details didn't parse"))
 	}
 	f := os.NewFile(uintptr(fds[0]), "gateway")
 	ln, err := net.FileListener(f) // a copy of its own; f is let go
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		return fail(err)
 	}
-	uc.SetDeadline(time.Time{})
+	_ = uc.SetDeadline(time.Time{})
 	return &Taken{Listener: ln, Meta: m, c: uc}, nil
 }
 
@@ -285,7 +286,7 @@ func takeFromEnv() (*Taken, error) {
 		return nil, errors.New("LISTEN_FDS is set but fd 3 is not open")
 	}
 	ln, err := net.FileListener(f)
-	f.Close()
+	_ = f.Close()
 	if err != nil {
 		return nil, fmt.Errorf("LISTEN_FDS fd 3: %w", err)
 	}
@@ -297,16 +298,16 @@ func (t *Taken) Ack() error {
 	if t.c == nil {
 		return nil // inherited through LISTEN_FDS: no one to answer
 	}
-	t.c.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = t.c.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	_, err := t.c.Write([]byte(ackLine))
-	t.c.Close()
+	_ = t.c.Close()
 	return err
 }
 
 // Close drops the connection without an ack: the process before keeps serving.
 func (t *Taken) Close() {
 	if t.c != nil {
-		t.c.Close()
+		_ = t.c.Close()
 	}
 }
 
@@ -318,7 +319,7 @@ func ownUser(c *net.UnixConn) bool {
 		return false
 	}
 	uid := -1
-	raw.Control(func(fd uintptr) { uid = peerUID(int(fd)) })
+	_ = raw.Control(func(fd uintptr) { uid = peerUID(int(fd)) })
 	return uid == os.Getuid()
 }
 
@@ -366,7 +367,7 @@ func Hold(ln net.Listener) error {
 	heldMu.Lock()
 	defer heldMu.Unlock()
 	if heldFile != nil {
-		heldFile.Close()
+		_ = heldFile.Close()
 	}
 	heldFile, heldAddr = f, ln.Addr().String()
 	return nil
@@ -384,7 +385,7 @@ func CloseHeld() {
 	heldMu.Lock()
 	defer heldMu.Unlock()
 	if heldFile != nil {
-		heldFile.Close()
+		_ = heldFile.Close()
 		heldFile = nil
 	}
 }
@@ -422,7 +423,7 @@ func HandOver(dir string, spawn func()) error {
 	if err := c.AwaitAck(10 * time.Second); err != nil {
 		return err
 	}
-	f.Close()
+	_ = f.Close()
 	log.Printf("handoff: the new process serves on %s", addr)
 	return nil
 }
