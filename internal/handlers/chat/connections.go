@@ -903,6 +903,16 @@ func (h *ChatHandler) getProviderConfig(provider string, connData *ConnectionDat
 	return h.applyProviderOverrides(provider, resolvedCfg), nil
 }
 
+// relayURLFor makes the relay decision once per request. The provider config
+// (egress label, noProxy) and the client (actual dial) both ask here, so they
+// cannot name different relays and the pool cursor advances once per request.
+func (h *ChatHandler) relayURLFor(connData *ConnectionData, pool *db.ProxyPool) string {
+	if connData.ResolvedRelayURL == "" {
+		connData.ResolvedRelayURL = pool.NextUsableURL()
+	}
+	return connData.ResolvedRelayURL
+}
+
 // resolveEdgeRelay returns the edge relay an assigned pool puts in front of a
 // connection, plus the pool's noProxy list. An inactive or non-relay pool
 // answers "", which leaves the request direct.
@@ -910,7 +920,7 @@ func (h *ChatHandler) resolveEdgeRelay(connData *ConnectionData) (relayURL, noPr
 	if connData.ProxyPoolID != "" && h.Repo != nil {
 		if pool, err := h.Repo.GetProxyPool(connData.ProxyPoolID); err == nil && pool != nil && pool.IsActive {
 			if pool.IsEdgeRelay() {
-				relayURL = pool.NextURL()
+				relayURL = h.relayURLFor(connData, pool)
 				noProxy = pool.NoProxy
 				logProxyOnce(connData.ProxyPoolID, relayURL, pool.Type)
 			}
