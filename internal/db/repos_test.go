@@ -1185,3 +1185,20 @@ func TestNextProbeURL_SkipsDisabled(t *testing.T) {
 		}
 	}
 }
+
+// IsProxyPoolRotation accepts mixed case and surrounding spaces, so NextURL
+// must read the strategy the same way: otherwise the pool rotates but never
+// randomizes. Round-robin with two URLs strictly alternates and never repeats
+// back-to-back; a random pick does so almost surely within 100 draws.
+func TestNextURL_NormalizesRandomStrategy(t *testing.T) {
+	pool := &ProxyPool{Strategy: " Random ", URLs: []string{"http://a:8080", "http://b:8080"}}
+	prev := ""
+	for range 100 {
+		got := pool.NextURL()
+		if got == prev {
+			return
+		}
+		prev = got
+	}
+	t.Fatal("strategy \" Random \" behaved like round-robin: no back-to-back repeat in 100 draws")
+}
