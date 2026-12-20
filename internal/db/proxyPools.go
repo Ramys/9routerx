@@ -348,7 +348,12 @@ func (r *Repo) ActivePoolIDs() []string {
 	if cached, ok := r.activePoolIDs.Load().(*[]string); ok && cached != nil {
 		return *cached
 	}
-	ids := r.queryActivePoolIDs()
+	ids, ok := r.queryActivePoolIDs()
+	if !ok {
+		// Jangan cache kegagalan: satu error iterasi transient tidak boleh
+		// mengunci daftar pool kosong sampai ada invalidasi.
+		return ids
+	}
 	r.activePoolIDs.Store(&ids)
 	return ids
 }
@@ -356,12 +361,12 @@ func (r *Repo) ActivePoolIDs() []string {
 // queryActivePoolIDs reads the candidate list straight from the table. The
 // filter runs in SQL and the payload decodes into a typed struct, so a database
 // holding many pools does not pay for rows rotation can never pick.
-func (r *Repo) queryActivePoolIDs() []string {
+func (r *Repo) queryActivePoolIDs() ([]string, bool) {
 	rows, err := r.db.Query(`SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var ids []string
 	for rows.Next() {
@@ -380,7 +385,10 @@ func (r *Repo) queryActivePoolIDs() []string {
 			ids = append(ids, id)
 		}
 	}
-	return ids
+	if err := rows.Err(); err != nil {
+		return nil, false // jangan cache daftar parsial saat iterasi gagal di tengah
+	}
+	return ids, true
 }
 
 // poolPayloadHasURL reports whether a pool carries at least one URL. A pool
