@@ -386,13 +386,14 @@ func (r *Repo) queryActivePoolIDs() ([]string, bool) {
 			continue
 		}
 		var payload struct {
-			ProxyURL string   `json:"proxyUrl"`
-			URLs     []string `json:"urls"`
+			ProxyURL string                     `json:"proxyUrl"`
+			URLs     []string                   `json:"urls"`
+			Health   map[string]poolHealthEntry `json:"health"`
 		}
 		if err := json.Unmarshal([]byte(data), &payload); err != nil {
 			continue
 		}
-		if poolPayloadHasURL(payload.ProxyURL, payload.URLs) {
+		if poolPayloadHasUsableURL(payload.ProxyURL, payload.URLs, payload.Health) {
 			ids = append(ids, id)
 		}
 	}
@@ -402,15 +403,24 @@ func (r *Repo) queryActivePoolIDs() ([]string, bool) {
 	return ids, true
 }
 
-// poolPayloadHasURL reports whether a pool carries at least one URL. A pool
-// without one cannot serve a request, so rotation must not select it — that
-// would hand a share of the traffic to a pool the resolver then refuses.
-func poolPayloadHasURL(proxyURL string, urls []string) bool {
-	if strings.TrimSpace(proxyURL) != "" {
-		return true
+// poolHealthEntry is data.health's per-URL record, as far as rotation cares.
+type poolHealthEntry struct {
+	Disabled bool `json:"disabled"`
+}
+
+// poolPayloadHasUsableURL reports whether a pool carries at least one URL the
+// health sweeper has not disabled. A pool whose every URL is parked cannot
+// serve a request, so rotation must not select it — that would hand a share of
+// the traffic to a pool the resolver then refuses.
+func poolPayloadHasUsableURL(proxyURL string, urls []string, health map[string]poolHealthEntry) bool {
+	// Mirror GetProxyPool's precedence: urls wins, proxyUrl is the legacy
+	// single-URL fallback. A stale proxyUrl must not keep an all-disabled
+	// pool in rotation.
+	if len(urls) == 0 {
+		urls = []string{proxyURL}
 	}
 	for _, u := range urls {
-		if strings.TrimSpace(u) != "" {
+		if u = strings.TrimSpace(u); u != "" && !health[u].Disabled {
 			return true
 		}
 	}
