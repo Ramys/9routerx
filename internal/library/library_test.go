@@ -13,6 +13,9 @@ import (
 func testStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	home := t.TempDir()
+	// crush and opencode honour $XDG_CONFIG_HOME, which the CI runner sets:
+	// pin it under the temp home so no other test's file leaks in.
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	return Open(Path(home)), home
 }
 

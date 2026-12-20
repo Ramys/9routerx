@@ -3,6 +3,7 @@ package clientconfig
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,10 @@ func TestMCPServersReachTheClientsThatCarryThem(t *testing.T) {
 	for _, tool := range []string{"crush", "opencode"} {
 		t.Run(tool, func(t *testing.T) {
 			home := t.TempDir()
+			// xdgConfigHome honours $XDG_CONFIG_HOME, which the CI runner has
+			// set: pin it under the temp home or the test reads another test's
+			// leftover file.
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 			a, err := Resolve(tool)
 			if err != nil {
 				t.Fatal(err)
@@ -63,6 +68,7 @@ func TestMCPServersReachTheClientsThatCarryThem(t *testing.T) {
 // definition the adapters write exactly what they wrote before, no MCP section.
 func TestMCPServersEmptyChangesNothing(t *testing.T) {
 	home := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	a, err := Resolve("crush")
 	if err != nil {
 		t.Fatal(err)
