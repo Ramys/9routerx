@@ -46,8 +46,8 @@ func TestOpenCodeZenIsListedForQuotaTracking(t *testing.T) {
 // shape; the registry default would dial the real provider.
 func TestOpenCodeZenQuotaParsesProviderShape(t *testing.T) {
 	usage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/zen/v1/usage" {
-			t.Errorf("usage path = %q, want /zen/v1/usage", r.URL.Path)
+		if r.URL.Path != "/zen/go/v1/usage" {
+			t.Errorf("usage path = %q, want /zen/go/v1/usage", r.URL.Path)
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer sk-zen" {
 			t.Errorf("usage auth = %q, want Bearer sk-zen", got)

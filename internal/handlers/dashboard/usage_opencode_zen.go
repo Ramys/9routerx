@@ -27,16 +27,28 @@ var (
 	openCodeZenUsageURLFor = zenUsageURLFromBase
 )
 
-// zenUsageURLFromBase maps ".../zen/v1/chat/completions" to ".../zen/v1/usage",
-// where the same key reports its quotas.
+// zenUsageURLFromBase maps ".../zen/v1/chat/completions" to
+// ".../zen/go/v1/usage", where the same key reports its quotas.
+//
+// The Go gateway serves usage on the /zen/go/v1 route: /zen/v1/usage answers
+// 404, so a connection whose base URL still names the old path would show
+// "usage API error (404)" in the quota tracker while its chat traffic worked.
 func zenUsageURLFromBase(baseURL string) string {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	trimmed := false
 	for _, suffix := range []string{"/chat/completions", "/responses", "/messages"} {
-		if trimmed := strings.TrimSuffix(base, suffix); trimmed != base {
-			return trimmed + "/usage"
+		if cut := strings.TrimSuffix(base, suffix); cut != base {
+			base, trimmed = cut, true
+			break
 		}
 	}
-	return ""
+	if !trimmed {
+		return ""
+	}
+	if strings.HasSuffix(base, "/zen/v1") {
+		base = strings.TrimSuffix(base, "/zen/v1") + "/zen/go/v1"
+	}
+	return base + "/usage"
 }
 
 var openCodeZenQuotaNames = []struct {

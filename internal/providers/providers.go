@@ -765,7 +765,7 @@ var KnownProviders = map[string]ProviderConfig{
 		BaseURL:      "https://opencode.ai/zen/v1/chat/completions",
 		AuthHeader:   "Authorization",
 		AuthScheme:   "bearer",
-		UsageURL:     "https://opencode.ai/zen/v1/usage",
+		UsageURL:     "https://opencode.ai/zen/go/v1/usage",
 		SystemoneURL: "https://opencode.ai/zen/v1/systemone",
 		StaticHeaders: map[string]string{
 			"x-opencode-client": "desktop",
