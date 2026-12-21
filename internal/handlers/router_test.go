@@ -171,6 +171,37 @@ func TestSetupServerRouter_PprofAuthenticated(t *testing.T) {
 	}
 }
 
+func TestSetupServerRouter_MetricsHasBootstrapGauges(t *testing.T) {
+	t.Setenv("JWT_SECRET", "router-test-secret")
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	r := chi.NewRouter()
+	SetupServerRouter(r, db.NewRepo(database), nil)
+
+	token, err := auth.Sign("router-test-secret", time.Now())
+	if err != nil {
+		t.Fatalf("sign session token: %v", err)
+	}
+	req := httptest.NewRequest("GET", "/api/metrics", nil)
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /api/metrics = %d, want 200 (body %q)", w.Code, w.Body.String())
+	}
+	// A registry with no child yet renders an empty body. Operators scraping
+	// from process start must still see that the process is alive and which
+	// build it is, so both gauges are registered before the first request.
+	body := w.Body.String()
+	for _, want := range []string{"routerx_uptime_seconds", `routerx_build_info{version="`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/api/metrics body is missing %q:\n%s", want, body)
+		}
+	}
+}
+
 func TestSetupServerRouter_PprofDisabledByDefault(t *testing.T) {
 	t.Setenv("PPROF_ENABLED", "false")
 	t.Setenv("JWT_SECRET", "router-test-secret")
