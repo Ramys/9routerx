@@ -151,3 +151,38 @@ func TestRelayURLSkipsDisabledURL(t *testing.T) {
 		t.Fatalf("client relay differs from config relay %q", cfgURL)
 	}
 }
+
+// An assigned edge-relay pool with no usable URL must not fall back to the
+// legacy per-connection relay: the client refuses to go direct, so the config
+// would name a relay the request never uses.
+func TestEdgeRelayWithoutUsableURLDoesNotFallBack(t *testing.T) {
+	repo := poolRotationDB(t, `{}`)
+	urls := []string{"https://relay-a.vercel.app/relay", "https://relay-b.vercel.app/relay"}
+	id := relayPool(t, repo, urls...)
+	health := map[string]any{}
+	for _, u := range urls {
+		health[u] = map[string]any{"disabled": true}
+	}
+	if err := repo.UpdateProxyPool(id, map[string]any{"health": health}); err != nil {
+		t.Fatalf("disable relay urls: %v", err)
+	}
+	h := NewChatHandler(repo)
+
+	connData := &ConnectionData{
+		ProxyPoolID: id,
+		ProviderSpecificData: map[string]any{
+			"vercelRelayUrl":    "https://connection-relay.example/relay",
+			"connectionNoProxy": "connection.example",
+		},
+	}
+	cfgURL, noProxy := h.resolveEdgeRelay(connData)
+	if cfgURL != "" {
+		t.Fatalf("config fell back to %q despite an assigned relay pool", cfgURL)
+	}
+	if noProxy != "" {
+		t.Fatalf("config kept a fallback noProxy %q", noProxy)
+	}
+	if _, err := h.getClientForConnection(connData); err == nil {
+		t.Fatal("client accepted an assigned relay pool with no usable url")
+	}
+}

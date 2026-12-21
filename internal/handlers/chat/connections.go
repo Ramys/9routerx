@@ -917,16 +917,18 @@ func (h *ChatHandler) relayURLFor(connData *ConnectionData, pool *db.ProxyPool) 
 // connection, plus the pool's noProxy list. An inactive or non-relay pool
 // answers "", which leaves the request direct.
 func (h *ChatHandler) resolveEdgeRelay(connData *ConnectionData) (relayURL, noProxy string) {
+	poolEdge := false
 	if connData.ProxyPoolID != "" && h.Repo != nil {
 		if pool, err := h.Repo.GetProxyPool(connData.ProxyPoolID); err == nil && pool != nil && pool.IsActive {
 			if pool.IsEdgeRelay() {
+				poolEdge = true
 				relayURL = h.relayURLFor(connData, pool)
 				noProxy = pool.NoProxy
 				logProxyOnce(connData.ProxyPoolID, relayURL, pool.Type)
 			}
 		}
 	}
-	if relayURL == "" && connData.ProviderSpecificData != nil {
+	if !poolEdge && connData.ProviderSpecificData != nil {
 		if u, ok := connData.ProviderSpecificData["vercelRelayUrl"].(string); ok && u != "" {
 			relayURL = u
 			if np, ok := connData.ProviderSpecificData["connectionNoProxy"].(string); ok {
