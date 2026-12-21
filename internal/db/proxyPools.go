@@ -32,18 +32,36 @@ type ProxyPool struct {
 	DisabledURLs map[string]bool `json:"-"`
 	index        uint64          // atomic counter for round-robin
 	probeIndex   uint64          // atomic counter for dashboard probes
-	// rotation is the shared round-robin cursor when this pool came from
-	// GetProxyPool. Pools built elsewhere (tests, fixtures) fall back to index.
-	rotation *atomic.Uint64
+	// rotation is the shared cursor pair when this pool came from
+	// GetProxyPool. Pools built elsewhere (tests, fixtures) fall back to the
+	// per-value counters above. Probe and production cursors are separate so a
+	// dashboard probe never consumes a production rotation slot.
+	rotation *poolRotation
+}
+
+// poolRotation is the per-database, per-pool cursor pair. One entry lives in
+// proxyPoolRotations for the life of the pool row.
+type poolRotation struct {
+	next  atomic.Uint64
+	probe atomic.Uint64
 }
 
 // nextIndex advances the shared cursor when there is one, so reading a fresh
 // row does not reset rotation. Zero-based: the first pick is element 0.
 func (p *ProxyPool) nextIndex() uint64 {
 	if p.rotation != nil {
-		return p.rotation.Add(1) - 1
+		return p.rotation.next.Add(1) - 1
 	}
 	return atomic.AddUint64(&p.index, 1) - 1
+}
+
+// nextProbeIndex is nextIndex for dashboard probes: same sharing across fresh
+// reads, its own cursor.
+func (p *ProxyPool) nextProbeIndex() uint64 {
+	if p.rotation != nil {
+		return p.rotation.probe.Add(1) - 1
+	}
+	return atomic.AddUint64(&p.probeIndex, 1) - 1
 }
 
 // IsEdgeRelay reports whether a pool is an edge relay (vercel/cloudflare/deno/
@@ -176,8 +194,8 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 
 	// Rotation state is shared per database and pool; the pool value itself is
 	// always the row just read, so an external writer is visible immediately.
-	cursor, _ := proxyPoolRotations.LoadOrStore(poolRotationKey{db: r.db, poolID: poolID}, new(atomic.Uint64))
-	pool.rotation = cursor.(*atomic.Uint64)
+	cursor, _ := proxyPoolRotations.LoadOrStore(poolRotationKey{db: r.db, poolID: poolID}, new(poolRotation))
+	pool.rotation = cursor.(*poolRotation)
 	return pool, nil
 }
 
@@ -218,7 +236,7 @@ func (p *ProxyPool) NextProbeURL() string {
 	if len(usable) == 0 {
 		return ""
 	}
-	idx := atomic.AddUint64(&p.probeIndex, 1) - 1
+	idx := p.nextProbeIndex()
 	return usable[idx%uint64(len(usable))]
 }
 

@@ -271,3 +271,36 @@ func TestGetProxyPool_KeepsRotationAcrossReads(t *testing.T) {
 		}
 	}
 }
+
+// The dashboard reads a fresh pool row per probe; its cursor must survive that
+// read like the production cursor does, or every probe tests the first URL.
+func TestGetProxyPool_ProbeCursorSurvivesReads(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	proxyPoolsTable(t, database)
+	repo := NewRepo(database)
+
+	pool, err := repo.InsertProxyPool(ProxyPoolData{Name: "p", ProxyURL: "http://a:8080", Type: "http"})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	id := pool["id"].(string)
+	if err := repo.UpdateProxyPool(id, map[string]any{"urls": []string{"http://a:8080", "http://b:8080"}}); err != nil {
+		t.Fatalf("set urls: %v", err)
+	}
+
+	first, err := repo.GetProxyPool(id)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got := first.NextProbeURL(); got != "http://a:8080" {
+		t.Fatalf("first probe = %q, want http://a:8080", got)
+	}
+	second, err := repo.GetProxyPool(id)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got := second.NextProbeURL(); got == "http://a:8080" {
+		t.Fatalf("probe cursor reset across reads: got %q again", got)
+	}
+}
