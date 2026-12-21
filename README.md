@@ -29,6 +29,8 @@ This repo is developed with a coding agent driven by SubQ Savant 1.4. Since Dece
 
 9RouterX is an open-source (MIT), self-hosted LLM gateway written in Go. One process serves OpenAI-compatible Chat Completions, Anthropic Messages, the Responses API, embeddings, model catalogs and Ollama-compatible chat on port `20128`, plus an MCP server and opt-in A2A routes. It is built for developers and small teams who run AI coding agents (Claude Code, Codex, Cursor, Cline, OpenCode and others) against more than one provider account. The registry holds <!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN --> built-in provider entries, and the static free catalog lists <!-- GEN:PROVIDERCOUNT freeModels -->245<!-- /GEN --> free models across <!-- GEN:PROVIDERCOUNT freeProviders -->37<!-- /GEN --> providers, including <!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN --> keyless models. The Svelte 5 dashboard and the SQLite database are embedded in the same binary.
 
+<img src="docs/demo/9routerx.gif" alt="9RouterX demo: terminal version and status output, provider list, request-log failover, per-key usage charts." width="760">
+
 9RouterX continues the Go port of [9Router](https://github.com/decolua/9router) and stays compatible with its SQLite data directory. It is an independent project, **not affiliated with 9Router, OpenRouter, LiteLLM or OmniRoute**. You are responsible for each provider's terms of service; use official APIs where they exist.
 
 ## Why 9RouterX
