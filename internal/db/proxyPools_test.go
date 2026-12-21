@@ -304,3 +304,26 @@ func TestGetProxyPool_ProbeCursorSurvivesReads(t *testing.T) {
 		t.Fatalf("probe cursor reset across reads: got %q again", got)
 	}
 }
+
+// The registry key must identify the database by weak identity: two keys built
+// from the same handle are equal (so rotation and deletion agree), yet the key
+// does not own the handle.
+func TestPoolRotationKeyUsesWeakDBIdentity(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	k1 := newPoolRotationKey(database, "pool-1")
+	k2 := newPoolRotationKey(database, "pool-1")
+	if k1 != k2 {
+		t.Fatal("keys for the same database and pool differ")
+	}
+	if k1.db.Value() != database {
+		t.Fatal("key lost the database while it is still alive")
+	}
+	proxyPoolRotations.Store(k1, new(poolRotation))
+	defer proxyPoolRotations.Delete(k1)
+	proxyPoolRotations.Delete(k2)
+	if _, ok := proxyPoolRotations.Load(k1); ok {
+		t.Fatal("deleting a key built from the same handle left the entry behind")
+	}
+}

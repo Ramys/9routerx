@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"9routerx/proxy/internal/handlerutil"
 )
@@ -115,13 +117,19 @@ func IsEdgeRelayURL(rawURL string) bool {
 	return strings.HasSuffix(strings.ToLower(u.Path), "/.netlify/functions/relay")
 }
 
-var proxyPoolRotations sync.Map // map[poolRotationKey]*atomic.Uint64
+var proxyPoolRotations sync.Map // map[poolRotationKey]*poolRotation
 
 // poolRotationKey scopes a rotation cursor to one database handle and pool.
 // Keyed by pool id alone, two databases holding the same id shared a cursor.
+// The database is held weakly: the registry must not keep a closed handle (and
+// its driver connections) alive for the life of the process.
 type poolRotationKey struct {
-	db     *sql.DB
+	db     weak.Pointer[sql.DB]
 	poolID string
+}
+
+func newPoolRotationKey(database *sql.DB, poolID string) poolRotationKey {
+	return poolRotationKey{db: weak.Make(database), poolID: poolID}
 }
 
 // invalidateActivePoolIDs drops this Repo's rotation candidate cache. It
@@ -194,7 +202,13 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 
 	// Rotation state is shared per database and pool; the pool value itself is
 	// always the row just read, so an external writer is visible immediately.
-	cursor, _ := proxyPoolRotations.LoadOrStore(poolRotationKey{db: r.db, poolID: poolID}, new(poolRotation))
+	key := newPoolRotationKey(r.db, poolID)
+	cursor, loaded := proxyPoolRotations.LoadOrStore(key, new(poolRotation))
+	if !loaded {
+		// Drop the entry when the database handle is collected. The cleanup
+		// argument holds only the weak key, so it cannot keep the handle alive.
+		runtime.AddCleanup(r.db, func(k poolRotationKey) { proxyPoolRotations.Delete(k) }, key)
+	}
 	pool.rotation = cursor.(*poolRotation)
 	return pool, nil
 }
@@ -483,7 +497,7 @@ func IsProxyPoolRotation(s string) bool {
 // DeleteProxyPool removes a proxy pool by id.
 func (r *Repo) DeleteProxyPool(id string) error {
 	_, err := r.db.Exec(`DELETE FROM proxyPools WHERE id = ?`, id)
-	proxyPoolRotations.Delete(poolRotationKey{db: r.db, poolID: id})
+	proxyPoolRotations.Delete(newPoolRotationKey(r.db, id))
 	r.invalidateActivePoolIDs()
 	return err
 }
