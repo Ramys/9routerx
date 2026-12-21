@@ -1163,16 +1163,24 @@ func TestNextUsableURL_KeepsRandomStrategy(t *testing.T) {
 		URLs:         []string{"http://a:8080", "http://b:8080", "http://c:8080"},
 		DisabledURLs: map[string]bool{"http://c:8080": true},
 	}
+	seen := map[string]bool{}
 	prev := ""
-	for range 100 {
+	repeated := false
+	for range 200 {
 		got := pool.NextUsableURL()
-		if got == "http://c:8080" {
-			t.Fatal("returned a disabled url")
+		if got != "http://a:8080" && got != "http://b:8080" {
+			t.Fatalf("returned %q, want one of the two usable urls", got)
 		}
+		seen[got] = true
 		if got == prev {
-			return
+			repeated = true
 		}
 		prev = got
 	}
-	t.Fatal("random strategy with a disabled url behaved like round-robin: no back-to-back repeat in 100 draws")
+	if len(seen) != 2 {
+		t.Fatalf("random strategy never selected both usable urls: %v", seen)
+	}
+	if !repeated {
+		t.Fatal("random strategy with a disabled url behaved like round-robin: no back-to-back repeat in 200 draws")
+	}
 }
