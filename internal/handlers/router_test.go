@@ -433,6 +433,49 @@ func TestSetupServerRouter_CLIToolsStatusIsADashboardRead(t *testing.T) {
 	}
 }
 
+// TestSetupServerRouter_TOTPRoutesAreLive guards the production route table:
+// the four TOTP endpoints must sit behind login (401 anonymous, never 404) and
+// the status read must answer for a signed-in session.
+func TestSetupServerRouter_TOTPRoutesAreLive(t *testing.T) {
+	t.Setenv("JWT_SECRET", "router-test-secret")
+
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	repo := db.NewRepo(database)
+	r := chi.NewRouter()
+	SetupServerRouter(r, repo, nil)
+
+	cases := []struct{ method, path string }{
+		{http.MethodGet, "/api/totp/status"},
+		{http.MethodPost, "/api/totp/enroll/start"},
+		{http.MethodPost, "/api/totp/enroll/verify"},
+		{http.MethodPost, "/api/totp/disable"},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("anonymous %s %s = %d, want 401 (registered behind login)", tc.method, tc.path, rec.Code)
+		}
+	}
+
+	token, err := auth.Sign("router-test-secret", time.Now())
+	if err != nil {
+		t.Fatalf("sign session token: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/totp/status", nil)
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("session GET /api/totp/status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "enabled") {
+		t.Errorf("expected TOTP status shape, got %s", rec.Body.String())
+	}
+}
+
 // TestSetupServerRouter_CLIToolsStatusAPIKeyAliasUnchanged keeps the unprefixed
 // /cli-tools/all-statuses alias on the API-key group, where external callers
 // expect it. Moving the /api/ alias out must not drag this one along.

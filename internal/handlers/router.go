@@ -408,6 +408,13 @@ func SetupDashboardRoutes(r chi.Router, repo *db.Repo, chatH *chat.ChatHandler) 
 	r.Get("/api/settings", dashH.HandleGetSettings)
 	r.Put("/api/settings", dashH.HandleUpdateSettings)
 	r.Patch("/api/settings", dashH.HandleUpdateSettings)
+
+	// Two-factor state for the signed-in dashboard user. Not admin-only:
+	// every scope may inspect its own factor, and enroll/disable verify it.
+	r.Get("/api/totp/status", dashH.HandleTOTPStatus)
+	r.Post("/api/totp/enroll/start", dashH.HandleTOTPEnrollStart)
+	r.Post("/api/totp/enroll/verify", dashH.HandleTOTPEnrollVerify)
+	r.Post("/api/totp/disable", dashH.HandleTOTPDisable)
 	r.Put("/api/settings/freemilk-toggle", dashH.HandleToggleFreeMilk)
 	r.Put("/settings", dashH.HandleUpdateSettings)
 	r.Patch("/settings", dashH.HandleUpdateSettings)
