@@ -277,6 +277,13 @@ func RegisterRoutes(r chi.Router, h *DashboardHandler) {
 		r.Get("/settings", h.HandleGetSettings)
 		r.Put("/settings", h.HandleUpdateSettings)
 		r.Patch("/settings", h.HandleUpdateSettings)
+
+		// Two-factor state for the signed-in dashboard user. Not admin-only:
+		// every scope may inspect its own factor, and enroll/disable verify it.
+		r.Get("/totp/status", h.HandleTOTPStatus)
+		r.Post("/totp/enroll/start", h.HandleTOTPEnrollStart)
+		r.Post("/totp/enroll/verify", h.HandleTOTPEnrollVerify)
+		r.Post("/totp/disable", h.HandleTOTPDisable)
 		r.Put("/settings/freemilk-toggle", h.HandleToggleFreeMilk)
 		// Update check (banner) — mirrors the real-server mount in
 		// SetupDashboardRoutes so a route added in one place cannot 404 in the other.
