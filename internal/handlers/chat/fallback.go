@@ -457,7 +457,10 @@ func (h *ChatHandler) handleAccountFallback(
 				excludeIDs = append(excludeIDs, connObj.ID)
 				continue
 			}
-			// Get current backoff level from this connection
+			// Get current backoff level from this connection. Read after the
+			// attempt on purpose: a concurrent request may have raised the
+			// level while this one was in flight, and the write below must
+			// build on the latest value, not on the snapshot taken before.
 			currentBackoffLevel := h.Repo.GetConnectionBackoffLevel(connObj.ID)
 			// Classify error to get dynamic cooldown; provider-scoped rules
 			// key off the canonical provider the request routed to.
