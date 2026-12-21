@@ -553,6 +553,9 @@ func sitemapLocation(path string) string {
 	return siteBaseURL + path
 }
 
+// indexNowKeyFile is the public IndexNow key served at /<key>.txt.
+const indexNowKeyFile = "e4ea216d1f3f5f6f122225b53b303e49.txt"
+
 func writeCrawlFiles(outDir string, builtAt time.Time) error {
 	var paths []string
 	if err := filepath.WalkDir(outDir, func(path string, entry fs.DirEntry, err error) error {
