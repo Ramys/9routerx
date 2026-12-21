@@ -51,6 +51,7 @@ func TestSeoClaimsAndCanonical(t *testing.T) {
 		"tg.html":               `<a href="https://t.me/aiclub_id">tg</a>`,
 		"logo-9routerx-128.png": "logo",
 		"llms.txt":              "# 9RouterX\n",
+		indexNowKeyFile:         indexNowKeyFile + "\n",
 	}
 	for name, body := range fixtures {
 		if err := os.WriteFile(filepath.Join(assets, name), []byte(body), 0o644); err != nil {
@@ -153,7 +154,7 @@ func TestFreeCountClaimsMatchCatalogSource(t *testing.T) {
 	if err := os.MkdirAll(assets, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"style.css": "body{}", "tg.html": "tg", "logo-9routerx-128.png": "logo", "llms.txt": "# x\n"} {
+	for name, body := range map[string]string{"style.css": "body{}", "tg.html": "tg", "logo-9routerx-128.png": "logo", "llms.txt": "# x\n", indexNowKeyFile: "key\n"} {
 		if err := os.WriteFile(filepath.Join(assets, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

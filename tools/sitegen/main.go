@@ -169,6 +169,13 @@ func generate(readmePath, assetsDir, outDir, repo string, stats heroStats) error
 		return err
 	}
 
+	// IndexNow key file: search engines fetch /<key>.txt to accept the URL
+	// notifications the deploy job sends after a release. Listed explicitly
+	// because -assets is never copied wholesale.
+	if err := copyFile(filepath.Join(assetsDir, indexNowKeyFile), filepath.Join(outDir, indexNowKeyFile)); err != nil {
+		return err
+	}
+
 	page, err := renderPage(body, repo, stats)
 	if err != nil {
 		return fmt.Errorf("render page: %w", err)
