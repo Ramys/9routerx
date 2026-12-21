@@ -45,9 +45,12 @@ func TestOpenCodeZenIsListedForQuotaTracking(t *testing.T) {
 // A usage host the test owns is the only offline-safe way to assert the
 // shape; the registry default would dial the real provider.
 func TestOpenCodeZenQuotaParsesProviderShape(t *testing.T) {
+	// This stand-in listens on 127.0.0.1, so it is a custom endpoint, not the
+	// opencode.ai origin. zenUsageURLFromBase only rewrites the official
+	// origin to /zen/go/v1; a custom base keeps its own /zen/v1 route.
 	usage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/zen/go/v1/usage" {
-			t.Errorf("usage path = %q, want /zen/go/v1/usage", r.URL.Path)
+		if r.URL.Path != "/zen/v1/usage" {
+			t.Errorf("usage path = %q, want /zen/v1/usage", r.URL.Path)
 		}
 		if got := r.Header.Get("Authorization"); got != "Bearer sk-zen" {
 			t.Errorf("usage auth = %q, want Bearer sk-zen", got)

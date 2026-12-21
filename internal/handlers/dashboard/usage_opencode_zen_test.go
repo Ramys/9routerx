@@ -113,8 +113,11 @@ func TestZenUsageURLFromBase(t *testing.T) {
 		{"https://opencode.ai/zen/v1/chat/completions", "https://opencode.ai/zen/go/v1/usage"},
 		{"https://opencode.ai/zen/v1/messages", "https://opencode.ai/zen/go/v1/usage"},
 		{"https://opencode.ai/zen/v1/responses/", "https://opencode.ai/zen/go/v1/usage"},
-		// A relay keeps its own route: only the upstream Zen lane moves.
+		{"https://api.opencode.ai/zen/v1/chat/completions", "https://api.opencode.ai/zen/go/v1/usage"},
+		// The upstream rewrite is scoped to the opencode.ai origin: a relay may
+		// proxy /zen/v1/chat/completions yet serve quotas on its own /zen/v1/usage.
 		{"https://relay.example/v1/chat/completions", "https://relay.example/v1/usage"},
+		{"https://relay.example/zen/v1/chat/completions", "https://relay.example/zen/v1/usage"},
 		{"https://opencode.ai/zen/v1", ""},
 		{"", ""},
 	}

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"9routerx/proxy/internal/providers"
@@ -27,12 +28,17 @@ var (
 	openCodeZenUsageURLFor = zenUsageURLFromBase
 )
 
-// zenUsageURLFromBase maps ".../zen/v1/chat/completions" to
-// ".../zen/go/v1/usage", where the same key reports its quotas.
+// zenUsageURLFromBase maps the official OpenCode Zen base
+// "https://opencode.ai/zen/v1/chat/completions" to
+// "https://opencode.ai/zen/go/v1/usage", where the same key reports its quotas.
 //
 // The Go gateway serves usage on the /zen/go/v1 route: /zen/v1/usage answers
 // 404, so a connection whose base URL still names the old path would show
 // "usage API error (404)" in the quota tracker while its chat traffic worked.
+//
+// The rewrite is limited to the opencode.ai origin. A relay may proxy
+// /zen/v1/chat/completions and still serve its quotas at its own /zen/v1/usage,
+// so its route is kept as-is.
 func zenUsageURLFromBase(baseURL string) string {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	trimmed := false
@@ -45,10 +51,21 @@ func zenUsageURLFromBase(baseURL string) string {
 	if !trimmed {
 		return ""
 	}
-	if strings.HasSuffix(base, "/zen/v1") {
+	if isOfficialOpenCodeZenBase(base) && strings.HasSuffix(base, "/zen/v1") {
 		base = strings.TrimSuffix(base, "/zen/v1") + "/zen/go/v1"
 	}
 	return base + "/usage"
+}
+
+// isOfficialOpenCodeZenBase reports whether base points at the opencode.ai
+// origin, the only one that moved its quota route to /zen/go/v1.
+func isOfficialOpenCodeZenBase(base string) bool {
+	u, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "opencode.ai" || strings.HasSuffix(host, ".opencode.ai")
 }
 
 var openCodeZenQuotaNames = []struct {
