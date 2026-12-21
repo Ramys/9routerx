@@ -133,10 +133,6 @@ func TestConnectionReadersMatchRepoQueries(t *testing.T) {
 			t.Errorf("ConnectionModelLocked(%s) = %v, repo query says %v", model, got, want)
 		}
 	}
-
-	if got, want := ConnectionBackoffLevel(data), repo.GetConnectionBackoffLevel("conn-1"); got != want {
-		t.Errorf("ConnectionBackoffLevel = %d, repo query says %d", got, want)
-	}
 }
 
 // A malformed or absent field must never take routing down: the selector

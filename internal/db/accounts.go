@@ -268,22 +268,15 @@ func (r *Repo) ResetConnectionHealthState(connID string) error {
 }
 
 // GetConnectionBackoffLevel reads the backoffLevel from a connection's data.
-// Returns 0 when not set or on error. Callers that already hold the row should
-// use ConnectionBackoffLevel(data) instead of paying a second SELECT.
+// Returns 0 when not set or on error.
 func (r *Repo) GetConnectionBackoffLevel(connID string) int {
 	var rawData string
 	err := r.db.QueryRow("SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&rawData)
 	if err != nil {
 		return 0
 	}
-	return ConnectionBackoffLevel(rawData)
-}
-
-// ConnectionBackoffLevel reads the backoffLevel out of an already-loaded
-// providerConnections.data blob. Returns 0 when not set or malformed.
-func ConnectionBackoffLevel(data string) int {
 	var raw map[string]any
-	if err := json.Unmarshal([]byte(data), &raw); err != nil {
+	if err := json.Unmarshal([]byte(rawData), &raw); err != nil {
 		return 0
 	}
 	level, ok := raw["backoffLevel"].(float64)
