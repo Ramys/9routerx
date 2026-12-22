@@ -78,6 +78,10 @@ type Repo struct {
 	apiKeyUsageMu        sync.Mutex
 	apiKeyUsagePending   map[string]*apiKeyUsageDelta
 	apiKeyUsageLastFlush time.Time
+	// guardrailPolicyGen bumps on every guardrail policy write, so a policy
+	// resolution cached by the chat path can tell its answer predates the
+	// write without polling the table on every request.
+	guardrailPolicyGen atomic.Uint64
 }
 
 // cachedSettings is one parsed settings row and the row content it was

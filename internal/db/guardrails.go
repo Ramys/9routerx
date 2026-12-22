@@ -164,7 +164,19 @@ func (r *Repo) CreateGuardrailPolicy(p *GuardrailPolicy) error {
 	if err != nil {
 		return fmt.Errorf("create guardrail policy %s: %w", p.ID, err)
 	}
+	r.guardrailPolicyGen.Add(1)
 	return nil
+}
+
+// GuardrailPolicyGeneration returns a counter that increments on every
+// guardrail policy write (create, update, delete). Caches that resolve
+// policies compare it to the generation they stored with their answer to drop
+// entries a write has outdated.
+func (r *Repo) GuardrailPolicyGeneration() uint64 {
+	if r == nil {
+		return 0
+	}
+	return r.guardrailPolicyGen.Load()
 }
 
 // UpdateGuardrailPolicy rewrites the mutable columns of an existing policy.
@@ -194,6 +206,7 @@ func (r *Repo) UpdateGuardrailPolicy(p *GuardrailPolicy) error {
 	if n == 0 {
 		return fmt.Errorf("update guardrail policy %s: not found", p.ID)
 	}
+	r.guardrailPolicyGen.Add(1)
 	return nil
 }
 
@@ -203,6 +216,7 @@ func (r *Repo) DeleteGuardrailPolicy(id string) error {
 	if err != nil {
 		return fmt.Errorf("delete guardrail policy %s: %w", id, err)
 	}
+	r.guardrailPolicyGen.Add(1)
 	return nil
 }
 
