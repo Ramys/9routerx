@@ -2,6 +2,7 @@
 package db
 
 import (
+	"9routerx/proxy/internal/log"
 	"9routerx/proxy/internal/models"
 	"context"
 	"database/sql"
@@ -385,6 +386,11 @@ func (r *Repo) DeleteCombo(id string) error {
 // governance column is added in exactly one place; a hand-copied SELECT here
 // is how a column silently stops being returned to the dashboard.
 func (r *Repo) GetApiKeys() ([]*models.APIKey, error) {
+	// Pending per-key usage counters live in memory between flushes; drain
+	// them so the dashboard shows the counts the requests actually made.
+	if err := r.FlushApiKeyUsage(); err != nil {
+		log.Warn("apikeys", "flush api key usage failed", "error", err)
+	}
 	rows, err := r.db.QueryContext(context.Background(), r.apiKeyColumnsFor()+` FROM apiKeys ORDER BY createdAt DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("get api keys: %w", err)

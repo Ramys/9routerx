@@ -71,6 +71,13 @@ type Repo struct {
 	// column list by the answer instead of failing on a hand-built fixture.
 	combosBudgetOnce sync.Once
 	combosBudgetCols bool
+	// apiKeyUsageMu guards the batched per-key usage counters
+	// (apiKeyUsagePending / apiKeyUsageLastFlush) that RecordApiKeyUsage
+	// aggregates between flushes. It lives on the Repo for the same reason
+	// settingsCache does: the pending increments belong to one database.
+	apiKeyUsageMu        sync.Mutex
+	apiKeyUsagePending   map[string]*apiKeyUsageDelta
+	apiKeyUsageLastFlush time.Time
 }
 
 // cachedSettings is one parsed settings row and the row content it was

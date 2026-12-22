@@ -354,6 +354,11 @@ func ProvideServer(p ServerParams) *http.Server {
 			if !chat.FlushUsageWrites(3 * time.Second) {
 				log.Printf("Usage write queue did not fully drain before exit")
 			}
+			// Per-key usage counters are batched in memory between flushes;
+			// drain them so the last second of traffic is not lost to the exit.
+			if err := p.Repo.FlushApiKeyUsage(); err != nil {
+				log.Printf("API key usage counters did not flush before exit: %v", err)
+			}
 			return nil
 		},
 	})
