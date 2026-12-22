@@ -260,7 +260,7 @@ Side-by-side matrix: [Comparison](https://9routerx.yanstd.dev/comparison.html).
 
 ### Docker
 
-GHCR is the canonical registry (`ghcr.io/yanstd888/9routerx:latest`, multi-arch); Docker Hub (`yanstd888/9routerx:latest`) mirrors the same manifest when the optional mirror is enabled.
+GHCR is the canonical registry (`ghcr.io/yanstd888/9routerx:latest`, multi-arch); Docker Hub (`yanstd88/9routerx:latest`) mirrors the same manifest when the optional mirror is enabled.
 
 ```bash
 docker run -d --name 9routerx --restart unless-stopped \
