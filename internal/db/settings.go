@@ -129,13 +129,17 @@ type SettingsData struct {
 	// in, so "a URL exists" cannot stand in for "the operator turned this on".
 	// Off by default: an unconfigured proxy must not be a slow path on every
 	// request.
-	HeadroomEnabled         bool `json:"headroomEnabled"`
-	HeadroomCodeAware       bool `json:"headroomCodeAware"`
-	HeadroomKompress        bool `json:"headroomKompress"`
-	HeadroomTimeoutMs       int  `json:"headroomTimeoutMs"`
-	SemanticCacheEnabled    bool `json:"semanticCacheEnabled"`
-	SemanticCacheTTL        int  `json:"semanticCacheTTL,omitempty"`
-	SemanticCacheMaxEntries int  `json:"semanticCacheMaxEntries,omitempty"`
+	HeadroomEnabled      bool `json:"headroomEnabled"`
+	HeadroomCodeAware    bool `json:"headroomCodeAware"`
+	HeadroomKompress     bool `json:"headroomKompress"`
+	HeadroomTimeoutMs    int  `json:"headroomTimeoutMs"`
+	SemanticCacheEnabled bool `json:"semanticCacheEnabled"`
+	// Watermark footer appended to every chat-completion response (r1:
+	// /v1/chat/completions only). Empty text disables the footer.
+	WatermarkEnabled        bool   `json:"watermarkEnabled"`
+	WatermarkText           string `json:"watermarkText"`
+	SemanticCacheTTL        int    `json:"semanticCacheTTL,omitempty"`
+	SemanticCacheMaxEntries int    `json:"semanticCacheMaxEntries,omitempty"`
 	// ComboCapabilityGrouping (A8) auto-groups the combo model picker by model
 	// capability (vision / reasoning / general) instead of by provider. Off by
 	// default: an existing install keeps the provider grouping it is used to.
@@ -291,6 +295,8 @@ func DefaultSettings() *SettingsData {
 		HeadroomKompress:        true,
 		HeadroomTimeoutMs:       3000,
 		SemanticCacheEnabled:    false,
+		WatermarkEnabled:        true,
+		WatermarkText:           "9RouterX - https://yanstd888.github.io/9routerx/",
 		SemanticCacheTTL:        1440,
 		SemanticCacheMaxEntries: 1000,
 		AutoUpdate:              false,

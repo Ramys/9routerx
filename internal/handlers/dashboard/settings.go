@@ -212,6 +212,16 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		chat.InvalidateHiddenModelsCache()
 	}
 
+	// Watermark footer: drop the cached snapshot so a text/toggle change is
+	// live on the next chat-completion response (the 5s TTL would otherwise
+	// serve the old footer).
+	if _, touched := updates["watermarkEnabled"]; touched {
+		middleware.InvalidateWatermark()
+	}
+	if _, touched := updates["watermarkText"]; touched {
+		middleware.InvalidateWatermark()
+	}
+
 	// "Check updates" is live, not next-boot: the engine's runtime flag flips
 	// here (updater.SetCheckEnabled) so a ticker already sleeping on a 6h tick
 	// honors the toggle without a restart. Boot reads the same flag from the

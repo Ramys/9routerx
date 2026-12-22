@@ -381,3 +381,22 @@ func (r *Repo) SetRateLimitDefaults(d RateLimitDefaults) error {
 		"rateWindowSeconds":  d.WindowSeconds,
 	})
 }
+
+// GetWatermarkConfig reads the footer watermark settings from the raw blob,
+// following GetRateLimitDefaults: a failed read must never break a request,
+// so the defaults carry the answer.
+func (r *Repo) GetWatermarkConfig() (enabled bool, text string) {
+	enabled = true
+	text = "9RouterX - https://yanstd888.github.io/9routerx/" // sinkron dengan middleware.WatermarkDefaultText (dijaga test)
+	raw, err := r.GetSettingsRaw()
+	if err != nil || raw == nil {
+		return enabled, text
+	}
+	if v, ok := raw["watermarkEnabled"].(bool); ok {
+		enabled = v
+	}
+	if v, ok := raw["watermarkText"].(string); ok {
+		text = v
+	}
+	return enabled, text
+}
