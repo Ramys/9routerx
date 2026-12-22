@@ -467,4 +467,40 @@ func TestRequireApiKeyRechecksExpiryOnCachedRow(t *testing.T) {
 	}
 }
 
+// Each authenticated request counts toward the key's usage, but the increment
+// is batched: the middleware must not pay a SQLite UPDATE per request, and the
+// counter lands once a flush runs.
+func TestRequireApiKeyBatchesUsageCounter(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	cache := keikey.DefaultAuthCache()
+	cache.Clear()
+	defer cache.Clear()
+
+	repo := db.NewRepo(database)
+	handler := RequireApiKey(repo)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for i := 0; i < 3; i++ {
+		req := httptest.NewRequest("GET", "http://example.com/v1/chat/completions", nil)
+		req.Header.Set("Authorization", "Bearer valid-token")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d = %d, want 200", i, rec.Code)
+		}
+	}
+	if err := repo.FlushApiKeyUsage(); err != nil {
+		t.Fatalf("FlushApiKeyUsage: %v", err)
+	}
+	var used int
+	if err := database.QueryRow(`SELECT usedCount FROM apiKeys WHERE id = '1'`).Scan(&used); err != nil {
+		t.Fatalf("read usedCount: %v", err)
+	}
+	if used != 3 {
+		t.Fatalf("usedCount = %d, want 3", used)
+	}
+}
+
 func strPtr(s string) *string { return &s }

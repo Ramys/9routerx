@@ -123,7 +123,7 @@ func RequireApiKey(repo *db.Repo) func(http.Handler) http.Handler {
 			// a bad key, a disabled key, or an expired contract is never counted
 			// as usage.
 			if apiKeyObj.ID != "" {
-				if uErr := repo.UpdateApiKeyUsage(apiKeyObj.ID); uErr != nil {
+				if uErr := repo.RecordApiKeyUsage(apiKeyObj.ID); uErr != nil {
 					log.Warn("auth", "api key usage update failed", "key", apiKeyObj.ID, "error", uErr)
 				}
 			}
