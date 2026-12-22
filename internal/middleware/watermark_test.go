@@ -100,6 +100,18 @@ func TestWatermarkStreamFooterBeforeDone(t *testing.T) {
 	if idxFooter > idxDone {
 		t.Fatalf("footer after [DONE]:\n%s", body)
 	}
+	if idxHalo := strings.Index(body, "halo"); idxHalo < 0 || idxHalo > idxFooter {
+		t.Fatalf("content delta must precede the footer:\n%s", body)
+	}
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "data:") || line == "data: [DONE]" {
+			continue
+		}
+		if payload := strings.TrimSpace(strings.TrimPrefix(line, "data:")); payload != "" && !json.Valid([]byte(payload)) {
+			t.Fatalf("frame is not valid JSON: %q", line)
+		}
+	}
 	if !strings.HasSuffix(strings.TrimSpace(body), "data: [DONE]") {
 		t.Fatalf("[DONE] not final:\n%s", body)
 	}
@@ -214,5 +226,74 @@ func TestWatermarkStreamSplitSentinel(t *testing.T) {
 	}
 	if strings.LastIndex(body, wireFooter(footerPrefix+WatermarkDefaultText)) > strings.LastIndex(body, "data: [DONE]") {
 		t.Fatalf("footer after [DONE] on split sentinel:\n%s", body)
+	}
+}
+
+// A flush must release complete events: only a tail that can still become the
+// sentinel stays withheld, so SSE pacing is unchanged.
+func TestWatermarkFlushReleasesCompleteEvents(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	rec := httptest.NewRecorder()
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n"))
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if rec.Body.Len() == 0 {
+			t.Error("Flush must release complete events before more bytes arrive")
+		}
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	h.ServeHTTP(rec, jsonReq(t, "{}"))
+	if !strings.HasSuffix(strings.TrimSpace(rec.Body.String()), "data: [DONE]") {
+		t.Fatalf("stream lost its sentinel:\n%s", rec.Body.String())
+	}
+}
+
+// A stream that ends without [DONE] must still deliver the bytes it wrote.
+func TestWatermarkStreamDrainWithoutDone(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n"))
+	}))
+	rec := recordStatus(h)(jsonReq(t, "{}"))
+	if !strings.Contains(rec.Body.String(), `"content":"x"`) {
+		t.Fatalf("held bytes were lost when the stream ended without [DONE]:\n%s", rec.Body.String())
+	}
+}
+
+// The [DONE] literal inside a JSON content string is not a sentinel: the
+// footer still lands only before the real terminator.
+func TestWatermarkSentinelInsideContent(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"example data: [DONE] marker\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	rec := recordStatus(h)(jsonReq(t, "{}"))
+	body := rec.Body.String()
+	if got := strings.Count(body, "data: [DONE]"); got != 2 { // one inside the JSON string, one real sentinel
+		t.Fatalf("sentinel count = %d, want 2 (content literal + terminator):\n%s", got, body)
+	}
+	if strings.Count(body, wireFooter(footerPrefix+WatermarkDefaultText)) != 1 {
+		t.Fatalf("footer must be injected exactly once:\n%s", body)
+	}
+	idxTail := strings.Index(body, `"tail"`)
+	idxFooter := strings.Index(body, wireFooter(footerPrefix+WatermarkDefaultText))
+	if idxTail < 0 || idxFooter < idxTail {
+		t.Fatalf("footer injected before the last content delta:\n%s", body)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(body), "data: [DONE]") {
+		t.Fatalf("[DONE] not final:\n%s", body)
 	}
 }

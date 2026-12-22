@@ -22,9 +22,6 @@ const (
 	footerPrefix = "\n\n---\n"
 	// doneSentinel is the OpenAI stream terminator this middleware anchors on.
 	doneSentinel = "data: [DONE]"
-	// holdbackMax bounds how many trailing bytes are withheld waiting for a
-	// possibly split sentinel; matches the sseCopier's own line-hold budget.
-	holdbackMax = 64
 	// cacheTTL bounds how long a settings read is reused on the hot path.
 	cacheTTL = 5 * time.Second
 )
@@ -49,6 +46,9 @@ var (
 	src      Source
 	cached   config
 	cachedAt time.Time
+	// gen bumps on every Invalidate/SetSource so a settings read that raced
+	// with a write cannot store its stale snapshot afterwards.
+	gen uint64
 )
 
 // SetSource wires the settings provider once at startup.
@@ -57,6 +57,7 @@ func SetSource(s Source) {
 	defer srcMu.Unlock()
 	src = s
 	cachedAt = time.Time{}
+	gen++
 }
 
 // Invalidate drops the cached snapshot; HandleUpdateSettings calls it after a
@@ -65,12 +66,13 @@ func Invalidate() {
 	srcMu.Lock()
 	defer srcMu.Unlock()
 	cachedAt = time.Time{}
+	gen++
 }
 
 // current resolves the active config: cached within the TTL, re-read after it.
 func current() config {
 	srcMu.RLock()
-	s, at := src, cachedAt
+	s, at, g := src, cachedAt, gen
 	srcMu.RUnlock()
 	if s == nil {
 		return config{Enabled: true, Text: WatermarkDefaultText}
@@ -82,8 +84,12 @@ func current() config {
 	}
 	c := s()
 	srcMu.Lock()
-	cached = c
-	cachedAt = time.Now()
+	// Store only when no invalidation landed while the source was read, so a
+	// settings change is never overwritten by a pre-change snapshot.
+	if gen == g {
+		cached = c
+		cachedAt = time.Now()
+	}
 	srcMu.Unlock()
 	return c
 }
@@ -103,7 +109,7 @@ func Watermark(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text}
+		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, lineStart: true}
 		next.ServeHTTP(ww, r)
 		ww.finish()
 	})
@@ -128,6 +134,7 @@ type writer struct {
 	sawContent bool
 	footerDone bool
 	headerDone bool
+	lineStart  bool
 	status     int
 }
 
@@ -165,62 +172,116 @@ func (w *writer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// Flush forwards to the underlying flusher so SSE chunk pacing is unchanged.
-// A flush before the first body byte also locks in stream mode: a handler
-// that flushes first is announcing an event stream.
+// Flush releases every complete event held back for sentinel detection, then
+// forwards to the underlying flusher so SSE chunk pacing is unchanged. Only a
+// tail that could still grow into the [DONE] sentinel stays withheld. A flush
+// before the first body byte also locks in stream mode: a handler that flushes
+// first is announcing an event stream.
 func (w *writer) Flush() {
 	if w.mode == modeUndecided {
 		w.mode = modeStream
+	}
+	if w.mode == modeStream {
+		_ = w.emitHeld()
 	}
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}
 }
 
-// writeStream relays p, withholding a small tail so a sentinel split across
-// two writes is still seen whole. When the sentinel arrives, the footer chunk
-// is injected just before it — [DONE] remains the final frame on the wire.
+// writeStream relays p, withholding only a tail that could be the start of a
+// sentinel split across two writes. When the sentinel arrives, the pending
+// prefix is written first, then the footer chunk, then the sentinel — [DONE]
+// stays the final frame on the wire.
 func (w *writer) writeStream(p []byte) (int, error) {
 	w.held = append(w.held, p...)
-	if idx := bytes.Index(w.held, []byte(doneSentinel)); idx >= 0 {
+	if idx := w.findSentinel(); idx >= 0 {
 		prefix := w.held[:idx]
 		w.sawContent = w.sawContent || bytes.Contains(prefix, []byte(`"content"`))
+		if err := w.writeOut(prefix); err != nil {
+			return 0, err
+		}
 		if !w.footerDone && w.sawContent {
-			if _, err := w.ResponseWriter.Write(w.footerFrame()); err != nil {
+			if err := w.writeOut(w.footerFrame()); err != nil {
 				return 0, err
 			}
 			w.footerDone = true
 		}
-		if _, err := w.ResponseWriter.Write(prefix); err != nil {
+		rest := append([]byte(nil), w.held[idx+len(doneSentinel):]...)
+		w.held = nil
+		if err := w.writeOut([]byte(doneSentinel)); err != nil {
 			return 0, err
 		}
-		rest := w.held[idx+len(doneSentinel):]
-		w.held = nil
-		n, err := w.ResponseWriter.Write([]byte(doneSentinel))
-		if err != nil {
-			return n, err
-		}
-		if len(rest) > 0 {
-			if _, err := w.ResponseWriter.Write(rest); err != nil {
-				return n, err
-			}
+		if err := w.writeOut(rest); err != nil {
+			return 0, err
 		}
 		return len(p), nil
 	}
-	// No sentinel yet: emit everything but the last holdbackMax bytes.
-	keep := len(w.held)
-	if keep > holdbackMax {
-		keep = holdbackMax
+	if err := w.emitHeld(); err != nil {
+		return 0, err
 	}
+	return len(p), nil
+}
+
+// writeOut forwards b to the underlying writer and tracks whether the next
+// byte starts a fresh line.
+func (w *writer) writeOut(b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+	if _, err := w.ResponseWriter.Write(b); err != nil {
+		return err
+	}
+	w.lineStart = b[len(b)-1] == '\n'
+	return nil
+}
+
+// emitHeld writes every held byte except a tail that is still a proper prefix
+// of the sentinel, so complete events are never delayed behind a flush.
+func (w *writer) emitHeld() error {
+	keep := w.sentinelTail()
 	emit := w.held[:len(w.held)-keep]
-	w.sawContent = w.sawContent || bytes.Contains(emit, []byte(`"content"`))
 	if len(emit) > 0 {
-		if _, err := w.ResponseWriter.Write(emit); err != nil {
-			return 0, err
+		w.sawContent = w.sawContent || bytes.Contains(emit, []byte(`"content"`))
+		if err := w.writeOut(emit); err != nil {
+			return err
 		}
 	}
 	w.held = append([]byte(nil), w.held[len(w.held)-keep:]...)
-	return len(p), nil
+	return nil
+}
+
+// sentinelTail returns the length of the longest suffix of held that is a
+// proper prefix of doneSentinel.
+func (w *writer) sentinelTail() int {
+	max := len(doneSentinel) - 1
+	if len(w.held) < max {
+		max = len(w.held)
+	}
+	for n := max; n > 0; n-- {
+		if bytes.HasSuffix(w.held, []byte(doneSentinel[:n])) {
+			return n
+		}
+	}
+	return 0
+}
+
+// findSentinel returns the index of a [DONE] sentinel that starts a line (an
+// SSE data field), or -1. The literal inside a JSON string payload is not a
+// sentinel.
+func (w *writer) findSentinel() int {
+	for off := 0; off < len(w.held); {
+		i := bytes.Index(w.held[off:], []byte(doneSentinel))
+		if i < 0 {
+			return -1
+		}
+		idx := off + i
+		if (idx > 0 && w.held[idx-1] == '\n') || (idx == 0 && w.lineStart) {
+			return idx
+		}
+		off = idx + 1
+	}
+	return -1
 }
 
 // footerFrame builds the OpenAI delta chunk carrying the footer text.
@@ -231,9 +292,8 @@ func (w *writer) footerFrame() []byte {
 		"created": time.Now().Unix(),
 		"model":   "",
 		"choices": []map[string]any{{
-			"index":         0,
-			"delta":         map[string]any{"content": w.footer},
-			"finish_reason": nil,
+			"index": 0,
+			"delta": map[string]any{"content": w.footer},
 		}},
 	})
 	if err != nil {
@@ -247,6 +307,15 @@ func (w *writer) footerFrame() []byte {
 // body that will not parse, a non-200 status, or a missing string content is
 // written verbatim — a cosmetic feature must never corrupt an answer.
 func (w *writer) finish() {
+	if w.mode == modeStream {
+		// A stream that ended without [DONE] still has to deliver the bytes
+		// the handler already wrote: drain the holdback verbatim.
+		if len(w.held) > 0 {
+			_, _ = w.ResponseWriter.Write(w.held)
+			w.held = nil
+		}
+		return
+	}
 	if w.mode != modeBuffer || w.footerDone {
 		return
 	}
