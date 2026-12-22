@@ -122,7 +122,7 @@ func dashboardEngineCredential(w http.ResponseWriter, r *http.Request, repo *db.
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Internal server error")
 		return true
 	}
-	if obj == nil || !verifyApiKey(key, obj) || obj.IsActive != 1 || apiKeyExpired(obj.ExpiresAt, time.Now()) {
+	if obj == nil || !verifyApiKeyFn(key, obj) || obj.IsActive != 1 || apiKeyExpired(obj.ExpiresAt, time.Now()) {
 		handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Invalid or inactive API key")
 		return true
 	}
