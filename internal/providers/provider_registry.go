@@ -3700,6 +3700,7 @@ var ProviderRegistry = map[string]ProviderMeta{
 		Alias:        "kgw",
 		Category:     CategoryFreeTier,
 		AuthType:     "optional",
+		NoAuth:       true,
 		Color:        "#8B5CF6",
 		Icon:         "login",
 		ServiceKinds: []string{"llm"},

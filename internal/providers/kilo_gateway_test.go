@@ -49,11 +49,21 @@ func TestKiloGatewayAuthOptional(t *testing.T) {
 	if meta.AuthType != "optional" {
 		t.Errorf("kilo-gateway AuthType = %q, want optional", meta.AuthType)
 	}
-	if meta.NoAuth {
-		t.Error("kilo-gateway NoAuth must stay false: the paid auto tiers still take a key")
+	if !meta.NoAuth {
+		t.Error("kilo-gateway NoAuth must be true: it drives the dashboard NoAuthProxyCard (no key field, proxy pool selector); the paid auto tiers are guarded by cfg.AuthOptional in KnownProviders, not by this metadata flag")
 	}
 	if !IsNoAuthProvider("kilo-gateway") {
 		t.Error("IsNoAuthProvider(kilo-gateway) = false, want true")
+	}
+	inNoAuthSet := false
+	for _, m := range NoAuthProviders() {
+		if m.ID == "kilo-gateway" {
+			inNoAuthSet = true
+			break
+		}
+	}
+	if !inNoAuthSet {
+		t.Error("NoAuthProviders() must contain kilo-gateway so the dashboard renders the keyless card with proxy pool selector")
 	}
 	cfg, ok := KnownProviders["kilo-gateway"]
 	if !ok {
