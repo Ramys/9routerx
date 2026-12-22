@@ -34,8 +34,6 @@ func Take(dir, exe string, hello Hello, timeout time.Duration) (*Taken, error) {
 func (t *Taken) Ack() error { return nil }
 func (t *Taken) Close()     {}
 
-func alive(pid int) bool { return false }
-
 // ServeListener is always nil here.
 func ServeListener() net.Listener { return nil }
 

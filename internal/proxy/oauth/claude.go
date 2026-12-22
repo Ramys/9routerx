@@ -43,7 +43,7 @@ func refreshClaude(ctx context.Context, p *Params) (*TokenResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("claude POST: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, err := readTokenBody(resp.Body)
 	if err != nil {

@@ -217,7 +217,7 @@ func RefreshToken(cfg OAuthClientConfig, refreshToken string) (*OAuthTokenRespon
 	if err != nil {
 		return nil, fmt.Errorf("OAuth refresh POST: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, oauthTokenBodyLimit))
 	if err != nil {

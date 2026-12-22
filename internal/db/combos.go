@@ -4,6 +4,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"9routerx/proxy/internal/models"
@@ -58,6 +59,9 @@ func (r *Repo) combosBudgetPresent() bool {
 				return
 			}
 		}
+		if rows.Err() != nil {
+			return
+		}
 	})
 	return r.combosBudgetCols
 }
@@ -90,12 +94,12 @@ func resolveComboStrategy(combo *models.Combo, s *SettingsData) {
 // GetComboByName retrieves a combo configuration by its name.
 func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 	var combo models.Combo
-	err := scanCombo(r.db.QueryRow(
+	err := scanCombo(r.db.QueryRowContext(context.Background(),
 		"SELECT "+r.comboColumnList()+" FROM combos WHERE name = ? LIMIT 1",
 		name,
 	).Scan, &combo, r.combosBudgetPresent())
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -109,12 +113,12 @@ func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 // GetComboById retrieves a combo configuration by its ID.
 func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 	var combo models.Combo
-	err := scanCombo(r.db.QueryRow(
+	err := scanCombo(r.db.QueryRowContext(context.Background(),
 		"SELECT "+r.comboColumnList()+" FROM combos WHERE id = ? LIMIT 1",
 		id,
 	).Scan, &combo, r.combosBudgetPresent())
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -127,10 +131,11 @@ func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 
 // GetCombos retrieves all combos from the database.
 func (r *Repo) GetCombos() ([]*models.Combo, error) {
-	rows, err := r.db.Query("SELECT " + r.comboColumnList() + " FROM combos ORDER BY createdAt ASC")
+	rows, err := r.db.QueryContext(context.Background(), "SELECT "+r.comboColumnList()+" FROM combos ORDER BY createdAt ASC")
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = rows.Close() }()
 	// Drain and close the rows BEFORE reading settings: holding an open rows set
 	// occupies one pooled connection (MaxOpenConns is 4), so a nested query
 	// here could deadlock the whole pool once four concurrent callers pile up.
@@ -138,16 +143,13 @@ func (r *Repo) GetCombos() ([]*models.Combo, error) {
 	for rows.Next() {
 		var combo models.Combo
 		if err := scanCombo(rows.Scan, &combo, r.combosBudgetPresent()); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		combos = append(combos, &combo)
 	}
 	if err = rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	settings, _ := r.GetSettings()
 
@@ -175,7 +177,7 @@ func (r *Repo) SetComboBudget(id string, limitMicros int64, period string) error
 		limitMicros, period = 0, ""
 	}
 	now := comboVersionNow()
-	if _, err := r.db.Exec(
+	if _, err := r.db.ExecContext(context.Background(),
 		`UPDATE combos SET budgetLimitMicros = ?, budgetPeriod = ?, updatedAt = ? WHERE id = ?`,
 		limitMicros, period, now, id,
 	); err != nil {
@@ -183,4 +185,3 @@ func (r *Repo) SetComboBudget(id string, limitMicros int64, period string) error
 	}
 	return nil
 }
-

@@ -103,7 +103,7 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 			// no reveal control for it. Legacy rows keep their plaintext for the
 			// transition period and stay revealable here.
 			"revealable": !db.IsHashedKeyRow(k),
-			"machineId": k.MachineID, "isActive": k.IsActive, "createdAt": k.CreatedAt,
+			"machineId":  k.MachineID, "isActive": k.IsActive, "createdAt": k.CreatedAt,
 			// The governance columns belong in the list, not only behind a
 			// per-key fetch: the dashboard has to tell a constrained key from
 			// an unconstrained one at a glance, and omitting them here made
@@ -241,7 +241,7 @@ func (h *DashboardHandler) HandleCreateApiKey(w http.ResponseWriter, r *http.Req
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		ID        string `json:"id"`
@@ -453,7 +453,7 @@ func (h *DashboardHandler) HandleToggleApiKey(w http.ResponseWriter, r *http.Req
 	}
 	if r.Body != nil {
 		body, _ := io.ReadAll(r.Body)
-		r.Body.Close()
+		_ = r.Body.Close()
 		if len(body) > 0 {
 			_ = json.Unmarshal(body, &req)
 		}

@@ -75,7 +75,6 @@ func (h *DashboardHandler) countProxyPoolBindings() map[string]int {
 	return boundCounts
 }
 
-
 // HandleGetProxyPools handles GET /api/proxy-pools.
 func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Request) {
 	includeUsage := r.URL.Query().Get("includeUsage") == "true"
@@ -107,7 +106,7 @@ func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Re
 func validateProxyURL(raw string) error {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return fmt.Errorf("proxy URL is not parseable: %v", err)
+		return fmt.Errorf("proxy URL is not parseable: %w", err)
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return fmt.Errorf("proxy URL scheme must be http or https, got %q", parsed.Scheme)
@@ -125,7 +124,7 @@ func (h *DashboardHandler) HandleCreateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		Name        string   `json:"name"`
@@ -191,7 +190,7 @@ func (h *DashboardHandler) HandleUpdateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var updates map[string]any
 	if err := json.Unmarshal(body, &updates); err != nil {
@@ -432,7 +431,7 @@ func (h *DashboardHandler) testRelayPool(w http.ResponseWriter, r *http.Request,
 		finish(false, msg)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		finish(false, "relay test failed with status "+resp.Status)
 		return

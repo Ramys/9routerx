@@ -231,6 +231,7 @@ func (r *Repo) RestoreFromSQLiteBackup(ctx context.Context, backupPath string) e
 	if err != nil {
 		return fmt.Errorf("inspect backup tables: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 
 	var tables []string
 	for rows.Next() {
@@ -240,10 +241,8 @@ func (r *Repo) RestoreFromSQLiteBackup(ctx context.Context, backupPath string) e
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
 		return fmt.Errorf("list backup tables: %w", err)
 	}
-	_ = rows.Close()
 
 	for _, tbl := range tables {
 		// Only restore tables that exist in the active schema, and only ones

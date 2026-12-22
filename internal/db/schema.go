@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -937,7 +938,7 @@ func EnsureCoreSchema(db *sql.DB) error {
 	// more. A user's rows, columns and every other index are untouched — this
 	// is a schema object, not data.
 	for _, superseded := range supersededIndexes {
-		if _, err := db.Exec(superseded); err != nil {
+		if _, err := db.ExecContext(context.Background(), superseded); err != nil {
 			return fmt.Errorf("core schema: drop superseded index: %w", err)
 		}
 	}
@@ -961,16 +962,16 @@ func EnsureCoreSchema(db *sql.DB) error {
 	// TeamSpendInWindow falling back to a ledger scan would put a multi-second
 	// read on the dashboard's poll path.
 	for _, idx := range deferredIndexes {
-		if _, err := db.Exec(idx); err != nil {
+		if _, err := db.ExecContext(context.Background(), idx); err != nil {
 			return fmt.Errorf("core schema: create deferred index: %w", err)
 		}
 	}
-	if _, err := db.Exec(
+	if _, err := db.ExecContext(context.Background(),
 		`INSERT OR IGNORE INTO _meta(key, value) VALUES('schemaVersion', '1')`,
 	); err != nil {
 		return fmt.Errorf("core schema: seed _meta: %w", err)
 	}
-	if _, err := db.Exec(
+	if _, err := db.ExecContext(context.Background(),
 		`INSERT OR IGNORE INTO settings(id, data) VALUES(1, '{}')`,
 	); err != nil {
 		return fmt.Errorf("core schema: seed settings: %w", err)
@@ -1012,7 +1013,7 @@ func EnsureAdditiveColumns(db *sql.DB) error {
 // so the answer does not depend on rewordable driver error strings.
 func tableExistsOnDB(db *sql.DB, table string) (bool, error) {
 	var count int
-	err := db.QueryRow(
+	err := db.QueryRowContext(context.Background(),
 		`SELECT COUNT(1) FROM sqlite_master WHERE type = 'table' AND name = ?`, table,
 	).Scan(&count)
 	if err != nil {
@@ -1060,7 +1061,7 @@ func ensureTable(db *sql.DB, t tableDef) error {
 	if t.primaryKey != "" {
 		defs = append(defs, t.primaryKey)
 	}
-	if _, err := db.Exec(
+	if _, err := db.ExecContext(context.Background(),
 		fmt.Sprintf("CREATE TABLE IF NOT EXISTS %s (%s)", t.name, strings.Join(defs, ", ")),
 	); err != nil {
 		return fmt.Errorf("core schema: create table %s: %w", t.name, err)
@@ -1071,7 +1072,7 @@ func ensureTable(db *sql.DB, t tableDef) error {
 		}
 	}
 	for _, idx := range t.indexes {
-		if _, err := db.Exec(idx); err != nil {
+		if _, err := db.ExecContext(context.Background(), idx); err != nil {
 			return fmt.Errorf("core schema: create index on %s: %w", t.name, err)
 		}
 	}
@@ -1082,11 +1083,11 @@ func ensureTable(db *sql.DB, t tableDef) error {
 // KEY / UNIQUE inside ADD COLUMN, so those fragments are stripped — they
 // only take effect at CREATE TABLE time on fresh databases.
 func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
-	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", table))
+	rows, err := db.QueryContext(context.Background(), fmt.Sprintf("PRAGMA table_info(%s)", table))
 	if err != nil {
 		return fmt.Errorf("core schema: inspect %s: %w", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var (
 		cid, notNull, pk int
 		name, colType    string
@@ -1109,7 +1110,7 @@ func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
 	}
 	safe = strings.TrimSpace(safe)
 	safe = strings.Join(strings.Fields(safe), " ")
-	if _, err := db.Exec(
+	if _, err := db.ExecContext(context.Background(),
 		fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s %s", table, column, safe),
 	); err != nil {
 		return fmt.Errorf("core schema: add column %s.%s: %w", table, column, err)

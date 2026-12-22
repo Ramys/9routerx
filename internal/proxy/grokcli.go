@@ -191,7 +191,7 @@ func ForwardKiro(ctx context.Context, client *http.Client, cfg *providers.Provid
 		}
 		// Surface rejected the credential or retired the path: drain and try the
 		// next gateway rather than reporting a dead account.
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("kiro: no endpoint available")

@@ -259,7 +259,7 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 		writeHeadroomError(w, http.StatusBadGateway, err.Error(), "")
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if sub == "dashboard" && strings.Contains(resp.Header.Get("Content-Type"), "text/html") {
 		html, err := io.ReadAll(io.LimitReader(resp.Body, constants.MaxUpstreamBodyBytes+1))
@@ -279,13 +279,13 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 		// is exactly the same-origin execution this branch must not permit.
 		w.Header().Set("Content-Security-Policy", headroomDashboardCSP)
 		w.WriteHeader(resp.StatusCode)
-		w.Write([]byte(headroom.RewriteDashboardHTML(string(html))))
+		_, _ = w.Write([]byte(headroom.RewriteDashboardHTML(string(html))))
 		return
 	}
 
 	copyProxyResponseHeaders(w, resp.Header)
 	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	_, _ = io.Copy(w, resp.Body)
 }
 
 func copyProxyResponseHeaders(w http.ResponseWriter, hdr http.Header) {

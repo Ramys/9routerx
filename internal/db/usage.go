@@ -45,7 +45,7 @@ const (
 // GetUsageDaily returns the daily usage JSON data for a given date key.
 func (r *Repo) GetUsageDaily(dateKey string) (string, error) {
 	var data string
-	err := r.db.QueryRow(`SELECT data FROM usageDaily WHERE dateKey = ?`, dateKey).Scan(&data)
+	err := r.db.QueryRowContext(context.Background(), `SELECT data FROM usageDaily WHERE dateKey = ?`, dateKey).Scan(&data)
 	if err != nil {
 		return "", fmt.Errorf("get daily usage %s: %w", dateKey, err)
 	}
@@ -109,7 +109,7 @@ func (r *Repo) InsertUsageHistory(provider, model, connectionID, apiKey, endpoin
 		vals = append(vals, comboName)
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(cols)), ",")
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT INTO usageHistory (`+strings.Join(cols, ", ")+`) VALUES (`+placeholders+`)`,
 		vals...,
 	)
@@ -188,7 +188,7 @@ func (r *Repo) ProviderUsageCounts(ctx context.Context, since string) (map[strin
 	if err != nil {
 		return nil, fmt.Errorf("provider usage counts: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]int64{}
 	for rows.Next() {
 		var provider string
@@ -208,7 +208,7 @@ func (r *Repo) ProviderUsageCounts(ctx context.Context, since string) (map[strin
 // concurrent writers from MULTIPLE processes can still clobber each other. This
 // is documented as single-writer unless the aggregation moves SQL-side.
 func (r *Repo) UpsertUsageDaily(dateKey string, data string) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT OR REPLACE INTO usageDaily (dateKey, data) VALUES (?, ?)`,
 		dateKey, data,
 	)
@@ -221,7 +221,7 @@ func (r *Repo) UpsertUsageDaily(dateKey string, data string) error {
 // InsertRequestDetail logs a request detail record for the Recent Requests dashboard tab.
 func (r *Repo) InsertRequestDetail(id, provider, model, connectionID, status string, data string) error {
 	timestamp := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT OR IGNORE INTO requestDetails (id, timestamp, provider, model, connectionId, status, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		id, timestamp, provider, model, connectionID, status, data,
 	)
@@ -658,11 +658,11 @@ func (r *Repo) GetUsageHistoryChartSince(cutoff string) ([]UsageChartRow, error)
 
 // GetUsageHistorySince returns usage history records since the cutoff timestamp.
 func (r *Repo) GetUsageHistorySince(cutoff string) ([]UsageHistoryRow, error) {
-	rows, err := r.db.Query(usageHistorySinceQuery, cutoff)
+	rows, err := r.db.QueryContext(context.Background(), usageHistorySinceQuery, cutoff)
 	if err != nil {
 		return nil, fmt.Errorf("query usageHistory since %s: %w", cutoff, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -688,7 +688,7 @@ func (r *Repo) GetUsageHistorySince(cutoff string) ([]UsageHistoryRow, error) {
 // refresh from a delta instead of re-reading the whole window.
 func (r *Repo) GetUsageHistoryWatermark() (string, error) {
 	var ts string
-	if err := r.db.QueryRow(`SELECT COALESCE(MAX(timestamp), '') FROM usageHistory`).Scan(&ts); err != nil {
+	if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(MAX(timestamp), '') FROM usageHistory`).Scan(&ts); err != nil {
 		return "", fmt.Errorf("read usageHistory watermark: %w", err)
 	}
 	return ts, nil
@@ -700,7 +700,7 @@ func (r *Repo) GetUsageHistoryWatermark() (string, error) {
 // when the usageDaily rollup is missing.
 func (r *Repo) GetUsageHistoryOldestTimestamp() (string, error) {
 	var ts string
-	if err := r.db.QueryRow(`SELECT COALESCE(MIN(timestamp), '') FROM usageHistory`).Scan(&ts); err != nil {
+	if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(MIN(timestamp), '') FROM usageHistory`).Scan(&ts); err != nil {
 		return "", fmt.Errorf("read usageHistory oldest timestamp: %w", err)
 	}
 	return ts, nil
@@ -710,11 +710,11 @@ func (r *Repo) GetUsageHistoryOldestTimestamp() (string, error) {
 // window aggregate has yet to fold in. The bounds are exclusive on the low end
 // so a row already folded in at the watermark is never counted twice.
 func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, error) {
-	rows, err := r.db.Query(usageHistoryBetweenQuery, since, until)
+	rows, err := r.db.QueryContext(context.Background(), usageHistoryBetweenQuery, since, until)
 	if err != nil {
 		return nil, fmt.Errorf("query usageHistory between %s and %s: %w", since, until, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -734,11 +734,11 @@ func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, e
 
 // GetRecentUsageHistory returns the latest N usage history records.
 func (r *Repo) GetRecentUsageHistory(limit int) ([]UsageHistoryRow, error) {
-	rows, err := r.db.Query(usageHistoryRecentQuery, limit)
+	rows, err := r.db.QueryContext(context.Background(), usageHistoryRecentQuery, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent usageHistory: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -844,7 +844,7 @@ func (r *Repo) GetRequestDetailsPaged(ctx context.Context, limit, offset int, si
 	if err != nil {
 		return nil, total, fmt.Errorf("query requestDetails paged: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	res := make([]RequestDetailListRow, 0, limit)
 	for rows.Next() {
@@ -949,7 +949,7 @@ func (r *Repo) GetRequestDetailByID(id string) (string, error) {
 		return "", fmt.Errorf("get request detail: empty id")
 	}
 	var data string
-	if err := r.db.QueryRow(`SELECT data FROM requestDetails WHERE id = ?`, id).Scan(&data); err != nil {
+	if err := r.db.QueryRowContext(context.Background(), `SELECT data FROM requestDetails WHERE id = ?`, id).Scan(&data); err != nil {
 		return "", fmt.Errorf("get request detail %s: %w", id, err)
 	}
 	return data, nil
@@ -1036,7 +1036,7 @@ func (r *Repo) GetProviderHourlyErrorRates(ctx context.Context, since string) ([
 	if err != nil {
 		return nil, fmt.Errorf("aggregate provider hourly error rates: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var results []ProviderHourlyErrorRate
 	for rows.Next() {

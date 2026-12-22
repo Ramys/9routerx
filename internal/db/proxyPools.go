@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	json "encoding/json/v2"
@@ -143,7 +144,7 @@ func (r *Repo) invalidateActivePoolIDs() {
 func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	var data string
 	var isActive int
-	err := r.db.QueryRow(
+	err := r.db.QueryRowContext(context.Background(),
 		`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
 	).Scan(&data, &isActive)
 	if err != nil {
@@ -310,7 +311,7 @@ func (r *Repo) InsertProxyPool(d ProxyPoolData, active ...bool) (map[string]any,
 	if err != nil {
 		return nil, fmt.Errorf("marshal pool data: %w", err)
 	}
-	_, err = r.db.Exec(
+	_, err = r.db.ExecContext(context.Background(),
 		`INSERT INTO proxyPools (id, isActive, testStatus, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`,
 		id, activeInt, "unknown", string(dataBytes), now, now,
 	)
@@ -351,11 +352,11 @@ func randomID() string {
 // that has simply never been probed; the missing value reads as "" here. Any
 // other scan failure still aborts: that is a broken read, not an absent value.
 func (r *Repo) ListProxyPools() ([]map[string]any, error) {
-	rows, err := r.db.Query(`SELECT id, isActive, testStatus, data, createdAt, updatedAt FROM proxyPools ORDER BY createdAt DESC`)
+	rows, err := r.db.QueryContext(context.Background(), `SELECT id, isActive, testStatus, data, createdAt, updatedAt FROM proxyPools ORDER BY createdAt DESC`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var list []map[string]any
 	for rows.Next() {
@@ -420,7 +421,7 @@ func (r *Repo) ActivePoolIDs() []string {
 // filter runs in SQL and the payload decodes into a typed struct, so a database
 // holding many pools does not pay for rows rotation can never pick.
 func (r *Repo) queryActivePoolIDs() ([]string, bool) {
-	rows, err := r.db.Query(`SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+	rows, err := r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
 	if err != nil {
 		return nil, false
 	}
@@ -496,7 +497,7 @@ func IsProxyPoolRotation(s string) bool {
 
 // DeleteProxyPool removes a proxy pool by id.
 func (r *Repo) DeleteProxyPool(id string) error {
-	_, err := r.db.Exec(`DELETE FROM proxyPools WHERE id = ?`, id)
+	_, err := r.db.ExecContext(context.Background(), `DELETE FROM proxyPools WHERE id = ?`, id)
 	proxyPoolRotations.Delete(newPoolRotationKey(r.db, id))
 	r.invalidateActivePoolIDs()
 	return err
@@ -507,7 +508,7 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	var dataStr string
 	var isActive int
 	var testStatus string
-	err := r.db.QueryRow(`SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
+	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &testStatus)
 	if err != nil {
 		return err
 	}
@@ -535,7 +536,7 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	}
 	updatedBytes, _ := json.Marshal(existing)
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, isActive = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
+	_, err = r.db.ExecContext(context.Background(), `UPDATE proxyPools SET data = ?, isActive = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), isActive, testStatus, now, id)
 	r.invalidateActivePoolIDs()
 	return err
@@ -546,7 +547,7 @@ func (r *Repo) SetProxyPoolStatus(id string, status string, latencyMs int64) err
 	var dataStr string
 	var isActive int
 	var currentStatus string
-	err := r.db.QueryRow(`SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &currentStatus)
+	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &currentStatus)
 	if err != nil {
 		return err
 	}
@@ -559,7 +560,7 @@ func (r *Repo) SetProxyPoolStatus(id string, status string, latencyMs int64) err
 	existing["lastTestedAt"] = now
 	existing["latency"] = latencyMs
 	updatedBytes, _ := json.Marshal(existing)
-	_, err = r.db.Exec(`UPDATE proxyPools SET data = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
+	_, err = r.db.ExecContext(context.Background(), `UPDATE proxyPools SET data = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
 		string(updatedBytes), status, now, id)
 	return err
 }

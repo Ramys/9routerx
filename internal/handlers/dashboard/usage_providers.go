@@ -285,7 +285,7 @@ func usageDo(ctx context.Context, method, rawURL string, headers map[string]stri
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, resp.Header, out, err
 }
@@ -1380,9 +1380,10 @@ func fetchKiroUsage(ctx context.Context, accessToken string, psd map[string]any)
 		authMethod = "builder-id"
 	}
 	extra := map[string]string{}
-	if authMethod == "api_key" {
+	switch authMethod {
+	case "api_key":
 		extra["tokentype"] = "API_KEY"
-	} else if authMethod == "external_idp" {
+	case "external_idp":
 		extra["TokenType"] = "EXTERNAL_IDP"
 	}
 	var profileARN string
@@ -1932,11 +1933,12 @@ func fetchAntigravityDashboardUsage(ctx context.Context, accessToken, projectID 
 	// (no session rows — upstream shows 19 rows, not 21).
 	if weekly := fetchAntigravityDashboardWeekly(ctx, accessToken, pid); len(weekly) > 0 {
 		for key, wq := range weekly {
-			if key == "gemini_weekly" {
+			switch key {
+			case "gemini_weekly":
 				antigravityReconcileFamily(quotas, "gemini-", "image", wq)
-			} else if key == "argon_weekly" {
+			case "argon_weekly":
 				antigravityReconcileFamily(quotas, "gemini-4-argon", "", wq)
-			} else if key == "claude_gpt_weekly" {
+			case "claude_gpt_weekly":
 				antigravityReconcileFamily(quotas, "claude-", "", wq)
 			}
 			quotas[key] = wq

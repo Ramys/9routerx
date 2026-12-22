@@ -117,7 +117,7 @@ func (r *Repo) VerifyAuditChain(ctx context.Context) (AuditChainStatus, error) {
 	if err != nil {
 		return status, fmt.Errorf("audit chain: query: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var prevHash string
 	first := true

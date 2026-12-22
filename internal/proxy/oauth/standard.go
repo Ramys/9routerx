@@ -70,7 +70,7 @@ func doFormRefresh(ctx context.Context, client *http.Client, tokenURL string, va
 	if err != nil {
 		return nil, fmt.Errorf("POST: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := readTokenBody(resp.Body)
 	if err != nil {
