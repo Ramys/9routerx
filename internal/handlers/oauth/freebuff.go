@@ -3,6 +3,7 @@ package oauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -418,7 +419,7 @@ func (h *OAuthHandler) HandleFreebuffPoll(w http.ResponseWriter, r *http.Request
 
 		if h.Repo != nil && h.Repo.RawDB() != nil {
 			var exists int
-			_ = h.Repo.RawDB().QueryRow("SELECT COUNT(*) FROM providerConnections WHERE id = ?", connID).Scan(&exists)
+			_ = h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT COUNT(*) FROM providerConnections WHERE id = ?", connID).Scan(&exists)
 			if exists > 0 {
 				// Sealing writer: the tokens must never sit in `data` in the clear.
 				err = h.Repo.ReplaceProviderConnectionPayload(connID, connName, string(dataBytes))

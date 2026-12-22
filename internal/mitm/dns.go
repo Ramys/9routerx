@@ -49,7 +49,7 @@ func AddHostsEntries() error {
 	if runtime.GOOS == "windows" {
 		return fmt.Errorf("Windows MITM not yet supported")
 	}
-	c := exec.Command("sudo", "tee", "-a", "/etc/hosts")
+	c := exec.CommandContext(context.Background(), "sudo", "tee", "-a", "/etc/hosts")
 	c.Stdin = strings.NewReader(hostsEntries())
 	return c.Run()
 }
@@ -99,7 +99,7 @@ func removeHostsBlock(content string) string {
 func CheckDNSStatus() (map[string]bool, error) {
 	results := make(map[string]bool)
 	for _, domain := range AllDomains() {
-		addrs, err := net.LookupHost(domain)
+		addrs, err := net.DefaultResolver.LookupHost(context.Background(), domain)
 		results[domain] = err == nil && len(addrs) > 0 && addrs[0] == "127.0.0.1"
 	}
 	return results, nil

@@ -59,7 +59,7 @@ func (r *Repo) UpdateConnectionData(id string, data string) error {
 		return err
 	}
 	now := nowUTC()
-	if _, err = r.db.Exec(
+	if _, err = r.db.ExecContext(context.Background(),
 		`UPDATE providerConnections SET data = ?, updatedAt = ? WHERE id = ?`,
 		sealed, now, id,
 	); err != nil {
@@ -70,7 +70,7 @@ func (r *Repo) UpdateConnectionData(id string, data string) error {
 
 // DeleteProviderConnection deletes a provider connection by its ID.
 func (r *Repo) DeleteProviderConnection(id string) error {
-	_, err := r.db.Exec(`DELETE FROM providerConnections WHERE id = ?`, id)
+	_, err := r.db.ExecContext(context.Background(), `DELETE FROM providerConnections WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete provider connection %s: %w", id, err)
 	}
@@ -84,7 +84,7 @@ func (r *Repo) SetConnectionStatus(id string, isActive bool) error {
 		activeInt = 1
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE providerConnections SET isActive = ?, updatedAt = ? WHERE id = ?`,
 		activeInt, now, id,
 	)
@@ -97,7 +97,7 @@ func (r *Repo) SetConnectionStatus(id string, isActive bool) error {
 // SetConnectionPriority updates the priority and updatedAt of a provider connection.
 func (r *Repo) SetConnectionPriority(id string, priority int) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE providerConnections SET priority = ?, updatedAt = ? WHERE id = ?`,
 		priority, now, id,
 	)
@@ -118,13 +118,13 @@ func (r *Repo) SetConnectionPriority(id string, priority int) error {
 // normalising to 1..N also repairs any duplicates left behind by older data.
 // direction is -1 to move the row up and +1 to move it down.
 func (r *Repo) ReorderProviderConnections(provider, id string, direction int) error {
-	tx, err := r.db.Begin()
+	tx, err := r.db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return fmt.Errorf("reorder %s/%s: begin transaction: %w", provider, id, err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.Query(
+	rows, err := tx.QueryContext(context.Background(),
 		`SELECT id FROM providerConnections WHERE provider = ?
 		 ORDER BY CASE WHEN priority IS NULL THEN 999999 ELSE priority END ASC, updatedAt DESC, id ASC`,
 		provider,
@@ -159,7 +159,7 @@ func (r *Repo) ReorderProviderConnections(provider, id string, direction int) er
 
 	now := time.Now().UTC().Format(time.RFC3339)
 	for i, rowID := range order {
-		if _, err = tx.Exec(
+		if _, err = tx.ExecContext(context.Background(),
 			`UPDATE providerConnections SET priority = ?, updatedAt = ? WHERE id = ?`,
 			i+1, now, rowID,
 		); err != nil {
@@ -286,7 +286,7 @@ func (r *Repo) UpdateCombo(id, name, kind, modelsJSON, strategy string) error {
 	if kind != "" {
 		kindVal = kind
 	}
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE combos SET name = ?, kind = ?, models = ?, updatedAt = ? WHERE id = ?`,
 		name, kindVal, modelsJSON, now, id,
 	)
@@ -372,7 +372,7 @@ func (r *Repo) UpdateComboIfVersionWithMeta(ctx context.Context, id, expectedVer
 	return true, now, nil
 }
 func (r *Repo) DeleteCombo(id string) error {
-	_, err := r.db.Exec(`DELETE FROM combos WHERE id = ?`, id)
+	_, err := r.db.ExecContext(context.Background(), `DELETE FROM combos WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete combo %s: %w", id, err)
 	}
@@ -420,7 +420,7 @@ func (r *Repo) CreateApiKey(id, key, name, machineID string) error {
 	if machineID != "" {
 		machineVal = machineID
 	}
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT INTO apiKeys (id, key, name, machineId, isActive, createdAt) VALUES (?, ?, ?, ?, 1, ?)`,
 		id, key, nameVal, machineVal, now,
 	)
@@ -443,7 +443,7 @@ func (r *Repo) CreateHashedApiKey(id, keyHash, lookupHash, keyDisplay, name, mac
 	if machineID != "" {
 		machineVal = machineID
 	}
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT INTO apiKeys (id, key, keyHash, lookupHash, keyDisplay, name, machineId, isActive, createdAt)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
 		id, hashedKeySentinel(lookupHash), keyHash, lookupHash, keyDisplay, nameVal, machineVal, now,
@@ -456,7 +456,7 @@ func (r *Repo) CreateHashedApiKey(id, keyHash, lookupHash, keyDisplay, name, mac
 
 // DeleteApiKey deletes a client API key by its ID.
 func (r *Repo) DeleteApiKey(id string) error {
-	_, err := r.db.Exec(`DELETE FROM apiKeys WHERE id = ?`, id)
+	_, err := r.db.ExecContext(context.Background(), `DELETE FROM apiKeys WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete api key %s: %w", id, err)
 	}
@@ -469,7 +469,7 @@ func (r *Repo) SetApiKeyStatus(id string, isActive bool) error {
 	if isActive {
 		activeInt = 1
 	}
-	_, err := r.db.Exec(`UPDATE apiKeys SET isActive = ? WHERE id = ?`, activeInt, id)
+	_, err := r.db.ExecContext(context.Background(), `UPDATE apiKeys SET isActive = ? WHERE id = ?`, activeInt, id)
 	if err != nil {
 		return fmt.Errorf("set api key status %s: %w", id, err)
 	}
@@ -479,7 +479,7 @@ func (r *Repo) SetApiKeyStatus(id string, isActive bool) error {
 // UpdateApiKeyUsage increments usedCount and sets lastUsedAt.
 func (r *Repo) UpdateApiKeyUsage(keyID string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + 1 WHERE id = ?`,
 		now, keyID,
 	)
@@ -491,7 +491,7 @@ func (r *Repo) UpdateApiKeyUsage(keyID string) error {
 
 // SetApiKeyRateLimit updates rate limit columns for an API key.
 func (r *Repo) SetApiKeyRateLimit(keyID string, rpm, tpm, concurrency int) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET rateLimitRPM = ?, rateLimitTPM = ?, rateLimitConcurrency = ? WHERE id = ?`,
 		rpm, tpm, concurrency, keyID,
 	)
@@ -508,7 +508,7 @@ func (r *Repo) SetApiKeyRateLimit(keyID string, rpm, tpm, concurrency int) error
 // unlimited and a queue timeout of 0 falls back to the server default, exactly
 // as the dashboard's own columns read them.
 func (r *Repo) SetApiKeyBudget(keyID string, tokenQuota, queueTimeoutMs int) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET tokenQuota = ?, queueTimeoutMs = ? WHERE id = ?`,
 		tokenQuota, queueTimeoutMs, keyID,
 	)
@@ -561,7 +561,7 @@ func (r *Repo) GetApiKeyTokenUsage(rawKey string) (int, error) {
 
 // SetApiKeyExpiry sets expiresAt for an API key.
 func (r *Repo) SetApiKeyExpiry(keyID, expiresAt string) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET expiresAt = ? WHERE id = ?`,
 		expiresAt, keyID,
 	)
@@ -573,7 +573,7 @@ func (r *Repo) SetApiKeyExpiry(keyID, expiresAt string) error {
 
 // SetApiKeyMetadata sets metadata JSON for an API key.
 func (r *Repo) SetApiKeyMetadata(keyID, metadata string) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET metadata = ? WHERE id = ?`,
 		metadata, keyID,
 	)
@@ -587,7 +587,7 @@ func (r *Repo) SetApiKeyMetadata(keyID, metadata string) error {
 // reaches the wire — so an empty value clears it and the UI falls back to the
 // masked display.
 func (r *Repo) SetApiKeyName(keyID, name string) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET name = ? WHERE id = ?`,
 		name, keyID,
 	)
@@ -599,7 +599,7 @@ func (r *Repo) SetApiKeyName(keyID, name string) error {
 
 // GetKVScope retrieves all key-value pairs for a given scope.
 func (r *Repo) GetKVScope(scope string) (map[string]string, error) {
-	rows, err := r.db.Query(`SELECT key, value FROM kv WHERE scope = ?`, scope)
+	rows, err := r.db.QueryContext(context.Background(), `SELECT key, value FROM kv WHERE scope = ?`, scope)
 	if err != nil {
 		return nil, fmt.Errorf("get kv scope %s: %w", scope, err)
 	}
@@ -621,7 +621,7 @@ func (r *Repo) GetKVScope(scope string) (map[string]string, error) {
 
 // SetKV inserts or updates a key-value pair for a given scope.
 func (r *Repo) SetKV(scope, key, value string) error {
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT INTO kv (scope, key, value) VALUES (?, ?, ?) ON CONFLICT(scope, key) DO UPDATE SET value = excluded.value`,
 		scope, key, value,
 	)
@@ -671,7 +671,7 @@ func (r *Repo) SetKVMany(ctx context.Context, scope string, entries []KVEntry) e
 
 // DeleteKV removes a key-value pair for a given scope.
 func (r *Repo) DeleteKV(scope, key string) error {
-	_, err := r.db.Exec(`DELETE FROM kv WHERE scope = ? AND key = ?`, scope, key)
+	_, err := r.db.ExecContext(context.Background(), `DELETE FROM kv WHERE scope = ? AND key = ?`, scope, key)
 	if err != nil {
 		return fmt.Errorf("delete kv [%s] %s: %w", scope, key, err)
 	}
@@ -682,7 +682,7 @@ func (r *Repo) DeleteKV(scope, key string) error {
 // Returns an empty map if no settings row exists.
 func (r *Repo) GetSettingsRaw() (map[string]any, error) {
 	var rawData string
-	err := r.db.QueryRow(`SELECT data FROM settings WHERE id = 1`).Scan(&rawData)
+	err := r.db.QueryRowContext(context.Background(), `SELECT data FROM settings WHERE id = 1`).Scan(&rawData)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return make(map[string]any), nil

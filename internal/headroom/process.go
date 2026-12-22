@@ -2,6 +2,7 @@
 package headroom
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -133,7 +134,7 @@ func StartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (Sta
 		args = append(args, "--disable-kompress")
 	}
 
-	cmd := exec.Command(binary, args...)
+	cmd := exec.CommandContext(context.Background(), binary, args...)
 	cmd.Stdout = f
 	cmd.Stderr = f
 	cmd.SysProcAttr = proc.Detached() // detached: survives server restart
@@ -246,7 +247,7 @@ func runPip(dataDir, python string, args []string) (int, error) {
 		return -1, err
 	}
 	defer func() { _ = f.Close() }()
-	cmd := exec.Command(python, args...)
+	cmd := exec.CommandContext(context.Background(), python, args...)
 	cmd.Stdout = f
 	cmd.Stderr = f
 	if err := cmd.Start(); err != nil {

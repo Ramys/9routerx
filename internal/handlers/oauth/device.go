@@ -696,13 +696,13 @@ func (h *OAuthHandler) saveDeviceConnection(provider string, t deviceTokens) sav
 			// The minted Model API key rotates on every login, so without
 			// this each re-login would pile up another active row for the
 			// same account. Keep only the newest connection active.
-			_, _ = h.Repo.RawDB().Exec(
+			_, _ = h.Repo.RawDB().ExecContext(context.Background(),
 				"UPDATE providerConnections SET isActive = 0, updatedAt = ? WHERE provider = ? AND id != ? AND isActive = 1",
 				now, provider, id)
 		}
 		raw, _ := json.Marshal(dataMap)
 		var existing string
-		err := h.Repo.RawDB().QueryRow("SELECT data FROM providerConnections WHERE id = ?", id).Scan(&existing)
+		err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", id).Scan(&existing)
 		if err == nil && existing != "" {
 			// Sealing writer: the tokens must never sit in `data` in the clear.
 			if err := h.Repo.ReplaceProviderConnectionPayload(id, name, string(raw)); err != nil {

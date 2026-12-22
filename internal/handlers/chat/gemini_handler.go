@@ -201,7 +201,7 @@ func (h *ChatHandler) storeAntigravityProjectID(connectionID, pid string) {
 		if h.Repo == nil || h.Repo.RawDB() == nil {
 			return
 		}
-		if _, err := h.Repo.RawDB().Exec("UPDATE providerConnections SET data = json_set(data, '$.projectId', ?) WHERE id = ?", pid, connectionID); err != nil {
+		if _, err := h.Repo.RawDB().ExecContext(context.Background(), "UPDATE providerConnections SET data = json_set(data, '$.projectId', ?) WHERE id = ?", pid, connectionID); err != nil {
 			log.Warn("gemini", "update projectId failed", "conn", connectionID, "error", err)
 		}
 	}()

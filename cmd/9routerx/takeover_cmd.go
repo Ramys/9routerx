@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -195,7 +196,7 @@ func printMigrationData(out io.Writer, path string) {
 	defer func() { _ = conn.Close() }()
 	for _, table := range []string{"providerConnections", "apiKeys"} {
 		var count int
-		err := conn.QueryRow(`SELECT COUNT(*) FROM "` + table + `"`).Scan(&count)
+		err := conn.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM "`+table+`"`).Scan(&count)
 		if err != nil {
 			_, _ = fmt.Fprintf(out, "Database warning (%s): %v; location checked: %s\n", table, err, path)
 			continue

@@ -749,7 +749,7 @@ func BackfillCompressionAnalytics(db *sql.DB) error {
 
 	// 1. Check if migration already ran
 	var done string
-	err := db.QueryRow(`SELECT value FROM _meta WHERE key = 'migration_compression_backfill_done'`).Scan(&done)
+	err := db.QueryRowContext(context.Background(), `SELECT value FROM _meta WHERE key = 'migration_compression_backfill_done'`).Scan(&done)
 	if err == nil && done == "true" {
 		return nil
 	}
@@ -774,11 +774,11 @@ FROM requestDetails
 WHERE data IS NOT NULL AND json_valid(data)
   AND CAST(COALESCE(json_extract(data, '$.tokens.saved_tokens'), 0) AS INTEGER) > 0`
 
-	rows, err := db.Query(rdQuery)
+	rows, err := db.QueryContext(context.Background(), rdQuery)
 	if err == nil {
 		defer func() { _ = rows.Close() }()
 
-		insertStmt, prepErr := db.Prepare(`
+		insertStmt, prepErr := db.PrepareContext(context.Background(), `
 INSERT INTO compressionAnalytics (
 	timestamp, provider, model, mode, originalTokens, compressedTokens, tokensSaved,
 	durationMs, requestId, actualPromptTokens, actualCompletionTokens,
@@ -808,7 +808,7 @@ WHERE NOT EXISTS (SELECT 1 FROM compressionAnalytics ca WHERE ca.requestId = ?)`
 						rate = defaultAvgInputPricePerMillion
 					}
 					estUsd := math.Round((float64(savedTok)/1_000_000.0)*rate*100) / 100
-					_, _ = insertStmt.Exec(
+					_, _ = insertStmt.ExecContext(context.Background(),
 						ts, prov, mdl, mode, origTok, compTok, savedTok,
 						durMs, id, promptTok, compTok2,
 						totalTok, cachedTok, cacheWrTok, estUsd,
@@ -843,11 +843,11 @@ FROM usageHistory
 WHERE tokens IS NOT NULL AND json_valid(tokens)
   AND CAST(COALESCE(json_extract(tokens, '$.saved_tokens'), 0) AS INTEGER) > 0`
 
-	uhRows, err := db.Query(uhQuery)
+	uhRows, err := db.QueryContext(context.Background(), uhQuery)
 	if err == nil {
 		defer func() { _ = uhRows.Close() }()
 
-		uhInsertStmt, prepErr := db.Prepare(`
+		uhInsertStmt, prepErr := db.PrepareContext(context.Background(), `
 INSERT INTO compressionAnalytics (
 	timestamp, provider, model, mode, originalTokens, compressedTokens, tokensSaved,
 	durationMs, requestId, actualPromptTokens, actualCompletionTokens,
@@ -879,7 +879,7 @@ WHERE NOT EXISTS (
 						rate = defaultAvgInputPricePerMillion
 					}
 					estUsd := math.Round((float64(savedTok)/1_000_000.0)*rate*100) / 100
-					_, _ = uhInsertStmt.Exec(
+					_, _ = uhInsertStmt.ExecContext(context.Background(),
 						ts, prov, mdl, origTok, compTok, savedTok,
 						promptTok, compTok2, totalTok, cachedTok, cacheWrTok, estUsd,
 						ts, prov, savedTok,
@@ -894,7 +894,7 @@ WHERE NOT EXISTS (
 	}
 
 	// 4. Mark migration done in _meta
-	_, err = db.Exec(`INSERT OR REPLACE INTO _meta (key, value) VALUES ('migration_compression_backfill_done', 'true')`)
+	_, err = db.ExecContext(context.Background(), `INSERT OR REPLACE INTO _meta (key, value) VALUES ('migration_compression_backfill_done', 'true')`)
 	if err != nil {
 		return fmt.Errorf("BackfillCompressionAnalytics mark done: %w", err)
 	}

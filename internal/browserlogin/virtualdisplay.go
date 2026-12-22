@@ -92,7 +92,7 @@ func startXvfbProcess() (*virtualDisplay, error) {
 	}
 	defer func() { _ = reader.Close() }()
 
-	cmd := exec.Command("Xvfb", xvfbArgs()...)
+	cmd := exec.CommandContext(context.Background(), "Xvfb", xvfbArgs()...)
 	cmd.ExtraFiles = []*os.File{writer} // the child's fd 3
 	cmd.Stdin = nil
 	cmd.Stdout = nil

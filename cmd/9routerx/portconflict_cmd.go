@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -66,7 +67,7 @@ func freeAlternative(target string, start int) (int, error) {
 		return 0, err
 	}
 	for port := start; port <= 65535 && port < start+100; port++ {
-		ln, err := net.Listen("tcp", net.JoinHostPort(u.Hostname(), strconv.Itoa(port)))
+		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", net.JoinHostPort(u.Hostname(), strconv.Itoa(port)))
 		if err == nil {
 			_ = ln.Close()
 			return port, nil

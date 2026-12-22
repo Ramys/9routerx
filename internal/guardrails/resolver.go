@@ -2,6 +2,7 @@
 package guardrails
 
 import (
+	"context"
 	"database/sql"
 	json "encoding/json/v2"
 	"errors"
@@ -41,7 +42,7 @@ type sqlPolicyStore struct{ db *sql.DB }
 
 // ListGuardrailPolicies implements PolicyStore.
 func (s sqlPolicyStore) ListGuardrailPolicies(scope, scopeID string) ([]policy, error) {
-	rows, err := s.db.Query(
+	rows, err := s.db.QueryContext(context.Background(),
 		`SELECT config FROM guardrail_policies
 		 WHERE tenant_id = 'default' AND scope = ? AND scope_id = ? AND enabled = 1
 		 ORDER BY id`,

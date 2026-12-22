@@ -664,7 +664,7 @@ func (h *OAuthHandler) persistConnection(connID, provider, connName string, data
 	}
 	if refreshToken == "" {
 		var existing string
-		if err := h.Repo.RawDB().QueryRow("SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing); err == nil && existing != "" {
+		if err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing); err == nil && existing != "" {
 			var old map[string]any
 			if jerr := json.Unmarshal([]byte(existing), &old); jerr == nil {
 				if rt, ok := old["refreshToken"].(string); ok && rt != "" {
@@ -678,7 +678,7 @@ func (h *OAuthHandler) persistConnection(connID, provider, connName string, data
 		return fmt.Errorf("marshal connection data: %w", err)
 	}
 	var existing string
-	if err := h.Repo.RawDB().QueryRow("SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing); err == nil && existing != "" {
+	if err := h.Repo.RawDB().QueryRowContext(context.Background(), "SELECT data FROM providerConnections WHERE id = ?", connID).Scan(&existing); err == nil && existing != "" {
 		// Through the repo: it seals the credential fields before the write,
 		// which a raw UPDATE bypasses.
 		return h.Repo.UpdateConnectionData(connID, string(dataBytes))
@@ -724,7 +724,11 @@ type oidcEndpoints struct{ authorizeURL, tokenURL string }
 // discoverOIDCEndpoints fetches OIDC discovery, falling back to static config.
 func discoverOIDCEndpoints(issuer string) (oidcEndpoints, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(strings.TrimSuffix(issuer, "/") + "/.well-known/openid-configuration")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, strings.TrimSuffix(issuer, "/")+"/.well-known/openid-configuration", nil)
+	if err != nil {
+		return oidcEndpoints{}, err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return oidcEndpoints{}, err
 	}

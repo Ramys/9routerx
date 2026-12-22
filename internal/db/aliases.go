@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
@@ -29,7 +30,7 @@ func parseJSONString(raw string) string {
 // It parses the stored JSON value correctly (removing JSON string quotes if present).
 func (r *Repo) GetModelAlias(alias string) (string, error) {
 	var rawVal string
-	err := r.db.QueryRow(
+	err := r.db.QueryRowContext(context.Background(),
 		"SELECT value FROM kv WHERE scope = 'modelAliases' AND key = ? LIMIT 1",
 		alias,
 	).Scan(&rawVal)
@@ -44,7 +45,7 @@ func (r *Repo) GetModelAlias(alias string) (string, error) {
 
 // GetModelAliases returns all model aliases as a key-value map.
 func (r *Repo) GetModelAliases() (map[mapKey]string, error) {
-	rows, err := r.db.Query("SELECT key, value FROM kv WHERE scope = 'modelAliases'")
+	rows, err := r.db.QueryContext(context.Background(), "SELECT key, value FROM kv WHERE scope = 'modelAliases'")
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func (cm *CustomModel) UnmarshalJSON(data []byte) error {
 
 // GetCustomModels returns all custom models from kv scope customModels.
 func (r *Repo) GetCustomModels() ([]*CustomModel, error) {
-	rows, err := r.db.Query("SELECT key, value FROM kv WHERE scope = 'customModels'")
+	rows, err := r.db.QueryContext(context.Background(), "SELECT key, value FROM kv WHERE scope = 'customModels'")
 	if err != nil {
 		return nil, err
 	}

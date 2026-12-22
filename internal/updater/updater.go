@@ -1217,7 +1217,7 @@ func RestartSelf() {
 	}
 
 	spawn := func() {
-		cmd := exec.Command(execPath, restartArgs()...)
+		cmd := exec.CommandContext(context.Background(), execPath, restartArgs()...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		cmd.Stdin = os.Stdin

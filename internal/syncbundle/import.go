@@ -301,7 +301,7 @@ func importWebhooks(repo *db.Repo, targets []db.WebhookTarget, count *SectionCou
 // probe is one indexed point query.
 func apiKeyExists(repo *db.Repo, id string) (bool, error) {
 	var one int
-	err := repo.RawDB().QueryRow(`SELECT 1 FROM apiKeys WHERE id = ? LIMIT 1`, id).Scan(&one)
+	err := repo.RawDB().QueryRowContext(context.Background(), `SELECT 1 FROM apiKeys WHERE id = ? LIMIT 1`, id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -316,7 +316,7 @@ func apiKeyExists(repo *db.Repo, id string) (bool, error) {
 // no exported active toggle, and adding one to internal/db for a single
 // importer would put a second write path on a hot table.
 func setConnectionInactive(repo *db.Repo, id string) error {
-	_, err := repo.RawDB().Exec(
+	_, err := repo.RawDB().ExecContext(context.Background(),
 		`UPDATE providerConnections SET isActive = 0, updatedAt = ? WHERE id = ?`,
 		nowUTC(), id)
 	if err != nil {

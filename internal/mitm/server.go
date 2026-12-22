@@ -4,6 +4,7 @@ package mitm
 import (
 	"9routerx/proxy/internal/log"
 	"bufio"
+	"context"
 	"crypto"
 	"crypto/tls"
 	"crypto/x509"
@@ -183,7 +184,7 @@ func (s *Server) handleConn(conn net.Conn) {
 	// The handshake is bounded too: a peer that connects and sends nothing
 	// must not pin this goroutine and socket forever.
 	_ = conn.SetDeadline(time.Now().Add(tlsHandshakeTimeout))
-	if err := tlsConn.Handshake(); err != nil {
+	if err := tlsConn.HandshakeContext(context.Background()); err != nil {
 		return
 	}
 	// Only reads are bounded from here: a handler may stream its response.

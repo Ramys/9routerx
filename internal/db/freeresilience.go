@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -55,7 +56,7 @@ func (r *Repo) RecordFreeTierLimitEvent(provider, model, kind, regime string, re
 	}
 
 	// Bump path: an open ticket for this provider gets the new evidence.
-	res, err := r.db.Exec(
+	res, err := r.db.ExecContext(context.Background(),
 		`UPDATE freeTierRecovery
 		    SET attempts = attempts + 1,
 		        model = CASE WHEN ? != '' THEN ? ELSE model END,
@@ -78,7 +79,7 @@ func (r *Repo) RecordFreeTierLimitEvent(provider, model, kind, regime string, re
 		return nil
 	}
 
-	_, err = r.db.Exec(
+	_, err = r.db.ExecContext(context.Background(),
 		`INSERT INTO freeTierRecovery (provider, model, errorKind, regime, eventAt, resetAt, attempts, lastError, status)
 		 VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'cooling')`,
 		provider, model, kind, regime, eventAt, resetStr, lastError,
@@ -93,7 +94,7 @@ func (r *Repo) RecordFreeTierLimitEvent(provider, model, kind, regime string, re
 // active while status = 'cooling' AND (resetAt is a future instant OR empty —
 // an empty resetAt is the open-ended wait of a credit/one-time regime).
 func (r *Repo) ActiveFreeTierCooldowns(now time.Time) ([]freeresilience.FreeTierCooldown, error) {
-	rows, err := r.db.Query(
+	rows, err := r.db.QueryContext(context.Background(),
 		`SELECT provider, model, errorKind, regime, eventAt, resetAt, attempts, lastError
 		   FROM freeTierRecovery
 		  WHERE status = 'cooling'`,
@@ -154,7 +155,7 @@ func (r *Repo) ClearFreeTierCooldowns(provider string, now time.Time, reason str
 	if provider == "" {
 		return nil
 	}
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE freeTierRecovery
 		    SET status = 'recovered', recoveredAt = ?, lastError = lastError || ?
 		  WHERE provider = ? AND status = 'cooling'`,
@@ -171,7 +172,7 @@ func (r *Repo) ClearFreeTierCooldowns(provider string, now time.Time, reason str
 // (credit/one-time) are deliberately never expired: they have no clock.
 func (r *Repo) ExpireFreeTierCooldowns(now time.Time) ([]string, error) {
 	nowStr := now.UTC().Format(time.RFC3339)
-	rows, err := r.db.Query(
+	rows, err := r.db.QueryContext(context.Background(),
 		`SELECT DISTINCT provider FROM freeTierRecovery
 		  WHERE status = 'cooling' AND resetAt != '' AND resetAt <= ?`,
 		nowStr,
@@ -195,7 +196,7 @@ func (r *Repo) ExpireFreeTierCooldowns(now time.Time) ([]string, error) {
 		return nil, nil
 	}
 	for _, provider := range due {
-		if _, err := r.db.Exec(
+		if _, err := r.db.ExecContext(context.Background(),
 			`UPDATE freeTierRecovery
 			    SET status = 'recovered', recoveredAt = ?
 			  WHERE provider = ? AND status = 'cooling' AND resetAt != '' AND resetAt <= ?`,
@@ -218,7 +219,7 @@ func (r *Repo) SaveFreeProviderHealth(provider string, outcomes []freeresilience
 		return fmt.Errorf("save free provider health %s: %w", provider, err)
 	}
 	nowStr := now.UTC().Format(time.RFC3339)
-	_, err = r.db.Exec(
+	_, err = r.db.ExecContext(context.Background(),
 		`INSERT INTO freeProviderHealth (provider, outcomes, updatedAt)
 		 VALUES (?, ?, ?)
 		 ON CONFLICT(provider) DO UPDATE SET outcomes = excluded.outcomes, updatedAt = excluded.updatedAt`,
@@ -232,7 +233,7 @@ func (r *Repo) SaveFreeProviderHealth(provider string, outcomes []freeresilience
 
 // LoadFreeProviderHealth reads every persisted outcome ring back.
 func (r *Repo) LoadFreeProviderHealth() (map[string][]freeresilience.Outcome, error) {
-	rows, err := r.db.Query(`SELECT provider, outcomes FROM freeProviderHealth`)
+	rows, err := r.db.QueryContext(context.Background(), `SELECT provider, outcomes FROM freeProviderHealth`)
 	if err != nil {
 		return nil, fmt.Errorf("load free provider health: %w", err)
 	}
@@ -267,7 +268,7 @@ func (r *Repo) LatestFreeTierRecoveryEvents(limit int) ([]FreeTierRecoveryEvent,
 	if limit <= 0 {
 		limit = 50
 	}
-	rows, err := r.db.Query(
+	rows, err := r.db.QueryContext(context.Background(),
 		`SELECT id, provider, model, errorKind, regime, eventAt, resetAt, attempts, lastError, status, recoveredAt
 		   FROM freeTierRecovery ORDER BY id DESC LIMIT ?`, limit,
 	)
@@ -317,7 +318,7 @@ func (r *Repo) SaveFreeProviderRadar(rows []freeresilience.RadarRow, now time.Ti
 		if err != nil {
 			return fmt.Errorf("save free provider radar %s: %w", row.Provider, err)
 		}
-		if _, err := r.db.Exec(
+		if _, err := r.db.ExecContext(context.Background(),
 			`INSERT INTO freeProviderRadar (provider, radar, updatedAt)
 			 VALUES (?, ?, ?)
 			 ON CONFLICT(provider) DO UPDATE SET radar = excluded.radar, updatedAt = excluded.updatedAt`,
@@ -331,7 +332,7 @@ func (r *Repo) SaveFreeProviderRadar(rows []freeresilience.RadarRow, now time.Ti
 
 // LoadFreeProviderRadar reads the persisted radar rows back.
 func (r *Repo) LoadFreeProviderRadar() (map[string]freeresilience.RadarRow, error) {
-	rows, err := r.db.Query(`SELECT provider, radar FROM freeProviderRadar`)
+	rows, err := r.db.QueryContext(context.Background(), `SELECT provider, radar FROM freeProviderRadar`)
 	if err != nil {
 		return nil, fmt.Errorf("load free provider radar: %w", err)
 	}

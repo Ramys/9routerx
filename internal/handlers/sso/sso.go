@@ -235,7 +235,11 @@ type probeOutcome struct {
 func fetchDiscovery(issuerURL string) (*discoveryDocument, error) {
 	discoveryURL := strings.TrimRight(strings.TrimSpace(issuerURL), "/") + discoveryPath
 	client := guardedOIDCClient(15 * time.Second)
-	resp, err := client.Get(discoveryURL)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, discoveryURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
 	}
@@ -353,7 +357,12 @@ func probeClientSecret(tokenEndpoint, clientID, clientSecret, redirectURI string
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	resp, err := client.PostForm(tokenEndpoint, form)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, tokenEndpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}

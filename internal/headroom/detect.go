@@ -177,7 +177,11 @@ func ProbeProxyRunning(urlStr string) bool {
 		return false
 	}
 	base := strings.TrimRight(urlStr, "/")
-	resp, err := healthClient.Get(base + "/health")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/health", nil)
+	if err != nil {
+		return false
+	}
+	resp, err := healthClient.Do(req)
 	if err != nil {
 		return false
 	}

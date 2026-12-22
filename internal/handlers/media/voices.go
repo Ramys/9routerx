@@ -404,7 +404,7 @@ func fetchLocalDeviceVoices() []map[string]any {
 	voiceCacheMu.Unlock()
 
 	var voices []map[string]any
-	if out, err := exec.Command("say", "-v", "?").Output(); err == nil {
+	if out, err := exec.CommandContext(context.Background(), "say", "-v", "?").Output(); err == nil {
 		for _, line := range strings.Split(string(out), "\n") {
 			m := localVoiceLine.FindStringSubmatch(line)
 			if m == nil {

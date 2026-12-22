@@ -143,7 +143,7 @@ func Start(url string, extraArgs []string) (StartResult, error) {
 	// appended to across starts and request logging can put any text in it.
 	logStart, _ := logSize()
 
-	cmd := exec.Command(execPath, childArgs(extraArgs)...)
+	cmd := exec.CommandContext(context.Background(), execPath, childArgs(extraArgs)...)
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	cmd.Stdin = nil
@@ -247,7 +247,7 @@ func requestGracefulStop() bool {
 	// The endpoint is always-protected, so a bare POST is refused with 401 and
 	// would send every stop down the force-kill path. The CLI token is this
 	// machine's own credential and is the one non-session caller it accepts.
-	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader("{}"))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url, strings.NewReader("{}"))
 	if err != nil {
 		return false
 	}

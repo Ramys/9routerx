@@ -3,6 +3,7 @@ package oauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -94,7 +95,7 @@ func (h *OAuthHandler) HandleOAuthImport(w http.ResponseWriter, r *http.Request)
 	}
 
 	now := currentTimestamp()
-	_, err = h.Repo.RawDB().Exec(
+	_, err = h.Repo.RawDB().ExecContext(context.Background(),
 		`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'apikey', ?, 1, ?, ?, ?)`,
 		connID, provider, connName, string(data), now, now,
 	)
@@ -187,11 +188,16 @@ func (h *OAuthHandler) HandleOAuthKiroSocialExchange(w http.ResponseWriter, r *h
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to encode exchange request")
 		return
 	}
-	tokenResp, err := http.Post(
+	tokenReq, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 		"https://prod.us-east-1.auth.desktop.kiro.dev/oauth/token",
-		"application/json",
-		bytes.NewReader(exchangePayload),
-	)
+		bytes.NewReader(exchangePayload))
+	if err != nil {
+		log.Error("oauth", "kiro social token exchange request failed", "error", err)
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, "token exchange failed")
+		return
+	}
+	tokenReq.Header.Set("Content-Type", "application/json")
+	tokenResp, err := http.DefaultClient.Do(tokenReq)
 	if err != nil {
 		log.Error("oauth", "kiro social token exchange request failed", "error", err)
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "token exchange failed")
@@ -241,7 +247,7 @@ func (h *OAuthHandler) HandleOAuthKiroSocialExchange(w http.ResponseWriter, r *h
 		log.Error("oauth", "marshal Kiro social data failed", "error", err)
 	} else if h.Repo != nil && h.Repo.RawDB() != nil {
 		now := currentTimestamp()
-		if _, err := h.Repo.RawDB().Exec(
+		if _, err := h.Repo.RawDB().ExecContext(context.Background(),
 			`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, 'oauth', ?, 1, ?, ?, ?)`,
 			connID, "kiro", "Kiro Social", string(data), now, now,
 		); err != nil {
@@ -295,7 +301,7 @@ func (h *OAuthHandler) HandleOAuthCodexBulkImport(w http.ResponseWriter, r *http
 			continue
 		}
 		now := currentTimestamp()
-		_, err = h.Repo.RawDB().Exec(
+		_, err = h.Repo.RawDB().ExecContext(context.Background(),
 			`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, 'codex', 'oauth', ?, 1, ?, ?, ?)`,
 			connID, name, string(data), now, now,
 		)

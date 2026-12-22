@@ -48,7 +48,7 @@ func (r *Repo) CreateProviderConnection(id, provider, authType, name string, api
 		return fmt.Errorf("marshal provider connection data: %w", err)
 	}
 	now := nowUTC()
-	if _, err = r.db.Exec(
+	if _, err = r.db.ExecContext(context.Background(),
 		`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
 		id, provider, authType, name, string(data), now, now,
 	); err != nil {
@@ -61,7 +61,7 @@ func (r *Repo) CreateProviderConnection(id, provider, authType, name string, api
 		return err
 	}
 	if sealed != string(data) {
-		if _, err = r.db.Exec(`UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
+		if _, err = r.db.ExecContext(context.Background(), `UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
 			return fmt.Errorf("create provider connection: redact data: %w", err)
 		}
 	}
@@ -84,7 +84,7 @@ func (r *Repo) CreateProviderConnectionFull(id, provider, authType, name string,
 		priorityVal = next
 	}
 	now := nowUTC()
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
 		id, provider, authType, name, priorityVal, dataJSON, now, now,
 	)
@@ -100,7 +100,7 @@ func (r *Repo) CreateProviderConnectionFull(id, provider, authType, name string,
 	if sealed == dataJSON {
 		return nil
 	}
-	if _, err = r.db.Exec(`UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
+	if _, err = r.db.ExecContext(context.Background(), `UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
 		return fmt.Errorf("create provider connection: redact data: %w", err)
 	}
 	return nil
@@ -122,7 +122,7 @@ func (r *Repo) ResolveDefaultPriority(provider string) int {
 // provider has no connections yet.
 func (r *Repo) NextConnectionPriority(provider string) (int, error) {
 	var maxPriority sql.NullInt64
-	if err := r.db.QueryRow(
+	if err := r.db.QueryRowContext(context.Background(),
 		`SELECT MAX(priority) FROM providerConnections WHERE provider = ?`, provider,
 	).Scan(&maxPriority); err != nil {
 		return 0, fmt.Errorf("next connection priority for %s: %w", provider, err)
@@ -142,7 +142,7 @@ func (r *Repo) GetProviderConnectionByName(provider, authType, name string) (*mo
 		return nil, nil
 	}
 	var conn models.ProviderConnection
-	row := r.db.QueryRow(
+	row := r.db.QueryRowContext(context.Background(),
 		`SELECT `+providerConnectionColumns+` FROM providerConnections
 		 WHERE provider = ? AND authType = ? AND name = ? LIMIT 1`,
 		provider, authType, name,
@@ -162,7 +162,7 @@ func (r *Repo) GetProviderConnectionByName(provider, authType, name string) (*mo
 // key. Returns nil, nil when no row matches.
 func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection, error) {
 	var conn models.ProviderConnection
-	err := scanConnection(r.db.QueryRow(
+	err := scanConnection(r.db.QueryRowContext(context.Background(),
 		`SELECT `+providerConnectionColumns+` FROM providerConnections WHERE id = ? LIMIT 1`,
 		id,
 	).Scan, &conn, nil)
@@ -189,7 +189,7 @@ func (r *Repo) ReplaceProviderConnectionPayload(id, name, dataJSON string) error
 		return err
 	}
 	now := nowUTC()
-	res, err := r.db.Exec(
+	res, err := r.db.ExecContext(context.Background(),
 		`UPDATE providerConnections SET name = ?, data = ?, updatedAt = ? WHERE id = ?`,
 		name, sealed, now, id,
 	)
@@ -360,7 +360,7 @@ func (r *Repo) MarkConnectionDisabledReason(connID, reason string, now time.Time
 	if r == nil || r.db == nil || connID == "" {
 		return fmt.Errorf("connections: mark disabled: nil repo or empty id")
 	}
-	_, err := r.db.Exec(
+	_, err := r.db.ExecContext(context.Background(),
 		`UPDATE providerConnections
 		 SET disabledReason = ?, disabledAt = ?, isActive = 0
 		 WHERE id = ?`,
@@ -374,7 +374,7 @@ func (r *Repo) MarkConnectionDisabledReason(connID, reason string, now time.Time
 // GetConnectionsDisabledBefore lists connection ids deactivated for a
 // credential failure earlier than the cutoff — the auto-prune sweep's input.
 func (r *Repo) GetConnectionsDisabledBefore(cutoff time.Time) ([]string, error) {
-	rows, err := r.db.Query(
+	rows, err := r.db.QueryContext(context.Background(),
 		`SELECT id FROM providerConnections
 		 WHERE isActive = 0 AND disabledReason != '' AND disabledAt != ''
 		 AND disabledAt <= ?`,

@@ -2,6 +2,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 )
@@ -34,7 +35,7 @@ func MigrateLegacyProviderIDs(db *sql.DB) error {
 		return fmt.Errorf("migrate legacy provider ids: nil db")
 	}
 	for legacy, canonical := range legacyProviderIDs {
-		if _, err := db.Exec(
+		if _, err := db.ExecContext(context.Background(),
 			`UPDATE providerConnections SET provider = ? WHERE provider = ?`,
 			canonical, legacy,
 		); err != nil {

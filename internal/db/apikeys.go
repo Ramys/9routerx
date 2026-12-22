@@ -20,7 +20,7 @@ var errNoSuchApiKey = errors.New("no such api key")
 // FindApiKeyByLookup plus an argon2id verification.
 func (r *Repo) ValidateApiKey(key string) (bool, error) {
 	var active int
-	err := r.db.QueryRow("SELECT isActive FROM apiKeys WHERE key = ? LIMIT 1", key).Scan(&active)
+	err := r.db.QueryRowContext(context.Background(), "SELECT isActive FROM apiKeys WHERE key = ? LIMIT 1", key).Scan(&active)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -419,7 +419,7 @@ func LedgerMask(k *models.APIKey) string {
 // authenticate through GetApiKeyByKey until this runs. After it runs the secret
 // exists only as an argon2id verifier and a masked display value.
 func (r *Repo) HashApiKeyRow(id, keyHash, lookupHash, keyDisplay string) error {
-	res, err := r.db.Exec(
+	res, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET key = ?, keyHash = ?, lookupHash = ?, keyDisplay = ? WHERE id = ?`,
 		hashedKeySentinel(lookupHash), keyHash, lookupHash, keyDisplay, id,
 	)
@@ -448,7 +448,7 @@ func (r *Repo) GetApiKeyByID(id string) (*models.APIKey, error) {
 // the previous secret stop authenticating the moment the cache entry is
 // invalidated.
 func (r *Repo) RotateApiKeySecret(id, keyHash, lookupHash, keyDisplay string) error {
-	res, err := r.db.Exec(
+	res, err := r.db.ExecContext(context.Background(),
 		`UPDATE apiKeys SET key = ?, keyHash = ?, lookupHash = ?, keyDisplay = ? WHERE id = ?`,
 		hashedKeySentinel(lookupHash), keyHash, lookupHash, keyDisplay, id,
 	)
@@ -464,7 +464,7 @@ func (r *Repo) RotateApiKeySecret(id, keyHash, lookupHash, keyDisplay string) er
 // SetApiKeyDisplay records the masked form of a row's secret without touching
 // the secret itself.
 func (r *Repo) SetApiKeyDisplay(id, keyDisplay string) error {
-	res, err := r.db.Exec(`UPDATE apiKeys SET keyDisplay = ? WHERE id = ?`, keyDisplay, id)
+	res, err := r.db.ExecContext(context.Background(), `UPDATE apiKeys SET keyDisplay = ? WHERE id = ?`, keyDisplay, id)
 	if err != nil {
 		return fmt.Errorf("set api key display %s: %w", id, err)
 	}

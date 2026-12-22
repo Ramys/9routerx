@@ -94,7 +94,7 @@ func resolveComboStrategy(combo *models.Combo, s *SettingsData) {
 // GetComboByName retrieves a combo configuration by its name.
 func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 	var combo models.Combo
-	err := scanCombo(r.db.QueryRow(
+	err := scanCombo(r.db.QueryRowContext(context.Background(),
 		"SELECT "+r.comboColumnList()+" FROM combos WHERE name = ? LIMIT 1",
 		name,
 	).Scan, &combo, r.combosBudgetPresent())
@@ -113,7 +113,7 @@ func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 // GetComboById retrieves a combo configuration by its ID.
 func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 	var combo models.Combo
-	err := scanCombo(r.db.QueryRow(
+	err := scanCombo(r.db.QueryRowContext(context.Background(),
 		"SELECT "+r.comboColumnList()+" FROM combos WHERE id = ? LIMIT 1",
 		id,
 	).Scan, &combo, r.combosBudgetPresent())
@@ -131,7 +131,7 @@ func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 
 // GetCombos retrieves all combos from the database.
 func (r *Repo) GetCombos() ([]*models.Combo, error) {
-	rows, err := r.db.Query("SELECT " + r.comboColumnList() + " FROM combos ORDER BY createdAt ASC")
+	rows, err := r.db.QueryContext(context.Background(), "SELECT "+r.comboColumnList()+" FROM combos ORDER BY createdAt ASC")
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (r *Repo) SetComboBudget(id string, limitMicros int64, period string) error
 		limitMicros, period = 0, ""
 	}
 	now := comboVersionNow()
-	if _, err := r.db.Exec(
+	if _, err := r.db.ExecContext(context.Background(),
 		`UPDATE combos SET budgetLimitMicros = ?, budgetPeriod = ?, updatedAt = ? WHERE id = ?`,
 		limitMicros, period, now, id,
 	); err != nil {
