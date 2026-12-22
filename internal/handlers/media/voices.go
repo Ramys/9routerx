@@ -248,7 +248,7 @@ func fetchEdgeTTSVoices(client *http.Client, ctx context.Context) ([]map[string]
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("Edge TTS voices fetch failed: %d", resp.StatusCode)
+		return nil, fmt.Errorf("edge TTS voices fetch failed: %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
@@ -478,7 +478,7 @@ func (h *MediaHandler) fetchDeepgramVoices(ctx context.Context) ([]map[string]an
 
 	apiKey := h.connectionAPIKey("deepgram")
 	if apiKey == "" {
-		return nil, errors.New("No Deepgram connection found")
+		return nil, errors.New("no Deepgram connection found")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, deepgramModelsURL, nil)
 	if err != nil {
@@ -496,7 +496,7 @@ func (h *MediaHandler) fetchDeepgramVoices(ctx context.Context) ([]map[string]an
 		if msg == "" {
 			msg = "Failed"
 		}
-		return nil, fmt.Errorf("Deepgram API %d: %s", resp.StatusCode, msg)
+		return nil, fmt.Errorf("deepgram API %d: %s", resp.StatusCode, msg)
 	}
 	var data struct {
 		TTS []struct {
@@ -579,7 +579,7 @@ func (h *MediaHandler) fetchInworldVoices(ctx context.Context) ([]map[string]any
 
 	apiKey := h.connectionAPIKey("inworld")
 	if apiKey == "" {
-		return nil, errors.New("No Inworld connection found")
+		return nil, errors.New("no Inworld connection found")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, inworldVoicesURL, nil)
 	if err != nil {
@@ -597,7 +597,7 @@ func (h *MediaHandler) fetchInworldVoices(ctx context.Context) ([]map[string]any
 		if msg == "" {
 			msg = "Failed"
 		}
-		return nil, fmt.Errorf("Inworld API %d: %s", resp.StatusCode, msg)
+		return nil, fmt.Errorf("inworld API %d: %s", resp.StatusCode, msg)
 	}
 	var data struct {
 		Voices []struct {
@@ -654,7 +654,7 @@ func (h *MediaHandler) fetchMinimaxVoices(ctx context.Context, provider, voiceTy
 	}
 	apiKey := h.connectionAPIKey(provider)
 	if apiKey == "" {
-		return nil, fmt.Errorf("No %s connection found", provider)
+		return nil, fmt.Errorf("no %s connection found", provider)
 	}
 	cacheKey := apiKey + "\x00" + provider + "\x00" + voiceType
 	voiceCacheMu.Lock()

@@ -118,17 +118,17 @@ func parseWindsurfCallback(raw, expectedState string) (string, error) {
 	}
 	if e := pick("error"); e != "" {
 		if d := pick("error_description"); d != "" {
-			return "", fmt.Errorf("Windsurf auth failed: %s (%s)", e, d)
+			return "", fmt.Errorf("windsurf auth failed: %s (%s)", e, d)
 		}
-		return "", fmt.Errorf("Windsurf auth failed: %s", e)
+		return "", fmt.Errorf("windsurf auth failed: %s", e)
 	}
 	token := pick("access_token", "token")
 	if token == "" {
-		return "", fmt.Errorf("Windsurf callback missing access_token")
+		return "", fmt.Errorf("windsurf callback missing access_token")
 	}
 	if expectedState != "" {
 		if st := pick("state"); st != "" && st != expectedState {
-			return "", fmt.Errorf("Windsurf callback state mismatch")
+			return "", fmt.Errorf("windsurf callback state mismatch")
 		}
 	}
 	return token, nil

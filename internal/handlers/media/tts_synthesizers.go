@@ -307,7 +307,7 @@ func SynthesizeGoogleTTS(ctx context.Context, client *http.Client, text, voice s
 	}
 	b64Audio, ok := audioArray[0].(string)
 	if !ok || len(b64Audio) < 100 {
-		return nil, fmt.Errorf("Google TTS returned invalid or empty audio")
+		return nil, fmt.Errorf("google TTS returned invalid or empty audio")
 	}
 
 	audioBytes, err := base64.StdEncoding.DecodeString(b64Audio)

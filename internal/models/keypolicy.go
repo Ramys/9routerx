@@ -173,9 +173,7 @@ func ParseIPWhitelist(raw string) ([]netip.Prefix, error) {
 		}
 		entries = items
 	} else {
-		for _, item := range strings.Split(trimmed, ",") {
-			entries = append(entries, item)
-		}
+		entries = append(entries, strings.Split(trimmed, ",")...)
 	}
 	prefixes := make([]netip.Prefix, 0, len(entries))
 	for _, item := range entries {

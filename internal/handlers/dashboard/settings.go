@@ -458,7 +458,7 @@ func (h *DashboardHandler) changeDashboardPassword(currentPassword, newPassword 
 	hash, _ := raw["password"].(string)
 	if hash != "" {
 		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(currentPassword)); err != nil {
-			return errors.New("Invalid current password")
+			return errors.New("invalid current password")
 		}
 	} else {
 		initial := config.LoadConfig().InitialPassword
@@ -466,7 +466,7 @@ func (h *DashboardHandler) changeDashboardPassword(currentPassword, newPassword 
 			initial = defaultInitialPassword
 		}
 		if currentPassword != "" && currentPassword != initial && currentPassword != defaultInitialPassword {
-			return errors.New("Invalid current password")
+			return errors.New("invalid current password")
 		}
 	}
 

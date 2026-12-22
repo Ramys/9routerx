@@ -47,7 +47,7 @@ func AllDomains() []string {
 // injection if domains ever become dynamic.
 func AddHostsEntries() error {
 	if runtime.GOOS == "windows" {
-		return fmt.Errorf("Windows MITM not yet supported")
+		return fmt.Errorf("windows MITM not yet supported")
 	}
 	c := exec.CommandContext(context.Background(), "sudo", "tee", "-a", "/etc/hosts")
 	c.Stdin = strings.NewReader(hostsEntries())
@@ -62,7 +62,7 @@ func AddHostsEntries() error {
 // GNU's. The file is rewritten whole through tee, the same sudo path Add uses.
 func RemoveHostsEntries() error {
 	if runtime.GOOS == "windows" {
-		return fmt.Errorf("Windows MITM not yet supported")
+		return fmt.Errorf("windows MITM not yet supported")
 	}
 	raw, err := os.ReadFile("/etc/hosts")
 	if err != nil {
@@ -109,7 +109,7 @@ func hostsEntries() string {
 	var b strings.Builder
 	b.WriteString("\n# 9router-mitm\n")
 	for _, d := range AllDomains() {
-		b.WriteString(fmt.Sprintf("127.0.0.1 %s\n", d))
+		fmt.Fprintf(&b, "127.0.0.1 %s\n", d)
 	}
 	b.WriteString("# end 9router-mitm\n")
 	return b.String()

@@ -237,23 +237,23 @@ func fetchDiscovery(issuerURL string) (*discoveryDocument, error) {
 	client := guardedOIDCClient(15 * time.Second)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, discoveryURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
+		return nil, fmt.Errorf("failed to load OIDC discovery document from %s", discoveryURL)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
+		return nil, fmt.Errorf("failed to load OIDC discovery document from %s", discoveryURL)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
+		return nil, fmt.Errorf("failed to load OIDC discovery document from %s", discoveryURL)
 	}
 	var doc discoveryDocument
 	raw := mustRead(resp)
 	if raw == nil {
-		return nil, fmt.Errorf("Failed to read OIDC discovery document from %s", discoveryURL)
+		return nil, fmt.Errorf("failed to read OIDC discovery document from %s", discoveryURL)
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("Failed to parse OIDC discovery document from %s", discoveryURL)
+		return nil, fmt.Errorf("failed to parse OIDC discovery document from %s", discoveryURL)
 	}
 	return &doc, nil
 }

@@ -783,7 +783,7 @@ func writeSSEFinish(w http.ResponseWriter, flusher http.Flusher, req *Request, s
 			}},
 		}
 		if b, err := json.Marshal(chunk); err == nil {
-			if _, werr := w.Write([]byte(fmt.Sprintf("data: %s\n\n", string(b)))); werr != nil {
+			if _, werr := fmt.Fprintf(w, "data: %s\n\n", string(b)); werr != nil {
 				return werr
 			}
 		}
@@ -840,7 +840,7 @@ func writeSSE(w io.Writer, data any) error {
 	if err != nil {
 		return fmt.Errorf("writeSSE marshal: %w", err)
 	}
-	if _, err := w.Write([]byte(fmt.Sprintf("data: %s\n\n", string(b)))); err != nil {
+	if _, err := fmt.Fprintf(w, "data: %s\n\n", string(b)); err != nil {
 		return err
 	}
 	return nil
@@ -1281,7 +1281,7 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 
 		flusher, _ := w.(http.Flusher)
 		for _, chunk := range chunks {
-			if _, err := w.Write([]byte(fmt.Sprintf("data: %s\n\n", chunk))); err != nil {
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", chunk); err != nil {
 				return err
 			}
 			if flusher != nil {
@@ -1304,7 +1304,7 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 	flusher, _ := w.(http.Flusher)
 	if !state.Finished {
 		finishChunk := BuildCommandcodeChunk(state, map[string]any{}, "stop")
-		if _, err := w.Write([]byte(fmt.Sprintf("data: %s\n\n", finishChunk))); err != nil {
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", finishChunk); err != nil {
 			return err
 		}
 	}

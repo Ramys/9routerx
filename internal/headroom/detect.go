@@ -237,9 +237,10 @@ func ParsePipList(data []byte) ExtrasStatus {
 	for _, extra := range CompressionExtras {
 		for _, marker := range ExtraMarkers[extra] {
 			if names[strings.ToLower(marker)] {
-				if extra == "code" {
+				switch extra {
+				case "code":
 					st.Extras.Code = true
-				} else if extra == "ml" {
+				case "ml":
 					st.Extras.ML = true
 				}
 				break

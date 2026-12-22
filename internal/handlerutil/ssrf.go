@@ -96,7 +96,7 @@ func parseHextets(s string) ([]int, bool) {
 			return nil, false
 		}
 		for _, c := range seg {
-			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
 				return nil, false
 			}
 		}

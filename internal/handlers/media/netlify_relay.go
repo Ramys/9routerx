@@ -444,7 +444,7 @@ func awaitNetlifyDeploy(ctx context.Context, client *http.Client, token, deployI
 			return nil
 		}
 	}
-	return errors.New("Netlify deploy timed out")
+	return errors.New("netlify deploy timed out")
 }
 
 func uploadNetlifyAsset(ctx context.Context, client *http.Client, method, url, token string, body []byte, fallback string) error {

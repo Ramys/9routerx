@@ -261,7 +261,7 @@ func (h *DashboardHandler) HandleValidateProvider(w http.ResponseWriter, r *http
 
 	cfg, known := providers.KnownProviders[provider]
 	// ollama-local needs no key; noAuth providers are valid without one.
-	if req.APIKey == "" && provider != "ollama-local" && !(known && cfg.NoAuth) {
+	if req.APIKey == "" && provider != "ollama-local" && (!known || !cfg.NoAuth) {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "Provider and API key required")
 		return
 	}
@@ -361,9 +361,7 @@ func (h *DashboardHandler) validateProviderNodeConnection(
 	// 2. Anthropic Compatible
 	if strings.HasPrefix(node.ID, "anthropic-compatible-") || nodeType == "anthropic-compatible" {
 		base := strings.TrimSuffix(baseURL, "/")
-		if strings.HasSuffix(base, "/messages") {
-			base = base[:len(base)-len("/messages")]
-		}
+		base = strings.TrimSuffix(base, "/messages")
 		model := AnthropicValidationModel
 		if psd != nil {
 			if m, ok := psd["assignedModel"].(string); ok && strings.TrimSpace(m) != "" {

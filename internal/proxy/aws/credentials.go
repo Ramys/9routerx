@@ -27,9 +27,9 @@ const (
 )
 
 const (
-	// RefreshLeadMS is how early a temporary credential stops being trusted, so an
+	// RefreshLead is how early a temporary credential stops being trusted, so an
 	// in-flight request cannot be signed with a key that dies mid-stream.
-	RefreshLeadMS = 5 * time.Minute
+	RefreshLead = 5 * time.Minute
 
 	// NoExpiryTTL bounds how long a credential with no declared expiry is cached.
 	// `fromIni` returns none for a plain aws_access_key_id profile in
@@ -327,7 +327,7 @@ func expiresAtFor(expiry *time.Time, now time.Time) time.Time {
 	if expiry == nil {
 		return now.Add(NoExpiryTTL)
 	}
-	return expiry.Add(-RefreshLeadMS)
+	return expiry.Add(-RefreshLead)
 }
 
 func (r *Resolver) loadProfile(ctx context.Context, profile string) (loadedCredentials, error) {

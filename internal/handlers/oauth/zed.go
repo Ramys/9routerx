@@ -119,7 +119,7 @@ func parseZedCallback(raw string) (userID, encrypted string, err error) {
 	userID = firstNonEmpty(data["user_id"], data["userId"])
 	encrypted = firstNonEmpty(data["access_token"], data["accessToken"], data["token"])
 	if userID == "" || encrypted == "" {
-		return "", "", fmt.Errorf("Zed callback must include user_id and access_token")
+		return "", "", fmt.Errorf("zed callback must include user_id and access_token")
 	}
 	return userID, encrypted, nil
 }
@@ -147,6 +147,8 @@ func decryptZedToken(encrypted, verifier string) (string, error) {
 	} else {
 		oaepErr = err
 	}
+	//nolint:staticcheck // zed-fallback-guard: OAEP is tried first; PKCS1v15 is the legacy fallback, guarded by the replacement-rune check below
+	//lint:ignore SA1019 zed-fallback-guard: OAEP is tried first; PKCS1v15 is the legacy fallback, guarded by the replacement-rune check below
 	if plain, err := rsa.DecryptPKCS1v15(rand.Reader, priv, cipher); err == nil {
 		// PKCS#1 v1.5 unpadding is not integrity-checked: replacement chars
 		// prove garbage output — fail loudly instead of storing it.

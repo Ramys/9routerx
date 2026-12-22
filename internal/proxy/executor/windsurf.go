@@ -260,9 +260,10 @@ func wsDecodeDoneChunk(buf []byte) (int, int) {
 		if wireType == 0 {
 			v, o := wsReadVarint(usage, off)
 			off = o
-			if fieldNum == 1 {
+			switch fieldNum {
+			case 1:
 				prompt = int(v)
-			} else if fieldNum == 2 {
+			case 2:
 				completion = int(v)
 			}
 		} else if wireType == 2 {

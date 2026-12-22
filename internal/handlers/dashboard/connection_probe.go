@@ -474,11 +474,11 @@ func probeProxyURL(ctx context.Context, proxyURLStr string) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("Proxy test failed: %s", err.Error())
+		return fmt.Errorf("proxy test failed: %s", err.Error())
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("Proxy test failed with status %d", resp.StatusCode)
+		return fmt.Errorf("proxy test failed with status %d", resp.StatusCode)
 	}
 	return nil
 }
@@ -812,7 +812,7 @@ func isClineWorkOSJWT(token string) bool {
 	}
 	for i := 0; i < dot; i++ {
 		c := token[i]
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' {
 			return false
 		}
 	}

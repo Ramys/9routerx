@@ -186,17 +186,17 @@ func parseTraeCallback(raw string) (refresh, loginHost, cloudTok string, err err
 	if e := pick("error", "error_code", "errorCode"); e != "" {
 		d := pick("error_description", "error_desc", "message")
 		if d != "" {
-			return "", "", "", fmt.Errorf("Trae auth failed: %s (%s)", e, d)
+			return "", "", "", fmt.Errorf("trae auth failed: %s (%s)", e, d)
 		}
-		return "", "", "", fmt.Errorf("Trae auth failed: %s", e)
+		return "", "", "", fmt.Errorf("trae auth failed: %s", e)
 	}
 	refresh = pick("refreshToken", "refresh_token", "RefreshToken")
 	if refresh == "" {
-		return "", "", "", fmt.Errorf("Trae callback missing refreshToken")
+		return "", "", "", fmt.Errorf("trae callback missing refreshToken")
 	}
 	loginHost = pick("loginHost", "login_host", "LoginHost", "host", "consoleHost")
 	if loginHost == "" {
-		return "", "", "", fmt.Errorf("Trae callback missing loginHost")
+		return "", "", "", fmt.Errorf("trae callback missing loginHost")
 	}
 	cloudTok = pick("x-cloudide-token", "xCloudideToken", "accessToken", "access_token", "token")
 	return refresh, loginHost, cloudTok, nil

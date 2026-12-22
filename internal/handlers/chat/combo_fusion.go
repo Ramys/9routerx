@@ -50,7 +50,7 @@ func flattenToolHistory(msgs []any) []any {
 					fn, _ := tcObj["function"].(map[string]any)
 					name, _ := fn["name"].(string)
 					args, _ := fn["arguments"].(string)
-					sb.WriteString(fmt.Sprintf("[Call tool %s(%s)]", name, args))
+					fmt.Fprintf(&sb, "[Call tool %s(%s)]", name, args)
 				}
 				out = append(out, map[string]any{
 					"role":    "assistant",
@@ -71,7 +71,7 @@ func flattenToolHistory(msgs []any) []any {
 func buildJudgePrompt(answers []fusionAnswer) string {
 	var panel strings.Builder
 	for i, a := range answers {
-		panel.WriteString(fmt.Sprintf("[Source %d]\n%s\n\n", i+1, a.text))
+		fmt.Fprintf(&panel, "[Source %d]\n%s\n\n", i+1, a.text)
 	}
 
 	return fmt.Sprintf(`You are the JUDGE in a model-fusion panel. %d expert models independently answered the user's most recent request. Their responses are below, anonymized by source.

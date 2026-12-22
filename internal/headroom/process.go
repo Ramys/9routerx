@@ -21,12 +21,12 @@ import (
 const StartupTimeout = 8 * time.Second
 
 var (
-	ErrNotInstalled    = errors.New("Headroom CLI not installed")
-	ErrNoPython        = errors.New("Python >= 3.10 not found")
-	ErrInvalidExtras   = errors.New("No valid extras to remove")
+	ErrNotInstalled    = errors.New("headroom CLI not installed")
+	ErrNoPython        = errors.New("python >= 3.10 not found")
+	ErrInvalidExtras   = errors.New("no valid extras to remove")
 	ErrInstallFailed   = errors.New("pip install exited with an error")
 	ErrUninstallFailed = errors.New("pip uninstall exited with an error")
-	ErrStopFailed      = errors.New("Failed to stop headroom proxy")
+	ErrStopFailed      = errors.New("failed to stop headroom proxy")
 	ErrEarlyExit       = errors.New("headroom proxy exited during startup")
 )
 

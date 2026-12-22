@@ -37,7 +37,7 @@ func (h *MediaHandler) handleAntigravityImage(w http.ResponseWriter, r *http.Req
 	_ = json.Unmarshal(body, &reqBody)
 	prompt := strings.TrimSpace(reqBody.Prompt)
 	if prompt == "" {
-		return fmt.Errorf("Missing required field: prompt")
+		return fmt.Errorf("missing required field: prompt")
 	}
 
 	model := modelInfo.Model
@@ -45,7 +45,7 @@ func (h *MediaHandler) handleAntigravityImage(w http.ResponseWriter, r *http.Req
 		model = "gemini-3.1-flash-image"
 	}
 	if reqBody.Size != "" && reqBody.Size != "auto" {
-		size := strings.Replace(reqBody.Size, ":", "x", -1)
+		size := strings.ReplaceAll(reqBody.Size, ":", "x")
 		if !strings.Contains(model, size) {
 			model = model + "-" + size
 		}

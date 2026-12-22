@@ -342,7 +342,7 @@ func (h *MediaHandler) HandleVercelDeploy(w http.ResponseWriter, r *http.Request
 		case "READY":
 			return true, nil
 		case "ERROR", "CANCELED":
-			return false, fmt.Errorf("Deployment failed: %s", state)
+			return false, fmt.Errorf("deployment failed: %s", state)
 		}
 		return false, nil
 	})

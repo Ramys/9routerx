@@ -264,7 +264,8 @@ func TestLabelBounds(t *testing.T) {
 }
 
 func TestDefaultIsStableAndShared(t *testing.T) {
-	if Default() != Default() {
+	first, second := Default(), Default()
+	if first != second {
 		t.Error("Default() returned two different instances")
 	}
 	// The package-level helpers must reach the same instance the handler serves.
