@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -133,7 +134,8 @@ func (h *ChatHandler) forwardGeminiNativeRequest(
 	log.Info("gemini", "upstream response headers",
 		"ms", time.Since(upstreamStarted).Milliseconds(), "provider", provider, "model", modelName)
 	if err != nil {
-		if uErr, ok := err.(*proxy.UpstreamError); ok {
+		var uErr *proxy.UpstreamError
+		if errors.As(err, &uErr) {
 			if uErr.StatusCode == http.StatusConflict || uErr.StatusCode == http.StatusTooManyRequests {
 				if dur, ok := extractResetDuration(uErr.Body); ok {
 					BlockAntigravityModelUntil(connectionID, modelName, time.Now().UTC().Add(dur))

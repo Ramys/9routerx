@@ -4,6 +4,7 @@ package executor
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,7 +122,8 @@ func ForwardClaudeWeb(w http.ResponseWriter, req *Request) error {
 	if resp.StatusCode != http.StatusOK {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 		err := claudeWebStatusFailure(resp.StatusCode, string(bodyBytes))
-		if se, ok := err.(*proxy.UpstreamError); ok {
+		var se *proxy.UpstreamError
+		if errors.As(err, &se) {
 			handlerutil.WriteJSONError(w, se.StatusCode, fmt.Sprintf("claude-web: upstream error %d: %s", se.StatusCode, string(se.Body)))
 		} else {
 			handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())

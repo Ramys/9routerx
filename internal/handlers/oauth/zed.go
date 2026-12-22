@@ -134,11 +134,11 @@ func decryptZedToken(encrypted, verifier string) (string, error) {
 	}
 	priv, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 	if err != nil {
-		return "", fmt.Errorf("parse Zed private key failed: %v", err)
+		return "", fmt.Errorf("parse Zed private key failed: %w", err)
 	}
 	cipher, err := decodeZedBase64(encrypted)
 	if err != nil {
-		return "", fmt.Errorf("decode Zed token failed: %v", err)
+		return "", fmt.Errorf("decode Zed token failed: %w", err)
 	}
 	oaepErr := error(nil)
 	if plain, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, cipher, nil); err == nil {
@@ -150,11 +150,11 @@ func decryptZedToken(encrypted, verifier string) (string, error) {
 		// PKCS#1 v1.5 unpadding is not integrity-checked: replacement chars
 		// prove garbage output — fail loudly instead of storing it.
 		if strings.ContainsRune(string(plain), '�') {
-			return "", fmt.Errorf("failed to decrypt Zed access token: %v", oaepErr)
+			return "", fmt.Errorf("failed to decrypt Zed access token: %w", oaepErr)
 		}
 		return string(plain), nil
 	}
-	return "", fmt.Errorf("failed to decrypt Zed access token: %v", oaepErr)
+	return "", fmt.Errorf("failed to decrypt Zed access token: %w", oaepErr)
 }
 
 // HandleZedExchange decrypts the callback token and stores the connection.

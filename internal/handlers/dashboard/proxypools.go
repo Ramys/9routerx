@@ -107,7 +107,7 @@ func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Re
 func validateProxyURL(raw string) error {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
-		return fmt.Errorf("proxy URL is not parseable: %v", err)
+		return fmt.Errorf("proxy URL is not parseable: %w", err)
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return fmt.Errorf("proxy URL scheme must be http or https, got %q", parsed.Scheme)

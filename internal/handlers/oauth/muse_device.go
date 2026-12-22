@@ -175,7 +175,7 @@ func musePoll(ctx context.Context, code string) (deviceTokens, error) {
 				// devicePoll maps any "*pending*" message to the pending
 				// status, so the modal keeps polling with the same device
 				// code and the next poll retries only the mint.
-				return t, fmt.Errorf("mint_pending: Muse key mint failed (try %d/%d): %v",
+				return t, fmt.Errorf("mint_pending: Muse key mint failed (try %d/%d): %w",
 					pm.mintTries, musePendingMintMaxTries, err)
 			}
 			musePendingMints.Delete(code)
@@ -227,7 +227,7 @@ func museMintKey(ctx context.Context, accessToken string) (map[string]any, error
 		var err error
 		data, status, err = postJSON(ctx, museKeyURL, map[string]any{"onboard": true}, headers)
 		if err != nil {
-			return nil, fmt.Errorf("Muse Code key mint failed (%w): %v", errMuseMintTransient, err)
+			return nil, fmt.Errorf("Muse Code key mint failed (%w): %w", errMuseMintTransient, err)
 		}
 		if status < 500 && status != http.StatusTooManyRequests {
 			break
@@ -240,7 +240,7 @@ func museMintKey(ctx context.Context, accessToken string) (map[string]any, error
 	if status != http.StatusOK {
 		err := fmt.Errorf("Muse Code key mint failed: status %d %s", status, museKeyErrorText(data))
 		if status == http.StatusTooManyRequests || status >= 500 {
-			return nil, fmt.Errorf("%w: %v", errMuseMintTransient, err)
+			return nil, fmt.Errorf("%w: %w", errMuseMintTransient, err)
 		}
 		return nil, err
 	}

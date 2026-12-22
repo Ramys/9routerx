@@ -4,6 +4,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"9routerx/proxy/internal/models"
@@ -95,7 +96,7 @@ func (r *Repo) GetComboByName(name string) (*models.Combo, error) {
 		name,
 	).Scan, &combo, r.combosBudgetPresent())
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -114,7 +115,7 @@ func (r *Repo) GetComboById(id string) (*models.Combo, error) {
 		id,
 	).Scan, &combo, r.combosBudgetPresent())
 
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {

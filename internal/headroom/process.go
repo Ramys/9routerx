@@ -159,7 +159,8 @@ func StartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (Sta
 		clearPid(dataDir)
 		code := "0"
 		if err != nil {
-			if ee, ok := err.(*exec.ExitError); ok {
+			var ee *exec.ExitError
+			if errors.As(err, &ee) {
 				code = strconv.Itoa(ee.ExitCode())
 			} else {
 				code = "unknown"

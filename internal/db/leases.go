@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func (r *Repo) ReadLease(scope, key string) (*Lease, error) {
 		`SELECT value, expires_at, updated_at FROM upstream_leases
 		 WHERE scope = ? AND key = ? LIMIT 1`, scope, key,
 	).Scan(&value, &expiresAt, &updatedAt)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {

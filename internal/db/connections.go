@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	json "encoding/json/v2"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -147,7 +148,7 @@ func (r *Repo) GetProviderConnectionByName(provider, authType, name string) (*mo
 		provider, authType, name,
 	)
 	err := scanConnection(row.Scan, &conn, nil)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -165,7 +166,7 @@ func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection,
 		`SELECT `+providerConnectionColumns+` FROM providerConnections WHERE id = ? LIMIT 1`,
 		id,
 	).Scan, &conn, nil)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
