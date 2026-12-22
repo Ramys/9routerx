@@ -103,7 +103,7 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 			// no reveal control for it. Legacy rows keep their plaintext for the
 			// transition period and stay revealable here.
 			"revealable": !db.IsHashedKeyRow(k),
-			"machineId": k.MachineID, "isActive": k.IsActive, "createdAt": k.CreatedAt,
+			"machineId":  k.MachineID, "isActive": k.IsActive, "createdAt": k.CreatedAt,
 			// The governance columns belong in the list, not only behind a
 			// per-key fetch: the dashboard has to tell a constrained key from
 			// an unconstrained one at a glance, and omitting them here made

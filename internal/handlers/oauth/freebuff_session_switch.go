@@ -15,7 +15,6 @@ import (
 	"9routerx/proxy/internal/proxy/executor"
 )
 
-
 // freebuffUpstreamSession is the part of the upstream session payload the
 // dashboard needs in order to describe, and later release, the held seat.
 type freebuffUpstreamSession struct {

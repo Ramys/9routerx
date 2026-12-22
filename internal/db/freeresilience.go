@@ -354,4 +354,3 @@ func (r *Repo) LoadFreeProviderRadar() (map[string]freeresilience.RadarRow, erro
 	}
 	return out, rows.Err()
 }
-

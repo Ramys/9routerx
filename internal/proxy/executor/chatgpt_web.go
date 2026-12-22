@@ -35,10 +35,10 @@ func ForwardChatGPTWeb(w http.ResponseWriter, req *Request) error {
 	}
 
 	var parsed struct {
-		Model    string                   `json:"model"`
+		Model    string                     `json:"model"`
 		Messages []translator.OpenAIMessage `json:"messages"`
-		Stream   bool                     `json:"stream"`
-		Tools    []any                    `json:"tools,omitempty"`
+		Stream   bool                       `json:"stream"`
+		Tools    []any                      `json:"tools,omitempty"`
 	}
 	if err := json.Unmarshal(req.Body, &parsed); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "chatgpt-web: invalid request body")

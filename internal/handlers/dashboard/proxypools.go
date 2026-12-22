@@ -75,7 +75,6 @@ func (h *DashboardHandler) countProxyPoolBindings() map[string]int {
 	return boundCounts
 }
 
-
 // HandleGetProxyPools handles GET /api/proxy-pools.
 func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Request) {
 	includeUsage := r.URL.Query().Get("includeUsage") == "true"

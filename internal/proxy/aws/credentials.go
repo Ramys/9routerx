@@ -111,11 +111,11 @@ type cacheEntry struct {
 // performs no I/O, and caching it made a rotated secret invisible and let two
 // connections sharing an access key id serve each other's secret.
 type Resolver struct {
-	load   Loader
-	env    func(string) string
-	now    func() time.Time
-	mu     sync.Mutex
-	cache  map[string]*cacheEntry
+	load  Loader
+	env   func(string) string
+	now   func() time.Time
+	mu    sync.Mutex
+	cache map[string]*cacheEntry
 }
 
 // NewResolver builds a Resolver using the AWS SDK's shared-config profile loader.
