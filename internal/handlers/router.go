@@ -874,9 +874,20 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// a single indexed read on an already-loaded connection, and buys an
 	// operator an off switch that does not require deleting their policies.
 	guardrailSwitch := guardrails.Switch(func() bool { return repo.GetGuardrailsEnabled() })
+	// Watermark footer settings source (5s TTL cache inside the middleware).
+	// Wired here because SetupRoutes owns the repo; SetSource is idempotent
+	// per-process so repeated setup in tests stays safe.
+	middleware.SetWatermarkSource(func() middleware.WatermarkConfig {
+		enabled, text := repo.GetWatermarkConfig()
+		return middleware.WatermarkConfig{Enabled: enabled, Text: text}
+	})
 	var engineChatH *chat.ChatHandler
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireApiKey(repo))
+		// Watermark footer (r1): wraps every api-key response so the last
+		// chat-completion bytes carry the operator's footer. Outermost so it
+		// sees the final body written by everything below it.
+		r.Use(middleware.Watermark)
 		// serenhope per-key budget gates (port(serenhope)): the daily cost
 		// ceiling and the per-interval request cap. They sit before the rate
 		// limiter, in upstream's validateApiKey order — a key over a budget

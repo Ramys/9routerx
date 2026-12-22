@@ -221,6 +221,12 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["semanticCacheEnabled"].(bool); ok {
 		s.SemanticCacheEnabled = v
 	}
+	if v, ok := raw["watermarkEnabled"].(bool); ok {
+		s.WatermarkEnabled = v
+	}
+	if v, ok := raw["watermarkText"].(string); ok {
+		s.WatermarkText = v
+	}
 	if v, ok := raw["semanticCacheTTL"].(float64); ok && v > 0 {
 		s.SemanticCacheTTL = int(v)
 	}
