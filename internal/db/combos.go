@@ -59,6 +59,9 @@ func (r *Repo) combosBudgetPresent() bool {
 				return
 			}
 		}
+		if rows.Err() != nil {
+			return
+		}
 	})
 	return r.combosBudgetCols
 }

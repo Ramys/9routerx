@@ -132,20 +132,18 @@ func (r *Repo) ReorderProviderConnections(provider, id string, direction int) er
 	if err != nil {
 		return fmt.Errorf("reorder %s/%s: read pool: %w", provider, id, err)
 	}
+	defer func() { _ = rows.Close() }()
 	var order []string
 	for rows.Next() {
 		var rowID string
 		if scanErr := rows.Scan(&rowID); scanErr != nil {
-			_ = rows.Close()
 			return fmt.Errorf("reorder %s/%s: scan pool: %w", provider, id, scanErr)
 		}
 		order = append(order, rowID)
 	}
 	if err = rows.Err(); err != nil {
-		_ = rows.Close()
 		return fmt.Errorf("reorder %s/%s: read pool: %w", provider, id, err)
 	}
-	_ = rows.Close()
 
 	idx := slices.Index(order, id)
 	if idx < 0 {
