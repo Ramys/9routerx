@@ -221,6 +221,14 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["semanticCacheEnabled"].(bool); ok {
 		s.SemanticCacheEnabled = v
 	}
+	// Provider admission gate bounds: a positive value wins, anything else
+	// (absent, zero, wrong type) leaves the shipped default in place.
+	if v := settingsInt(raw["providerMaxConcurrency"]); v > 0 {
+		s.ProviderMaxConcurrency = v
+	}
+	if v := settingsInt(raw["providerMaxQueue"]); v > 0 {
+		s.ProviderMaxQueue = v
+	}
 	if v, ok := raw["watermarkEnabled"].(bool); ok {
 		s.WatermarkEnabled = v
 	}

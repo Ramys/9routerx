@@ -15,7 +15,6 @@ import (
 	"9routerx/proxy/internal/proxy"
 	"9routerx/proxy/internal/proxy/executor"
 	"9routerx/proxy/internal/proxy/oauth"
-	"9routerx/proxy/internal/resilience"
 	"9routerx/proxy/internal/shutdown"
 	"9routerx/proxy/internal/thinking"
 	"context"
@@ -172,7 +171,7 @@ func NewChatHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *ChatHandler 
 		TokenSaver:      cfg,
 		SemanticCache:   sc,
 		PromptCache:     pc,
-		Resilience:      resilience.DefaultController(),
+		Resilience:      newAdmissionController(repo),
 		FreeResilience:  freeTracker,
 		stickyState:     make(map[string]*comboStickyState),
 		SessionAffinity: NewSessionAffinityStore(10000, 2*time.Hour),

@@ -400,3 +400,31 @@ func (r *Repo) GetWatermarkConfig() (enabled bool, text string) {
 	}
 	return enabled, text
 }
+
+// DefaultProviderMaxConcurrency and DefaultProviderMaxQueue are the shipped
+// per-account admission gate bounds. They mirror
+// resilience.DefaultMaxConcurrency / DefaultMaxQueueSize (db cannot import
+// resilience; a test in the chat package keeps the two pairs equal).
+const (
+	DefaultProviderMaxConcurrency = 16
+	DefaultProviderMaxQueue       = 128
+)
+
+// GetAdmissionSettings reads the per-account admission gate bounds: how many
+// requests one provider account may have in flight, and how many may wait for
+// a slot before the gate refuses with 503. Missing or invalid values fall back
+// to the shipped defaults, and a failed read must never break a request.
+func (r *Repo) GetAdmissionSettings() (maxConcurrency, maxQueue int) {
+	maxConcurrency, maxQueue = DefaultProviderMaxConcurrency, DefaultProviderMaxQueue
+	s, err := r.GetSettings()
+	if err != nil || s == nil {
+		return maxConcurrency, maxQueue
+	}
+	if s.ProviderMaxConcurrency > 0 {
+		maxConcurrency = s.ProviderMaxConcurrency
+	}
+	if s.ProviderMaxQueue > 0 {
+		maxQueue = s.ProviderMaxQueue
+	}
+	return maxConcurrency, maxQueue
+}

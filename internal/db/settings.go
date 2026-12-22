@@ -134,6 +134,14 @@ type SettingsData struct {
 	HeadroomKompress     bool `json:"headroomKompress"`
 	HeadroomTimeoutMs    int  `json:"headroomTimeoutMs"`
 	SemanticCacheEnabled bool `json:"semanticCacheEnabled"`
+	// ProviderMaxConcurrency caps how many requests may be in flight to one
+	// provider account at a time (the resilience admission gate). Zero or a
+	// negative value falls back to the built-in default.
+	ProviderMaxConcurrency int `json:"providerMaxConcurrency,omitempty"`
+	// ProviderMaxQueue bounds how many requests may wait for an account slot
+	// before the gate refuses with 503. Zero or negative falls back to the
+	// built-in default.
+	ProviderMaxQueue int `json:"providerMaxQueue,omitempty"`
 	// Watermark footer appended to every chat-completion response (r1:
 	// /v1/chat/completions only). Empty text disables the footer.
 	WatermarkEnabled        bool   `json:"watermarkEnabled"`
@@ -295,6 +303,8 @@ func DefaultSettings() *SettingsData {
 		HeadroomKompress:        true,
 		HeadroomTimeoutMs:       3000,
 		SemanticCacheEnabled:    false,
+		ProviderMaxConcurrency:  DefaultProviderMaxConcurrency,
+		ProviderMaxQueue:        DefaultProviderMaxQueue,
 		WatermarkEnabled:        true,
 		WatermarkText:           "9RouterX - https://yanstd888.github.io/9routerx/",
 		SemanticCacheTTL:        1440,

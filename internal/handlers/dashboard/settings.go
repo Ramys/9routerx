@@ -222,6 +222,16 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		middleware.InvalidateWatermark()
 	}
 
+	// Provider admission gate: the live controller keeps the bounds it was
+	// built with, so a concurrency/queue change is pushed to it here rather
+	// than waiting for a restart.
+	if _, touched := updates["providerMaxConcurrency"]; touched {
+		h.applyAdmissionSettings()
+	}
+	if _, touched := updates["providerMaxQueue"]; touched {
+		h.applyAdmissionSettings()
+	}
+
 	// "Check updates" is live, not next-boot: the engine's runtime flag flips
 	// here (updater.SetCheckEnabled) so a ticker already sleeping on a 6h tick
 	// honors the toggle without a restart. Boot reads the same flag from the
@@ -1925,4 +1935,14 @@ func applyToolLoopWatchUpdate(updates map[string]any) {
 	if mode, ok := c["pii_vault"].(string); ok {
 		piivault.SetMode(mode)
 	}
+}
+
+// applyAdmissionSettings pushes the stored per-account admission bounds onto
+// the live resilience controller. Nil-safe: handlers built outside a boot (and
+// tests) have no controller.
+func (h *DashboardHandler) applyAdmissionSettings() {
+	if h == nil || h.Resilience == nil {
+		return
+	}
+	h.Resilience.SetSemaphoreOptions(chat.AdmissionOptions(h.Repo))
 }
