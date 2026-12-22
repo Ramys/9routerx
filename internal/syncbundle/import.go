@@ -243,15 +243,27 @@ func importConnections(repo *db.Repo, conns []ConnectionMeta, count *SectionCoun
 // before this. Smart match rules travel only when the source combo had them,
 // so a rule-less combo never clears rules the target operator added by hand.
 func importCombos(repo *db.Repo, combos []models.Combo, count *SectionCount) error {
+	// Batch load ALL combos once so the per-combo path never hits the DB.
+	// This eliminates the O(N) SELECT queries that used to dominate import time
+	// for large bundles. A single GetCombos call populates comboMap, and all
+	// subsequent lookups are in-memory, making this O(1) per combo instead of O(N).
+	all, err := repo.GetCombos()
+	if err != nil {
+		return fmt.Errorf("syncbundle.Import: combos: %w", err)
+	}
+	comboMap := make(map[string]*models.Combo, len(all))
+	for _, c := range all {
+		if c != nil {
+			comboMap[c.ID] = c
+		}
+	}
+
 	for _, c := range combos {
 		if c.ID == "" || c.Name == "" {
 			count.Skipped++
 			continue
 		}
-		existing, err := repo.GetComboById(c.ID)
-		if err != nil {
-			return fmt.Errorf("syncbundle.Import: combo %s: %w", c.ID, err)
-		}
+		existing := comboMap[c.ID]
 		if existing == nil {
 			if err := repo.CreateCombo(c.ID, c.Name, derefString(c.Kind), c.Models, c.Strategy); err != nil {
 				return fmt.Errorf("syncbundle.Import: combo %s: create: %w", c.ID, err)
