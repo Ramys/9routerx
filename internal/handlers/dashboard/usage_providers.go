@@ -285,7 +285,7 @@ func usageDo(ctx context.Context, method, rawURL string, headers map[string]stri
 	if err != nil {
 		return 0, nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, resp.Header, out, err
 }

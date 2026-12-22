@@ -126,7 +126,7 @@ func ForwardChatGPTWeb(w http.ResponseWriter, req *Request) error {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "chatgpt-web: upstream request failed: "+err.Error())
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	// Detect Sentinel / Cloudflare challenges
 	if resp.StatusCode == http.StatusForbidden {

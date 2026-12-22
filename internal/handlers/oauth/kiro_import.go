@@ -36,7 +36,7 @@ func (h *OAuthHandler) HandleKiroImport(w http.ResponseWriter, r *http.Request) 
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		RefreshToken string `json:"refreshToken"`
@@ -132,7 +132,7 @@ func (h *OAuthHandler) HandleKiroImportCliProxy(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var body map[string]any
 	if err := json.Unmarshal(raw, &body); err != nil {
@@ -226,7 +226,7 @@ func (h *OAuthHandler) HandleKiroAPIKey(w http.ResponseWriter, r *http.Request) 
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		APIKey string `json:"apiKey"`
@@ -443,7 +443,7 @@ func validateKiroAPIKey(ctx context.Context, apiKey, region string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("validation returned %d", resp.StatusCode)

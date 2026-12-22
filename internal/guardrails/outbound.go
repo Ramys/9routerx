@@ -201,7 +201,7 @@ func (o *Outbound) Close() {
 			return
 		}
 	}
-	o.writeTerminalFrames()
+	_ = o.writeTerminalFrames()
 	if f, ok := o.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
 	}

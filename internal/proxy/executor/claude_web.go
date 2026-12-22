@@ -117,7 +117,7 @@ func ForwardClaudeWeb(w http.ResponseWriter, req *Request) error {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "claude-web: upstream request failed: "+err.Error())
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))

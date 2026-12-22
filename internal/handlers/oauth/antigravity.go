@@ -176,7 +176,7 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "antigravity token exchange failed")
 		return
 	}
-	defer tokenResp.Body.Close()
+	defer func() { _ = tokenResp.Body.Close() }()
 
 	respBody, err := io.ReadAll(tokenResp.Body)
 	if err != nil {

@@ -37,7 +37,7 @@ func (r *Repo) GetAllowedModels(apiKeyID string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get allowed models %s: %w", apiKeyID, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := make([]string, 0, 8)
 	for rows.Next() {
@@ -87,7 +87,7 @@ func (r *Repo) GetAllowedModelsForKeys(ids []string) (map[string][]string, error
 	if err != nil {
 		return nil, fmt.Errorf("get allowed models for keys: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var keyID, model string

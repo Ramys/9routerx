@@ -333,7 +333,7 @@ func (r *Repo) listConnectionData(query string, args ...any) ([]struct{ id, data
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []struct{ id, data string }
 	for rows.Next() {
 		var row struct{ id, data string }

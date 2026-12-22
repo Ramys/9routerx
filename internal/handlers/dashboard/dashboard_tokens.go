@@ -67,7 +67,7 @@ func (h *DashboardHandler) HandleMintDashboardToken(w http.ResponseWriter, r *ht
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 	var req struct {
 		Name  string `json:"name"`
 		Scope string `json:"scope"`

@@ -411,7 +411,7 @@ func ForwardWindsurf(w http.ResponseWriter, req *Request) error {
 	if err != nil {
 		return &proxy.UpstreamError{StatusCode: http.StatusBadGateway, Body: []byte(`{"error":{"message":"windsurf: ` + err.Error() + `","type":"api_error"}}`)}
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		return &proxy.UpstreamError{StatusCode: resp.StatusCode, Body: body}

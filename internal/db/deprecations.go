@@ -76,7 +76,7 @@ func (r *Repo) ListModelDeprecations(provider string) (map[string]providers.Mode
 	if err != nil {
 		return nil, fmt.Errorf("list model deprecations: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := make(map[string]providers.ModelDeprecation)
 	for rows.Next() {

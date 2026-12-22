@@ -257,7 +257,7 @@ func BedrockProbe(ctx context.Context, client *http.Client, apiKey string, psd m
 	if err != nil {
 		return false, fmt.Sprintf("bedrock credential probe failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusOK {
 		return true, ""

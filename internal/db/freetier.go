@@ -121,7 +121,7 @@ func (r *Repo) GetFreeTierBudgets() ([]FreeTierBudget, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get free tier budgets: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := make([]FreeTierBudget, 0, 16)
 	for rows.Next() {
 		var b FreeTierBudget

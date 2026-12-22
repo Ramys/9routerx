@@ -250,7 +250,7 @@ func (r *Repo) GetConnectedProviders(ctx context.Context) (map[string]struct{}, 
 	if err != nil {
 		return nil, fmt.Errorf("get connected providers: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := make(map[string]struct{})
 	for rows.Next() {
@@ -382,7 +382,7 @@ func (r *Repo) GetConnectionsDisabledBefore(cutoff time.Time) ([]string, error) 
 	if err != nil {
 		return nil, fmt.Errorf("connections: disabled before %s: %w", cutoff.UTC().Format(time.RFC3339), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []string
 	for rows.Next() {
 		var id string

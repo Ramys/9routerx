@@ -57,7 +57,7 @@ func traePostJSON(ctx context.Context, url string, body any, headers map[string]
 	if err != nil {
 		return nil, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return out, resp.StatusCode, err
 }

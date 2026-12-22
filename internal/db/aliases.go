@@ -48,7 +48,7 @@ func (r *Repo) GetModelAliases() (map[mapKey]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	aliases := make(map[mapKey]string)
 	for rows.Next() {
@@ -153,7 +153,7 @@ func (r *Repo) GetCustomModels() ([]*CustomModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []*CustomModel
 	for rows.Next() {
 		var key, raw string

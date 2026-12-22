@@ -67,7 +67,7 @@ func ForwardOpenAI(ctx context.Context, client *http.Client, cfg *providers.Prov
 // ReadBody reads and returns the response body (capped to prevent
 // unbounded memory use), closing it.
 func ReadBody(resp *http.Response) ([]byte, error) {
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	return io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024))
 }
 

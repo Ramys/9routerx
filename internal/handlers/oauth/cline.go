@@ -309,7 +309,7 @@ func exchangeClineCode(ctx context.Context, tokenURL, code, verifier, redirectUR
 	if err != nil {
 		return "", "", err
 	}
-	defer tokenResp.Body.Close()
+	defer func() { _ = tokenResp.Body.Close() }()
 	respBody, err := io.ReadAll(io.LimitReader(tokenResp.Body, 1<<20))
 	if err != nil {
 		return "", "", err

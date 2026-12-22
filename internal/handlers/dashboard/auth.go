@@ -49,7 +49,7 @@ func (h *DashboardHandler) handleLogin(w http.ResponseWriter, r *http.Request, s
 		writePlainError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var payload struct {
 		Password    string `json:"password"`

@@ -135,6 +135,7 @@ func (r *Repo) GetCombos() ([]*models.Combo, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = rows.Close() }()
 	// Drain and close the rows BEFORE reading settings: holding an open rows set
 	// occupies one pooled connection (MaxOpenConns is 4), so a nested query
 	// here could deadlock the whole pool once four concurrent callers pile up.
@@ -142,16 +143,13 @@ func (r *Repo) GetCombos() ([]*models.Combo, error) {
 	for rows.Next() {
 		var combo models.Combo
 		if err := scanCombo(rows.Scan, &combo, r.combosBudgetPresent()); err != nil {
-			rows.Close()
 			return nil, err
 		}
 		combos = append(combos, &combo)
 	}
 	if err = rows.Err(); err != nil {
-		rows.Close()
 		return nil, err
 	}
-	rows.Close()
 
 	settings, _ := r.GetSettings()
 

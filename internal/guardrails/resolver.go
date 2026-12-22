@@ -50,7 +50,7 @@ func (s sqlPolicyStore) ListGuardrailPolicies(scope, scopeID string) ([]policy, 
 	if err != nil {
 		return nil, fmt.Errorf("guardrails: list policies: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []policy
 	for rows.Next() {

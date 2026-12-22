@@ -46,7 +46,7 @@ func OpenDatabase(path string) (*sql.DB, error) {
 
 	// Persistent database-level PRAGMA: journal_mode is written to the database file header.
 	if _, err = db.Exec("PRAGMA journal_mode = WAL;"); err != nil {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("pragma exec journal_mode: %w", err)
 	}
 
@@ -54,7 +54,7 @@ func OpenDatabase(path string) (*sql.DB, error) {
 	// The file is created by the driver on first open; chmod it now and
 	// again on every open to re-assert the permission.
 	if err := os.Chmod(path, 0600); err != nil && !errors.Is(err, os.ErrNotExist) {
-		db.Close()
+		_ = db.Close()
 		return nil, fmt.Errorf("chmod db file %s: %w", path, err)
 	}
 	// The -wal and -shm sidecars are created by the driver on the first write,

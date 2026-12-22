@@ -202,7 +202,7 @@ func (h *Handler) HandleSamlMetadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/xml")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprint(w, spMetadataXML(issuer, acsURL))
+	_, _ = fmt.Fprint(w, spMetadataXML(issuer, acsURL))
 }
 
 // spMetadataXML renders the Service Provider metadata document IdPs expect.
@@ -239,7 +239,7 @@ func fetchDiscovery(issuerURL string) (*discoveryDocument, error) {
 	if err != nil {
 		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("Failed to load OIDC discovery document from %s", discoveryURL)
 	}
@@ -357,7 +357,7 @@ func probeClientSecret(tokenEndpoint, clientID, clientSecret, redirectURI string
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	var data map[string]any
 	_ = json.Unmarshal(mustRead(resp), &data)
@@ -503,7 +503,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 func writeMetadataError(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/xml")
 	w.WriteHeader(http.StatusInternalServerError)
-	fmt.Fprintf(w, `<?xml version="1.0"?><Error>%s</Error>`, xmlEscape(message))
+	_, _ = fmt.Fprintf(w, `<?xml version="1.0"?><Error>%s</Error>`, xmlEscape(message))
 }
 
 // xmlEscape escapes XML text nodes/attributes.

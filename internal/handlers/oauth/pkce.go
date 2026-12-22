@@ -485,7 +485,7 @@ func (ex *pkceExchange) requestToken(ctx context.Context) (*pkceTokens, *exchang
 	if err != nil {
 		return nil, exchangeFail(http.StatusBadGateway, "token exchange failed: %v", err)
 	}
-	defer tokenResp.Body.Close()
+	defer func() { _ = tokenResp.Body.Close() }()
 	respBody, err := io.ReadAll(io.LimitReader(tokenResp.Body, 1<<20))
 	if err != nil {
 		return nil, exchangeFail(http.StatusBadGateway, "failed to read token response")
@@ -728,7 +728,7 @@ func discoverOIDCEndpoints(issuer string) (oidcEndpoints, error) {
 	if err != nil {
 		return oidcEndpoints{}, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil || resp.StatusCode != http.StatusOK {
 		return oidcEndpoints{}, fmt.Errorf("discovery status %d", resp.StatusCode)
@@ -766,7 +766,7 @@ func fetchOAuthUserInfo(ctx context.Context, userInfoURL, accessToken string, tr
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil || resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("userinfo status %d", resp.StatusCode)

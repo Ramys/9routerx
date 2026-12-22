@@ -35,14 +35,14 @@ func (m *Manager) Enable() error {
 	log.Info("mitm", "ensuring root CA")
 	server, err := NewServer(m.baseDir)
 	if err != nil {
-		RemoveHostsEntries()
+		_ = RemoveHostsEntries()
 		return fmt.Errorf("CA setup: %w", err)
 	}
 
 	// 3. Start TLS server
 	log.Info("mitm", "starting TLS proxy")
 	if err := server.Start(); err != nil {
-		RemoveHostsEntries()
+		_ = RemoveHostsEntries()
 		return fmt.Errorf("server start: %w", err)
 	}
 

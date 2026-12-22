@@ -192,7 +192,7 @@ var validateProbeDo = func(ctx context.Context, method, rawURL string, headers m
 	resp, err := client.Do(req)
 	if isProxyFailure(err, resp) {
 		if resp != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 		var directReader io.Reader
 		if len(body) > 0 {
@@ -209,7 +209,7 @@ var validateProbeDo = func(ctx context.Context, method, rawURL string, headers m
 	if err != nil {
 		return 0, nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	return resp.StatusCode, out, err
 }
@@ -231,7 +231,7 @@ func (h *DashboardHandler) HandleValidateProvider(w http.ResponseWriter, r *http
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		Provider             string         `json:"provider"`

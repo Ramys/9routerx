@@ -129,7 +129,7 @@ func (r *Repo) GetSettingsHistory(key string, limit int) ([]SettingsHistoryEntry
 	if err != nil {
 		return nil, fmt.Errorf("settings history: query: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []SettingsHistoryEntry{}
 	for rows.Next() {
 		var e SettingsHistoryEntry

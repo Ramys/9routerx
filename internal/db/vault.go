@@ -180,7 +180,7 @@ func (r *Repo) ListConnectionsNeedingSeal(ctx context.Context) ([]ConnectionSeal
 	if err != nil {
 		return nil, fmt.Errorf("list connections needing seal: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []ConnectionSealCandidate
 	for rows.Next() {
@@ -202,7 +202,7 @@ func (r *Repo) VaultCounts(ctx context.Context) (sealed, plaintext int, err erro
 	if err != nil {
 		return 0, 0, fmt.Errorf("vault counts: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var data, secretCt, tokenCt, refreshCt string

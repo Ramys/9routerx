@@ -48,7 +48,7 @@ func (h *DashboardHandler) HandlePatchAutoBackup(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var patch struct {
 		Enabled       *bool   `json:"enabled"`
@@ -203,7 +203,7 @@ func (h *DashboardHandler) HandlePostAutoBackup(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		Action string `json:"action"` // "backup", "restore", "delete"

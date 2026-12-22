@@ -190,7 +190,7 @@ func (h *OAuthHandler) HandleZedExchange(w http.ResponseWriter, r *http.Request)
 		ureq.Header.Set(zedSystemHeader, systemID)
 	}
 	if client, derr := (&http.Client{Timeout: 10 * time.Second}).Do(ureq); derr == nil {
-		defer client.Body.Close()
+		defer func() { _ = client.Body.Close() }()
 		if raw, rerr := io.ReadAll(io.LimitReader(client.Body, 1<<20)); rerr == nil && client.StatusCode == http.StatusOK {
 			var u map[string]any
 			if json.Unmarshal(raw, &u) == nil {

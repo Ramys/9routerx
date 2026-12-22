@@ -124,7 +124,7 @@ func (h *DashboardHandler) HandleCreateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var req struct {
 		Name        string   `json:"name"`
@@ -190,7 +190,7 @@ func (h *DashboardHandler) HandleUpdateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var updates map[string]any
 	if err := json.Unmarshal(body, &updates); err != nil {
@@ -431,7 +431,7 @@ func (h *DashboardHandler) testRelayPool(w http.ResponseWriter, r *http.Request,
 		finish(false, msg)
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
 		finish(false, "relay test failed with status "+resp.Status)
 		return

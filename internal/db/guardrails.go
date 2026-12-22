@@ -78,7 +78,7 @@ func (r *Repo) ListGuardrailPolicies(scope, scopeID string) ([]*GuardrailPolicy,
 	if err != nil {
 		return nil, fmt.Errorf("list guardrail policies %s/%s: %w", scope, scopeID, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []*GuardrailPolicy
 	for rows.Next() {
@@ -250,7 +250,7 @@ func (r *Repo) ListGuardrailLogs(limit int) ([]*GuardrailLog, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list guardrail logs: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []*GuardrailLog
 	for rows.Next() {

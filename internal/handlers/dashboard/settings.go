@@ -102,7 +102,7 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var updates map[string]any
 	if err := json.Unmarshal(body, &updates); err != nil {
@@ -276,7 +276,7 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "failed to read body")
 		return
 	}
-	defer r.Body.Close()
+	defer func() { _ = r.Body.Close() }()
 
 	var payload map[string]any
 
@@ -302,7 +302,7 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 					continue
 				}
 				jsonBytes, _ = io.ReadAll(io.LimitReader(rc, maxImportJSONBytes+1))
-				rc.Close()
+				_ = rc.Close()
 				break
 			}
 		}
@@ -427,7 +427,7 @@ func (h *DashboardHandler) HandleProxyTest(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 
 	elapsedMs := time.Since(started).Milliseconds()
@@ -1058,7 +1058,7 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Secrets are stripped from the backup, so a restore must not let their
 	// absence delete the live credentials: wiping the settings row without
 	// them would silently reset the dashboard to the default password and
@@ -1469,7 +1469,7 @@ func loadKVScopes(db queryer, out *databaseExport) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var scope, key, value string
@@ -1497,7 +1497,7 @@ func selectRows(db queryer, query string) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	columns, err := rows.Columns()
 	if err != nil {

@@ -67,7 +67,7 @@ func (r *Repo) GetProviderNodeByPrefix(prefix string) (*models.ProviderNode, *Pr
 	if err != nil {
 		return nil, nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var node models.ProviderNode
@@ -92,7 +92,7 @@ func (r *Repo) GetProviderNodePrefixMap() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	prefixMap := make(map[string]string)
 	for rows.Next() {
@@ -118,7 +118,7 @@ func (r *Repo) GetProviderNodes() ([]*models.ProviderNode, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get provider nodes: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var nodes []*models.ProviderNode
 	for rows.Next() {

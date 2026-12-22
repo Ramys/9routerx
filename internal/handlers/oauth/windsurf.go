@@ -64,7 +64,7 @@ func windsurfSeatPost(ctx context.Context, baseURL, path string, body any) (map[
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, err

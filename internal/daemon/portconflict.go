@@ -63,7 +63,7 @@ func DescribePortConflict(url string) PortConflict {
 	if err != nil {
 		return p
 	}
-	conn.Close()
+	_ = conn.Close()
 	p.Busy = true
 	p.Process, err = listenerProcess(p.Port)
 	if err != nil {
@@ -89,7 +89,7 @@ func fingerprintGateway(url string) GatewayKind {
 			continue
 		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		text := strings.ToLower(string(body))
 		if strings.Contains(text, "9routerx") {
 			return GatewayX

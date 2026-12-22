@@ -137,7 +137,7 @@ func Start(url string, extraArgs []string) (StartResult, error) {
 	if err != nil {
 		return StartResult{}, fmt.Errorf("daemon.Start: %w", err)
 	}
-	defer logFile.Close()
+	defer func() { _ = logFile.Close() }()
 
 	// Only what the child writes may signal its own bind failure: the log is
 	// appended to across starts and request logging can put any text in it.
@@ -257,7 +257,7 @@ func requestGracefulStop() bool {
 	if err != nil {
 		return false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 	return resp.StatusCode == http.StatusOK
 }

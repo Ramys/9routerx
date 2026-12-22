@@ -188,7 +188,7 @@ func (r *Repo) ProviderUsageCounts(ctx context.Context, since string) (map[strin
 	if err != nil {
 		return nil, fmt.Errorf("provider usage counts: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]int64{}
 	for rows.Next() {
 		var provider string
@@ -662,7 +662,7 @@ func (r *Repo) GetUsageHistorySince(cutoff string) ([]UsageHistoryRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("query usageHistory since %s: %w", cutoff, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -714,7 +714,7 @@ func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, e
 	if err != nil {
 		return nil, fmt.Errorf("query usageHistory between %s and %s: %w", since, until, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -738,7 +738,7 @@ func (r *Repo) GetRecentUsageHistory(limit int) ([]UsageHistoryRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("query recent usageHistory: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var res []UsageHistoryRow
 	for rows.Next() {
@@ -844,7 +844,7 @@ func (r *Repo) GetRequestDetailsPaged(ctx context.Context, limit, offset int, si
 	if err != nil {
 		return nil, total, fmt.Errorf("query requestDetails paged: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	res := make([]RequestDetailListRow, 0, limit)
 	for rows.Next() {
@@ -1036,7 +1036,7 @@ func (r *Repo) GetProviderHourlyErrorRates(ctx context.Context, since string) ([
 	if err != nil {
 		return nil, fmt.Errorf("aggregate provider hourly error rates: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var results []ProviderHourlyErrorRate
 	for rows.Next() {

@@ -322,7 +322,7 @@ GROUP BY mode`, whereClause)
 
 	modeRows, err := r.db.QueryContext(ctx, modeQuery, args...)
 	if err == nil {
-		defer modeRows.Close()
+		defer func() { _ = modeRows.Close() }()
 		for modeRows.Next() {
 			var m string
 			var cnt, saved, skp sql.NullInt64
@@ -363,7 +363,7 @@ LIMIT %d`, provWhere, maxBreakdownGroups)
 
 	provRows, err := r.db.QueryContext(ctx, provQuery, args...)
 	if err == nil {
-		defer provRows.Close()
+		defer func() { _ = provRows.Close() }()
 		for provRows.Next() {
 			var p string
 			var cnt, saved sql.NullInt64
@@ -399,7 +399,7 @@ LIMIT %d`, modelWhere, maxBreakdownGroups)
 
 	modelRows, err := r.db.QueryContext(ctx, modelQuery, args...)
 	if err == nil {
-		defer modelRows.Close()
+		defer func() { _ = modelRows.Close() }()
 		for modelRows.Next() {
 			var m string
 			var cnt, saved sql.NullInt64
@@ -438,7 +438,7 @@ ORDER BY hr ASC`
 	if !win.Unbounded() {
 		trendRows, err := r.db.QueryContext(ctx, trendQuery, args...)
 		if err == nil {
-			defer trendRows.Close()
+			defer func() { _ = trendRows.Close() }()
 			for trendRows.Next() {
 				var hr string
 				var cnt, saved sql.NullInt64
@@ -496,7 +496,7 @@ ORDER BY s DESC
 LIMIT %d`, whereClause, maxBreakdownGroups)
 		pRows, pErr := r.db.QueryContext(ctx, pQuery, args...)
 		if pErr == nil {
-			defer pRows.Close()
+			defer func() { _ = pRows.Close() }()
 			for pRows.Next() {
 				var p, m string
 				var saved int64
@@ -546,7 +546,7 @@ LIMIT 10`, whereClause)
 
 	topRows, err := r.db.QueryContext(ctx, topQuery, args...)
 	if err == nil {
-		defer topRows.Close()
+		defer func() { _ = topRows.Close() }()
 		for topRows.Next() {
 			var saver CompressionTopSaver
 			var pct, usd sql.NullFloat64
@@ -628,7 +628,7 @@ LIMIT %d`, whereClause, maxBreakdownGroups)
 
 	provRows, err := r.db.QueryContext(ctx, provQuery, args...)
 	if err == nil {
-		defer provRows.Close()
+		defer func() { _ = provRows.Close() }()
 		for provRows.Next() {
 			var p string
 			var cnt, saved sql.NullInt64
@@ -660,7 +660,7 @@ ORDER BY hr ASC`, whereClause)
 	if !win.Unbounded() {
 		trendRows, err := r.db.QueryContext(ctx, trendQuery, args...)
 		if err == nil {
-			defer trendRows.Close()
+			defer func() { _ = trendRows.Close() }()
 			for trendRows.Next() {
 				var hr string
 				var cnt, saved sql.NullInt64
@@ -706,7 +706,7 @@ LIMIT 10`, whereClause)
 
 	uhTopRows, err := r.db.QueryContext(ctx, uhTopQuery, args...)
 	if err == nil {
-		defer uhTopRows.Close()
+		defer func() { _ = uhTopRows.Close() }()
 		for uhTopRows.Next() {
 			var saver CompressionTopSaver
 			var pct sql.NullFloat64
@@ -776,7 +776,7 @@ WHERE data IS NOT NULL AND json_valid(data)
 
 	rows, err := db.Query(rdQuery)
 	if err == nil {
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 
 		insertStmt, prepErr := db.Prepare(`
 INSERT INTO compressionAnalytics (
@@ -788,7 +788,7 @@ SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ''
 WHERE NOT EXISTS (SELECT 1 FROM compressionAnalytics ca WHERE ca.requestId = ?)`)
 
 		if prepErr == nil {
-			defer insertStmt.Close()
+			defer func() { _ = insertStmt.Close() }()
 			for rows.Next() {
 				var (
 					id, ts, prov, mdl, data                    string
@@ -845,7 +845,7 @@ WHERE tokens IS NOT NULL AND json_valid(tokens)
 
 	uhRows, err := db.Query(uhQuery)
 	if err == nil {
-		defer uhRows.Close()
+		defer func() { _ = uhRows.Close() }()
 
 		uhInsertStmt, prepErr := db.Prepare(`
 INSERT INTO compressionAnalytics (
@@ -860,7 +860,7 @@ WHERE NOT EXISTS (
 )`)
 
 		if prepErr == nil {
-			defer uhInsertStmt.Close()
+			defer func() { _ = uhInsertStmt.Close() }()
 			for uhRows.Next() {
 				var (
 					ts, prov, mdl                              string

@@ -721,10 +721,10 @@ func PerformSelfUpdate(downloadURL, expectedSHA256 string) error {
 	defer func() { _ = os.Remove(tmpPath) }()
 
 	if _, err := tmpFile.Write(binaryBytes); err != nil {
-		tmpFile.Close()
+		_ = tmpFile.Close()
 		return fmt.Errorf("write binary to temp file: %w", err)
 	}
-	tmpFile.Close()
+	_ = tmpFile.Close()
 
 	// Ensure executable permissions (0755)
 	if err := os.Chmod(tmpPath, 0755); err != nil {
@@ -937,7 +937,7 @@ func elfMatchesTarget(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("downloaded asset is not a valid ELF executable: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	wantClass, wantMachine, ok := elfTarget(runtime.GOARCH)
 	if ok && (f.Class != wantClass || f.Machine != wantMachine) {
 		return fmt.Errorf("downloaded ELF is %v/%v, this build runs %s/%s", f.Class, f.Machine, runtime.GOOS, runtime.GOARCH)
@@ -976,7 +976,7 @@ func machoMatchesTarget(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("downloaded asset is not a valid Mach-O executable: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	want, ok := machoCPU(runtime.GOARCH)
 	if ok && f.Cpu != want {
 		return fmt.Errorf("downloaded Mach-O is CPU %v, this build runs %s/%s", f.Cpu, runtime.GOOS, runtime.GOARCH)
@@ -1003,7 +1003,7 @@ func peMatchesTarget(data []byte) error {
 	if err != nil {
 		return fmt.Errorf("downloaded asset is not a valid PE executable: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	want, ok := peMachine(runtime.GOARCH)
 	if ok && f.Machine != want {
 		return fmt.Errorf("downloaded PE is machine %#x, this build runs %s/%s", f.Machine, runtime.GOOS, runtime.GOARCH)

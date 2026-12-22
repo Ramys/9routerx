@@ -1086,7 +1086,7 @@ func addColumnIfMissing(db *sql.DB, table, column, definition string) error {
 	if err != nil {
 		return fmt.Errorf("core schema: inspect %s: %w", table, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var (
 		cid, notNull, pk int
 		name, colType    string

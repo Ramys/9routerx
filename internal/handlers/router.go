@@ -679,7 +679,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
 		// The name field is the API identity (9RouterX rebrand): a client asking
 		// "what am I talking to" reads it without parsing any other payload.
-		w.Write([]byte(`{"status":"ok","name":"9RouterX"}`))
+		_, _ = w.Write([]byte(`{"status":"ok","name":"9RouterX"}`))
 	})
 	// Version info is public (upstream PUBLIC_API_PATHS): the Sidebar polls
 	// /api/version on every dashboard page including /login, before any
@@ -751,7 +751,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	r.HandleFunc("/api/hello", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		if r.Method != http.MethodHead {
-			w.Write([]byte(`{"status":"ok","message":"hello"}`))
+			_, _ = w.Write([]byte(`{"status":"ok","message":"hello"}`))
 		}
 	})
 	// Dashboard login session. status/login/logout/require-login are public so
@@ -807,7 +807,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 				return
 			}
 			w.Header().Set(constants.HeaderContentType, constants.ContentTypeJSON)
-			json.MarshalWrite(w, map[string]string{"status": "ok"})
+			_ = json.MarshalWrite(w, map[string]string{"status": "ok"})
 		})
 
 		chatH := chat.NewChatHandler(repo, ts)

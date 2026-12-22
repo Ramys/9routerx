@@ -320,12 +320,12 @@ func ProvideServer(p ServerParams) *http.Server {
 				}
 			}()
 
-			fmt.Fprintf(os.Stdout, "\n  🚀 9RouterX Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
+			_, _ = fmt.Fprintf(os.Stdout, "\n  🚀 9RouterX Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
 			log.Printf("Server is ready to handle requests at %s", addr)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
-			fmt.Fprintln(os.Stdout, "\n  Shutting down...")
+			_, _ = fmt.Fprintln(os.Stdout, "\n  Shutting down...")
 			notifScanner.Stop()
 			// Shut the tunnel watchdog down before the repositories close, so a final tick never runs against a closed database.
 			StopTunnelWatchdog()

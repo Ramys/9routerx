@@ -80,7 +80,7 @@ func postJSON(ctx context.Context, url string, body any, headers map[string]stri
 	if err != nil {
 		return nil, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, resp.StatusCode, err
@@ -106,7 +106,7 @@ func postForm(ctx context.Context, url string, form url.Values, headers map[stri
 	if err != nil {
 		return nil, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, resp.StatusCode, err
@@ -131,7 +131,7 @@ func getJSON(ctx context.Context, url string, headers map[string]string) (map[st
 	if err != nil {
 		return nil, 0, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, resp.StatusCode, err
@@ -973,7 +973,7 @@ func qoderPoll(ctx context.Context, provider string, session map[string]any, non
 	if err != nil {
 		return t, fmt.Errorf("poll_failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == 202 || resp.StatusCode == 404 {
 		return t, fmt.Errorf("authorization_pending")
 	}
@@ -1042,7 +1042,7 @@ func kilocodePoll(ctx context.Context, code string) (deviceTokens, error) {
 	if err != nil {
 		return t, fmt.Errorf("poll_failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case 202:
 		return t, fmt.Errorf("authorization_pending")
@@ -1268,7 +1268,7 @@ func kiroProfileArn(ctx context.Context, accessToken string) string {
 	if err != nil {
 		return ""
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	var data struct {
 		Profiles []struct {
@@ -1332,7 +1332,7 @@ func codebuddyPoll(ctx context.Context, provider, state string) (deviceTokens, e
 	if err != nil {
 		return t, fmt.Errorf("poll_failed: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return t, fmt.Errorf("request_failed")
 	}

@@ -177,7 +177,7 @@ func renameCustomModels(tx *sql.Tx, oldID, newID string) error {
 		_ = rows.Close()
 		return err
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	for _, d := range deletes {
 		if _, err := tx.Exec(`DELETE FROM kv WHERE scope = 'customModels' AND key = ?`, d.key); err != nil {
@@ -287,7 +287,7 @@ func renameModelAliases(tx *sql.Tx, oldID, newID string) error {
 		_ = rows.Close()
 		return err
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	for _, d := range deletes {
 		if _, err := tx.Exec(`DELETE FROM kv WHERE scope = 'modelAliases' AND key = ?`, d.key); err != nil {

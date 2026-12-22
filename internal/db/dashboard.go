@@ -389,7 +389,7 @@ func (r *Repo) GetApiKeys() ([]*models.APIKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get api keys: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	level := r.apiKeySchema()
 	keys := make([]*models.APIKey, 0)
@@ -603,7 +603,7 @@ func (r *Repo) GetKVScope(scope string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get kv scope %s: %w", scope, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	result := make(map[string]string)
 	for rows.Next() {

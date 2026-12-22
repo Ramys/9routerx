@@ -101,7 +101,7 @@ func (r *Repo) ActiveFreeTierCooldowns(now time.Time) ([]freeresilience.FreeTier
 	if err != nil {
 		return nil, fmt.Errorf("active free tier cooldowns: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	nowUTC := now.UTC()
 	var out []freeresilience.FreeTierCooldown
@@ -179,16 +179,15 @@ func (r *Repo) ExpireFreeTierCooldowns(now time.Time) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("expire free tier cooldowns: %w", err)
 	}
+	defer func() { _ = rows.Close() }()
 	var due []string
 	for rows.Next() {
 		var provider string
 		if err := rows.Scan(&provider); err != nil {
-			rows.Close()
 			return nil, fmt.Errorf("expire free tier cooldowns: scan: %w", err)
 		}
 		due = append(due, provider)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("expire free tier cooldowns: %w", err)
 	}
@@ -237,7 +236,7 @@ func (r *Repo) LoadFreeProviderHealth() (map[string][]freeresilience.Outcome, er
 	if err != nil {
 		return nil, fmt.Errorf("load free provider health: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	out := map[string][]freeresilience.Outcome{}
 	for rows.Next() {
@@ -275,7 +274,7 @@ func (r *Repo) LatestFreeTierRecoveryEvents(limit int) ([]FreeTierRecoveryEvent,
 	if err != nil {
 		return nil, fmt.Errorf("latest free tier recovery events: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []FreeTierRecoveryEvent
 	for rows.Next() {
@@ -336,7 +335,7 @@ func (r *Repo) LoadFreeProviderRadar() (map[string]freeresilience.RadarRow, erro
 	if err != nil {
 		return nil, fmt.Errorf("load free provider radar: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]freeresilience.RadarRow{}
 	for rows.Next() {
 		var provider, blob string

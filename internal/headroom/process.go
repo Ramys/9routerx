@@ -78,7 +78,7 @@ func writePid(dataDir string, pid int) error {
 }
 
 func clearPid(dataDir string) {
-	os.Remove(pidFile(dataDir))
+	_ = os.Remove(pidFile(dataDir))
 }
 
 // GetManagedPid returns the PID from the pid file if it is still alive.
@@ -139,15 +139,15 @@ func StartHeadroomProxy(dataDir string, port int, codeAware, kompress bool) (Sta
 	cmd.SysProcAttr = proc.Detached() // detached: survives server restart
 
 	if err := cmd.Start(); err != nil {
-		f.Close()
+		_ = f.Close()
 		return StartResult{}, fmt.Errorf("spawn headroom proxy: %w", err)
 	}
-	f.Close() // parent's copy; child holds its own fd after spawn
+	_ = f.Close() // parent's copy; child holds its own fd after spawn
 	pid := cmd.Process.Pid
 
 	if err := writePid(dataDir, pid); err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return StartResult{}, fmt.Errorf("write pid file: %w", err)
 	}
 
@@ -245,7 +245,7 @@ func runPip(dataDir, python string, args []string) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	cmd := exec.Command(python, args...)
 	cmd.Stdout = f
 	cmd.Stderr = f

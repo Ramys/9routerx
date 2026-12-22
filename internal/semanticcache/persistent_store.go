@@ -115,7 +115,7 @@ FROM semanticCacheEntries`
 	if err != nil {
 		return fmt.Errorf("PersistentLRUStore.Hydrate: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	for rows.Next() {
 		var (
