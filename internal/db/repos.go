@@ -82,6 +82,13 @@ type Repo struct {
 	// resolution cached by the chat path can tell its answer predates the
 	// write without polling the table on every request.
 	guardrailPolicyGen atomic.Uint64
+	// settingsGen bumps on every settings write. The per-request settings
+	// reads below (guardrail kill-switch, global rate-limit fallback) cache
+	// their answer against it, so a write lands on the next read instead of
+	// after the TTL.
+	settingsGen           atomic.Uint64
+	guardrailsEnabledSnap atomic.Pointer[settingsFlagSnapshot]
+	rateLimitDefaultsSnap atomic.Pointer[rateLimitDefaultsSnapshot]
 }
 
 // cachedSettings is one parsed settings row and the row content it was

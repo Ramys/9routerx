@@ -127,6 +127,10 @@ func (r *Repo) RenameProviderNode(oldID, newID string) (*models.ProviderNode, er
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("rename provider node %s: commit: %w", oldID, err)
 	}
+	// The rename rewrote provider-keyed maps inside the settings blob outside
+	// updateSettings; drop the cached per-request settings reads so they do not
+	// keep serving the pre-rename answer until the TTL expires.
+	r.InvalidateSettingsReadCache()
 
 	node, _, err := r.GetProviderNodeByID(newID)
 	if err != nil {
