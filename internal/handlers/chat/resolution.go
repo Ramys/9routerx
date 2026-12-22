@@ -296,13 +296,28 @@ func (h *ChatHandler) resolveModelEntryGuarded(entry string, visiting map[string
 func (h *ChatHandler) flattenComboModels(models []string) ([]string, error) {
 	seen := make(map[string]bool)
 	// Batch-load combos and aliases once for this expansion so nested levels
-	// and repeated names do not each cost a per-name SELECT.
+	// and repeated names do not each cost a per-name SELECT. Skip the load
+	// when every entry is already a concrete "provider/model" leaf: there is
+	// nothing to expand, and the model list flattens each combo per row, so
+	// an unconditional load would be pure per-row work.
 	combos, aliases, loaded := h.loadExpansionLookups(models, seen, 0)
 	expanded := h.expandComboModelsWith(models, seen, 0, combos, aliases, loaded)
 	if len(expanded) == 0 {
 		return nil, fmt.Errorf("combo has no valid leaf models")
 	}
 	return expanded, nil
+}
+
+// hasExpandableEntry reports whether any entry still needs a combo or alias
+// lookup. A concrete "provider/model" string passes straight through the
+// expansion loop, so an input made only of those needs no second query.
+func hasExpandableEntry(entries []string) bool {
+	for _, e := range entries {
+		if !strings.Contains(e, "/") {
+			return true
+		}
+	}
+	return false
 }
 
 // loadExpansionLookups loads every combo and model alias from the database
@@ -315,6 +330,11 @@ func (h *ChatHandler) loadExpansionLookups(entries []string, seen map[string]boo
 	aliases := make(map[string]string)
 	if h == nil || h.Repo == nil || depth > 5 {
 		return combos, aliases, false
+	}
+	if !hasExpandableEntry(entries) {
+		// Nothing to expand: every entry is a concrete leaf. No query needed
+		// and no fallback either, since the expansion loop passes them through.
+		return combos, aliases, true
 	}
 	allCombos, err := h.Repo.GetCombos()
 	if err != nil {
