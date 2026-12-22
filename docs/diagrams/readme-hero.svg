@@ -32,7 +32,7 @@
     
     <rect x="0" y="0" width="194" height="30" rx="15" fill="rgb(18,19,22)" fill-opacity="0.62" stroke="rgb(236,238,242)" stroke-opacity="0.1" stroke-width="1" />
     <circle cx="17" cy="15" r="4.5" fill="#5fc58a" />
-    <text x="32" y="19.5" fill="#eceef2" font-size="12.5" font-weight="600" class="font-mono">v<!-- GEN:PROVIDERCOUNT version -->1.10.0<!-- /GEN --> | :20128</text>
+    <text x="32" y="19.5" fill="#eceef2" font-size="12.5" font-weight="600" class="font-mono">v<!-- GEN:PROVIDERCOUNT version -->1.11.0<!-- /GEN --> | :20128</text>
 
     <text x="0" y="98" fill="#eceef2" font-size="68" font-weight="800" letter-spacing="-1.5" class="font-sans">9Router<tspan fill="#3b82f6">X</tspan></text>
     <text x="0" y="140" fill="#eceef2" font-size="22" font-weight="600" class="font-sans">LLM Gateway &amp; Token Saver - One Go Binary</text>
