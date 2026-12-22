@@ -314,12 +314,9 @@ func (h *ChatHandler) handleAccountFallback(
 			}
 			continue
 		}
-		apiKey := extractAPIKey(connData)
-		if apiKey == "" {
+		if extractAPIKey(connData) == "" {
 			providerCfg, pErr := h.getProviderConfig(provider, connData)
-			if pErr == nil && providerCfg.DefaultAPIKey != "" {
-				apiKey = providerCfg.DefaultAPIKey
-			} else {
+			if pErr != nil || providerCfg.DefaultAPIKey == "" {
 				if lastErr == nil {
 					lastErr = fmt.Errorf("connection %s has no API key", connObj.ID)
 				}
@@ -1450,7 +1447,6 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 			}
 			if retryErr == nil {
 				fwdErr = nil
-				pipedBody = degraded
 				break
 			}
 			var nextUE *upstreamError

@@ -152,11 +152,10 @@ func (r *Repo) ReorderProviderConnections(provider, id string, direction int) er
 		return fmt.Errorf("reorder %s/%s: connection not found in provider pool", provider, id)
 	}
 	target := idx + direction
-	if target < 0 || target >= len(order) {
-		// Already at the edge: still renumber, so a pool carrying stale or
-		// duplicate priorities is normalised even on a no-move request.
-		target = idx
-	} else {
+	// At the edge there is no swap: the renumbering below still runs, so a
+	// pool carrying stale or duplicate priorities is normalised even on a
+	// no-move request.
+	if target >= 0 && target < len(order) {
 		order[idx], order[target] = order[target], order[idx]
 	}
 

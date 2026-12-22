@@ -180,7 +180,6 @@ func fetchCustomCreditsUsage(ctx context.Context, provider string, data map[stri
 	if !hasCredits {
 		if hasTotal && hasUsed {
 			credits = total - used
-			hasCredits = true
 		} else {
 			return usageResult{
 				message: fmt.Sprintf("%s: quota response must include a numeric credits field.", provider),

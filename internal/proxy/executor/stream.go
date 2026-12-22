@@ -376,7 +376,7 @@ func ProcessCodexEvent(data string, state *CodexStreamState, responseID string, 
 					idx, ok = state.ItemIDToIdx[itemID]
 				}
 				if !ok && callID != "" && state.ToolCallIdx != nil {
-					idx, ok = state.ToolCallIdx[callID]
+					idx = state.ToolCallIdx[callID]
 				}
 				fullArgs, _ := item["arguments"].(string)
 				if fullArgs != "" {
@@ -1300,7 +1300,6 @@ func handleCommandcodeStream(w http.ResponseWriter, req *Request, upstream io.Re
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Connection", "keep-alive")
 		w.WriteHeader(http.StatusOK)
-		headersWritten = true
 	}
 
 	flusher, _ := w.(http.Flusher)
