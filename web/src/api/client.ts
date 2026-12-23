@@ -2897,10 +2897,12 @@ export const api = {
       body: JSON.stringify({ extras }),
     }),
   // Proxy Pools
+  // No .catch(() => []) here: swallowing the failure made the page render the
+  // "No proxy pool entries yet" empty state for a load error, so an operator
+  // could believe their pools were gone. The view owns the error + retry.
   getProxyPools: (includeUsage = true) =>
     request<{ proxyPools: ProxyPool[] }>(`/api/proxy-pools${includeUsage ? '?includeUsage=true' : ''}`)
-      .then((res) => res.proxyPools || [])
-      .catch(() => []),
+      .then((res) => res.proxyPools || []),
   createProxyPool: (payload: Partial<ProxyPool>) =>
     request<ProxyPool>('/api/proxy-pools', {
       method: 'POST',
@@ -2916,7 +2918,14 @@ export const api = {
       method: 'DELETE',
     }),
   testProxyPool: (id: string) =>
-    request<{ success: boolean; status?: string; latency?: number; error?: string }>(
+    request<{
+      success: boolean
+      status?: string
+      latency?: number
+      error?: string
+      alive?: number
+      total?: number
+    }>(
       `/api/proxy-pools/${encodeURIComponent(id)}/test`,
       { method: 'POST' }
     ),

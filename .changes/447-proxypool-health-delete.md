@@ -1,0 +1,9 @@
+## Fixed
+
+- Proxy pool health check (`POST /api/proxy-pools/{id}/test` — the "Test All" / "Health Check" actions) now probes every usable member URL of the pool instead of one sampled entry: the pool passes while at least one member answers (latency = fastest alive member), fails only when every member fails, and the response carries `alive`/`total`. A failed check persists `lastError` with `latency: 0` and deactivates the pool; a passing check never writes `isActive`, so a relay probe no longer re-enables a pool the operator disabled, and an aborted request (closed tab) persists nothing.
+- "Delete Failed" now removes failed pools reliably: a dead pool leaves rotation on the failed check, legacy failed-but-active rows are parked before deletion, the after-check prompt offers deleting the dead pools, and the 409 / bulk notices say "still in use" instead of presenting rotation or strategy bindings as bound connections.
+- Smaller fixes on the same feature: `socks5://` and `socks5h://` pool URLs can be created and updated (the validator rejected them while the pool type and the transport supported them), a failed pool-list load shows a retry banner instead of the "No proxy pool entries yet" empty state, batch import dedupes on the normalised proxy URL (a pool with `noProxy` set was re-imported as a duplicate; multi-URL members count as taken), and concurrent pool writes can no longer drop each other's data-blob keys.
+
+## Verification
+
+- `go test ./internal/handlers/dashboard/ -run 'TestProxyPool|TestDeleteFailedPool|TestHandleTestProxyPool|TestTestRelayPool'` — failure deactivates + stores the error with latency 0; pass leaves the enabled state untouched for HTTP and relay pools; every usable member URL is probed (mixed pool 1/2 alive passes, all-dead fails with "all 2 proxies failed"); socks5/socks5h accepted and ftp rejected; a failed pool deletes with 200 after the check while a live rotating pool still answers 409.
