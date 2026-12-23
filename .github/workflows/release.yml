@@ -420,12 +420,18 @@ jobs:
             SHA256SUMS.txt
 
       - name: Sign SHA256SUMS.txt with minisign when a key is configured (M-08)
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.MINISIGN_PRIVATE_KEY != '' }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         env:
           MINISIGN_PRIVATE_KEY: ${{ secrets.MINISIGN_PRIVATE_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # `secrets` cannot appear in an `if:` expression (GitHub rejects the
+          # whole workflow), so the presence check runs here from the env.
+          if [ -z "${MINISIGN_PRIVATE_KEY:-}" ]; then
+            echo "::notice::MINISIGN_PRIVATE_KEY is not configured; skipping SHA256SUMS.txt signature (M-08)"
+            exit 0
+          fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           printf '%s' "$MINISIGN_PRIVATE_KEY" | base64 -d > /tmp/minisign.key
           chmod 600 /tmp/minisign.key
