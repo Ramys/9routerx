@@ -340,24 +340,54 @@ func probeFailureMessage(primary, secondary error) string {
 	return ""
 }
 
+// persistProbeOutcome writes one probe's terminal state and returns the status
+// word and the error text to echo back.
+//
+// A failed probe deactivates the pool. The failure is the signal the request
+// path would otherwise have to learn the hard way: a dead pool left active
+// keeps drawing rotation traffic, and the delete guard counts an active pool as
+// in use, so "Delete Failed" could never remove it. A passing probe never
+// writes isActive=true — a health check reports what it measured, never the
+// pool's enabled state, so a pool the operator disabled stays disabled.
+//
+// lastError, latency and lastTestedAt ride in the data blob so the dashboard
+// row can show the verdict and its reason; UpdateProxyPool merges them and
+// leaves the columns it was not handed alone.
+func (h *DashboardHandler) persistProbeOutcome(id string, ok bool, latencyMs int64, errStr string) (status, errText string) {
+	status = "passed"
+	if !ok {
+		status = "failed"
+		latencyMs = 0
+	}
+	errText = errStr
+	if !ok && errText == "" {
+		errText = "connection timed out or failed"
+	}
+	updates := map[string]any{
+		"testStatus":   status,
+		"lastTestedAt": time.Now().UTC().Format(time.RFC3339),
+		"lastError":    errText,
+		"latency":      latencyMs,
+	}
+	if !ok {
+		updates["isActive"] = false
+	}
+	_ = h.Repo.UpdateProxyPool(id, updates)
+	return status, errText
+}
+
 // writeProbeResult persists the terminal test state of a pool and mirrors it
 // into the response, so the dashboard can repaint one row without a refetch.
 // A failed pool stores latency 0: an unmeasured value must not be mistaken for
 // a measured fast one.
 func (h *DashboardHandler) writeProbeResult(w http.ResponseWriter, id string, ok bool, latencyMs int64, errStr string) {
-	status := "passed"
+	status, errText := h.persistProbeOutcome(id, ok, latencyMs, errStr)
 	if !ok {
-		status = "failed"
 		latencyMs = 0
-		if errStr == "" {
-			errStr = "connection timed out or failed"
-		}
 	}
-	_ = h.Repo.SetProxyPoolStatus(id, status, latencyMs)
-
 	body := map[string]any{"success": ok, "status": status, "latency": latencyMs}
 	if !ok {
-		body["error"] = errStr
+		body["error"] = errText
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, body)
 }
@@ -385,23 +415,13 @@ func (h *DashboardHandler) testRelayPool(w http.ResponseWriter, r *http.Request,
 	start := time.Now()
 	finish := func(ok bool, errStr string) {
 		latencyMs := time.Since(start).Milliseconds()
-		status := "passed"
-		var lastError any
+		status, errText := h.persistProbeOutcome(id, ok, latencyMs, errStr)
 		if !ok {
-			status = "failed"
-			lastError = errStr
 			latencyMs = 0
 		}
-		_ = h.Repo.UpdateProxyPool(id, map[string]any{
-			"testStatus":   status,
-			"lastTestedAt": time.Now().UTC().Format(time.RFC3339),
-			"lastError":    lastError,
-			"latency":      latencyMs,
-			"isActive":     ok,
-		})
 		body := map[string]any{"success": ok, "status": status, "latency": latencyMs}
 		if !ok {
-			body["error"] = errStr
+			body["error"] = errText
 		}
 		handlerutil.WriteJSON(w, http.StatusOK, body)
 	}

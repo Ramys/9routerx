@@ -541,26 +541,3 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 	r.invalidateActivePoolIDs()
 	return err
 }
-
-// SetProxyPoolStatus updates only testStatus and lastTestedAt on a pool.
-func (r *Repo) SetProxyPoolStatus(id string, status string, latencyMs int64) error {
-	var dataStr string
-	var isActive int
-	var currentStatus string
-	err := r.db.QueryRowContext(context.Background(), `SELECT data, isActive, testStatus FROM proxyPools WHERE id = ?`, id).Scan(&dataStr, &isActive, &currentStatus)
-	if err != nil {
-		return err
-	}
-	var existing map[string]any
-	_ = json.Unmarshal([]byte(dataStr), &existing)
-	if existing == nil {
-		existing = make(map[string]any)
-	}
-	now := time.Now().UTC().Format(time.RFC3339)
-	existing["lastTestedAt"] = now
-	existing["latency"] = latencyMs
-	updatedBytes, _ := json.Marshal(existing)
-	_, err = r.db.ExecContext(context.Background(), `UPDATE proxyPools SET data = ?, testStatus = ?, updatedAt = ? WHERE id = ?`,
-		string(updatedBytes), status, now, id)
-	return err
-}

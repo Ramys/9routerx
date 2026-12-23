@@ -310,7 +310,7 @@
           const data = await res.json().catch(() => ({}))
           if (res.status === 409) {
             notifications.warning(
-              `Cannot delete: ${data.boundConnectionCount || 0} connection(s) are still using this pool.`
+              `Cannot delete: the pool is still in use (${data.boundConnectionCount || 0} active binding(s): a connection, provider strategy or the pool rotation).`
             )
           } else {
             notifications.error(data.error || data?.error?.message || 'Failed to delete proxy pool')
@@ -471,7 +471,7 @@
   // active keeps carrying live traffic, and the user needs to see that.
   function reportBulk(outcome: BulkOutcome, verb: string) {
     const parts = [`${verb} ${outcome.ok}`]
-    if (outcome.blocked > 0) parts.push(`${outcome.blocked} bound to active connections`)
+    if (outcome.blocked > 0) parts.push(`${outcome.blocked} still in use`)
     if (outcome.failed > 0) parts.push(`${outcome.failed} failed`)
     const summary = parts.join(', ')
     if (outcome.blocked === 0 && outcome.failed === 0) notifications.success(summary)
@@ -542,16 +542,16 @@
     if (deadIds.length > 0) {
       const dead = deadIds.length
       confirmState = {
-        title: 'Disable Dead Proxies',
-        message: `Alive: ${alive}, Dead: ${dead}.\n\nDisable ${dead} dead ${dead === 1 ? 'proxy' : 'proxies'}?`,
-        confirmText: 'Disable Dead',
+        title: 'Delete Dead Proxies',
+        message: `Alive: ${alive}, Dead: ${dead}.\n\nDead pools were deactivated by the check. Delete ${dead} dead ${dead === 1 ? 'proxy' : 'proxies'}? Pools still in use (a connection, provider strategy or active rotation) are kept.`,
+        confirmText: 'Delete Dead',
         onConfirm: async () => {
           confirmState = null
           bulkBusy = true
           try {
-            const outcome = await disablePools(deadIds)
+            const outcome = await deletePools(deadIds)
             await fetchProxyPools()
-            reportBulk(outcome, 'Disabled')
+            reportBulk(outcome, 'Deleted')
           } finally {
             bulkBusy = false
           }
