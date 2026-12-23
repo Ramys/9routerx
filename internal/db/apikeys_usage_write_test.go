@@ -15,29 +15,23 @@ func usageCount(t *testing.T, r *Repo, id string) (int, string) {
 	return used, lastUsed
 }
 
-// TestRecordApiKeyUsageBatchesWithinInterval pins the contract: the first
-// increment flushes immediately, later increments inside the interval stay in
-// memory, and one flush writes the summed count and the newest timestamp.
+// TestRecordApiKeyUsageBatchesWithinInterval pins the F2 contract: the request
+// path only accumulates (no SQLite write, no flush on the first record) and one
+// explicit flush writes the summed count and the newest timestamp. The
+// background ticker in internal/app/server.go calls the flush every second.
 func TestRecordApiKeyUsageBatchesWithinInterval(t *testing.T) {
 	r := openEphemeralSchemaDB(t)
 	if err := r.CreateApiKey("usage-key", "sk-usage", "Usage", ""); err != nil {
 		t.Fatalf("CreateApiKey: %v", err)
 	}
 
-	if err := r.RecordApiKeyUsage("usage-key"); err != nil {
-		t.Fatalf("RecordApiKeyUsage: %v", err)
-	}
-	if used, lastUsed := usageCount(t, r, "usage-key"); used != 1 || lastUsed == "" {
-		t.Fatalf("after first record = (%d, %q), want (1, a timestamp)", used, lastUsed)
-	}
-
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 5; i++ {
 		if err := r.RecordApiKeyUsage("usage-key"); err != nil {
 			t.Fatalf("RecordApiKeyUsage(%d): %v", i, err)
 		}
 	}
-	if used, _ := usageCount(t, r, "usage-key"); used != 1 {
-		t.Fatalf("within the interval usedCount = %d, want 1 (increments stay batched)", used)
+	if used, _ := usageCount(t, r, "usage-key"); used != 0 {
+		t.Fatalf("after records usedCount = %d, want 0 (request path must not flush)", used)
 	}
 
 	if err := r.FlushApiKeyUsage(); err != nil {

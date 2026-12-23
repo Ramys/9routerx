@@ -39,7 +39,6 @@ var authcodeProviders = map[string]*authcodeConfig{
 		providers:    []string{"gemini-cli"},
 		clientID:     "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j" + ".apps.googleusercontent.com",
 		clientEnv:    "GEMINI_CLI_OAUTH_CLIENT_ID",
-		secret:       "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",
 		secretEnv:    "GEMINI_CLI_OAUTH_CLIENT_SECRET",
 		authorizeURL: "https://accounts.google.com/o/oauth2/v2/auth",
 		tokenURL:     "https://oauth2.googleapis.com/token",
@@ -56,7 +55,6 @@ var authcodeProviders = map[string]*authcodeConfig{
 		providers:    []string{"iflow"},
 		clientID:     "10009311001",
 		clientEnv:    "IFLOW_OAUTH_CLIENT_ID",
-		secret:       "4Z3YjXycVsQvyGF1etiNlIBB4RsqSDtW",
 		secretEnv:    "IFLOW_OAUTH_CLIENT_SECRET",
 		authorizeURL: "https://iflow.cn/oauth",
 		tokenURL:     "https://iflow.cn/oauth/token",
@@ -82,10 +80,12 @@ func (c *authcodeConfig) creds() (id, secret string) {
 			id = v
 		}
 	}
+	// F1: the client secret comes from the environment only. The literals these
+	// providers used to ship were installed-app public credentials, but a silent
+	// fallback hid a missing env and kept a secret in the binary; the env var is
+	// now the single source.
 	if c.secretEnv != "" {
-		if v := os.Getenv(c.secretEnv); v != "" {
-			secret = v
-		}
+		secret = os.Getenv(c.secretEnv)
 	}
 	return id, secret
 }
