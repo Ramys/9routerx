@@ -118,6 +118,13 @@ func IsEdgeRelayURL(rawURL string) bool {
 	return strings.HasSuffix(strings.ToLower(u.Path), "/.netlify/functions/relay")
 }
 
+// proxyPoolWriteMu serialises UpdateProxyPool's read-modify-write of the data
+// blob: the SELECT and the UPDATE are separate statements, so two concurrent
+// writers could each merge into the same stale snapshot and the later write
+// would drop the other writer's keys. The gateway is one process per database,
+// so a package mutex is the whole fix.
+var proxyPoolWriteMu sync.Mutex
+
 var proxyPoolRotations sync.Map // map[poolRotationKey]*poolRotation
 
 // poolRotationKey scopes a rotation cursor to one database handle and pool.
@@ -504,7 +511,15 @@ func (r *Repo) DeleteProxyPool(id string) error {
 }
 
 // UpdateProxyPool updates a proxy pool's data, isActive, and testStatus.
+//
+// The data blob is merged read-modify-write; two concurrent writers (an
+// operator PUT racing a health-check write, say) could each read the old blob
+// and the later UPDATE would silently drop the other's keys. The package mutex
+// serialises the merge inside the process that owns the database.
 func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
+	proxyPoolWriteMu.Lock()
+	defer proxyPoolWriteMu.Unlock()
+
 	var dataStr string
 	var isActive int
 	var testStatus string

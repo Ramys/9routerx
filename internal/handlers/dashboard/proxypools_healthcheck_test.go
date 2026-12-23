@@ -156,6 +156,9 @@ func TestProxyPoolHealthPassKeepsEnabledState(t *testing.T) {
 		if body["success"] != true || body["status"] != "passed" {
 			t.Fatalf("test %s = %v, want success=true status=passed", id, body)
 		}
+		if body["alive"] != float64(1) || body["total"] != float64(1) {
+			t.Fatalf("test %s counts = alive %v total %v, want 1/1", id, body["alive"], body["total"])
+		}
 	}
 
 	if row := poolRowByID(t, repo, activeID); row["isActive"] != true || row["testStatus"] != "passed" {
@@ -209,6 +212,107 @@ func TestProxyPoolRelayHealthNeverEnablesAndDeactivatesOnFailure(t *testing.T) {
 	}
 	if msg, _ := row["lastError"].(string); !strings.Contains(msg, "502") {
 		t.Fatalf("failed relay pool lastError = %q, want the relay status in it", msg)
+	}
+}
+
+// The check must exercise every usable member URL of the pool, not one sampled
+// entry: a pool is healthy while any member answers, and failed only when all
+// of them fail. Both counts travel in the response so the dashboard can say
+// how much of the pool is actually alive.
+func TestProxyPoolHealthProbesEveryMemberURL(t *testing.T) {
+	repo, router, cleanup := setupProxyPoolHealthRouter(t)
+	defer cleanup()
+
+	aliveProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer aliveProxy.Close()
+
+	// Mixed pool: one live member, one dead member. The old single-sample probe
+	// marked this pool failed whenever the sample landed on the dead entry.
+	mixedID := createPoolForHealth(t, router, map[string]any{
+		"name":     "mixed",
+		"proxyUrl": aliveProxy.URL,
+	})
+	if err := repo.UpdateProxyPool(mixedID, map[string]any{
+		"urls": []string{aliveProxy.URL, "http://127.0.0.1:1"},
+	}); err != nil {
+		t.Fatalf("seed mixed urls: %v", err)
+	}
+
+	body := testPoolViaAPI(t, router, mixedID)
+	if body["success"] != true || body["status"] != "passed" {
+		t.Fatalf("mixed pool test = %v, want success=true status=passed", body)
+	}
+	if body["alive"] != float64(1) || body["total"] != float64(2) {
+		t.Fatalf("mixed pool counts = alive %v total %v, want 1/2", body["alive"], body["total"])
+	}
+	if row := poolRowByID(t, repo, mixedID); row["isActive"] != true {
+		t.Fatalf("mixed pool isActive = %v, want true (one live member keeps it in rotation)", row["isActive"])
+	}
+
+	// All-dead pool: every member fails, so the pool fails, is deactivated and
+	// the error names the aggregate.
+	deadID := createPoolForHealth(t, router, map[string]any{
+		"name":     "all-dead",
+		"proxyUrl": "http://127.0.0.1:1",
+	})
+	if err := repo.UpdateProxyPool(deadID, map[string]any{
+		"urls": []string{"http://127.0.0.1:1", "http://127.0.0.1:2"},
+	}); err != nil {
+		t.Fatalf("seed dead urls: %v", err)
+	}
+
+	body = testPoolViaAPI(t, router, deadID)
+	if body["success"] != false || body["status"] != "failed" {
+		t.Fatalf("all-dead pool test = %v, want success=false status=failed", body)
+	}
+	if body["alive"] != float64(0) || body["total"] != float64(2) {
+		t.Fatalf("all-dead pool counts = alive %v total %v, want 0/2", body["alive"], body["total"])
+	}
+	if msg, _ := body["error"].(string); !strings.Contains(msg, "all 2 proxies failed") {
+		t.Fatalf("all-dead pool error = %q, want it to name the 2 failed proxies", msg)
+	}
+	if row := poolRowByID(t, repo, deadID); row["isActive"] != false {
+		t.Fatalf("all-dead pool isActive = %v, want false", row["isActive"])
+	}
+}
+
+// SOCKS5 proxies are dialable by the transport and named by the pool type, so
+// the validator must accept them; an unsupported scheme stays a 400.
+func TestProxyPoolCreateAcceptsSocks5URL(t *testing.T) {
+	_, router, cleanup := setupProxyPoolHealthRouter(t)
+	defer cleanup()
+
+	create := func(proxyURL string) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(map[string]any{"name": "socks", "proxyUrl": proxyURL})
+		req := httptest.NewRequest(http.MethodPost, "/api/proxy-pools", bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := create("socks5://127.0.0.1:1080")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create socks5 pool = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode created pool: %v", err)
+	}
+	if created["type"] != "socks5" {
+		t.Fatalf("socks5 pool type = %v, want socks5", created["type"])
+	}
+
+	rec = create("socks5h://127.0.0.1:1080")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create socks5h pool = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = create("ftp://127.0.0.1:21")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create ftp pool = %d, want 400: %s", rec.Code, rec.Body.String())
 	}
 }
 
