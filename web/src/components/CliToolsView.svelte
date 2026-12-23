@@ -25,6 +25,7 @@
   import { api, type APIKey } from '../api/client'
   import { t } from '../lib/i18n.svelte'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
+  import PiToolCard from './cli-tools/PiToolCard.svelte'
 
   interface Props {
     apiKeys?: APIKey[]
@@ -832,6 +833,8 @@
       <!-- Hermes has per-profile settings the generic env snippet cannot express. -->
       {#if selectedTool.id === 'hermes'}
         <HermesToolCard installed={!!statuses.hermes?.installed} {apiKeys} />
+      {:else if selectedTool.id === 'pi'}
+        <PiToolCard installed={!!statuses.pi?.installed} {apiKeys} />
       {:else}
         <!-- Claude Code Specific Controls -->
         {#if selectedTool.id === 'claude'}
