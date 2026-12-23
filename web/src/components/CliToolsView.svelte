@@ -25,6 +25,7 @@
   import { api, type APIKey } from '../api/client'
   import { t } from '../lib/i18n.svelte'
   import HermesToolCard from './cli-tools/HermesToolCard.svelte'
+  import PiToolCard from './cli-tools/PiToolCard.svelte'
 
   interface Props {
     apiKeys?: APIKey[]
@@ -833,6 +834,11 @@
       {#if selectedTool.id === 'hermes'}
         <HermesToolCard installed={!!statuses.hermes?.installed} {apiKeys} />
       {:else}
+        <!-- Pi keeps its guide snippet below the settings card: the E2E pins the
+             snippet text/placeholder for the pi tool. -->
+        {#if selectedTool.id === 'pi'}
+          <PiToolCard installed={!!statuses.pi?.installed} {apiKeys} />
+        {/if}
         <!-- Claude Code Specific Controls -->
         {#if selectedTool.id === 'claude'}
           <div class="p-3 rounded-xl bg-surface-2 border border-border/80 space-y-3">

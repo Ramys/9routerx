@@ -1935,6 +1935,66 @@ export const api = {
     }>('/api/models/meta'),
 
   // API Keys
+  // Combo generation actions: rebuild the free-tier combo, build per-family
+  // combos, and import the Cursor/Claude preset combos. These endpoints
+  // existed with no UI before.
+  autoFreeCombo: () =>
+    request<{ status: string; id: string; models: string[] }>('/api/combos/auto-free', { method: 'POST' }),
+  autoFamilyCombos: () =>
+    request<{ status: string; created: string[]; count: number }>('/api/combos/auto-family', { method: 'POST' }),
+  getComboPresets: (source: string) =>
+    request<{
+      source: string
+      items: { name: string; models: string[]; exists: boolean }[]
+      toCreate: number
+      toSkip: number
+    }>(`/api/combos/presets?source=${encodeURIComponent(source)}`),
+  createComboPresets: (source: string) =>
+    request<{
+      source: string
+      created: string[]
+      skipped: string[]
+      createdCount: number
+      skippedCount: number
+    }>('/api/combos/presets', { method: 'POST', body: JSON.stringify({ source }) }),
+  // Apply one plan to many API keys in a single transaction.
+  applyPlanToKeys: (planId: string, keyIds: string[]) =>
+    request<{ applied: number; planId: string }>(
+      `/api/plans/${encodeURIComponent(planId)}/apply-keys`,
+      { method: 'POST', body: JSON.stringify({ keyIds }) }
+    ),
+  // models.dev model-catalog sync: status + manual trigger.
+  getCatalogSyncStatus: () =>
+    request<{
+      running: boolean
+      lastSync: string
+      lastError: string
+      etag: string
+      modelCount: number
+      url: string
+      intervalMs: number
+    }>('/api/models/catalog-sync'),
+  triggerCatalogSync: () =>
+    request<{ success: boolean; result?: { syncedAt?: string; modelCount?: number } }>(
+      '/api/models/catalog-sync',
+      { method: 'POST' }
+    ),
+  // Pi CLI settings writer (writes the 9router provider block into models.json).
+  getPiSettings: () =>
+    request<{
+      installed: boolean
+      config: unknown
+      has9Router?: boolean
+      configPath?: string
+      message?: string
+    }>('/api/cli-tools/pi-settings'),
+  savePiSettings: (payload: { baseUrl: string; apiKey?: string; model?: string }) =>
+    request<{ success: boolean; message?: string; configPath?: string }>('/api/cli-tools/pi-settings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resetPiSettings: () =>
+    request<{ success: boolean; message?: string }>('/api/cli-tools/pi-settings', { method: 'DELETE' }),
   getApiKeys: () => request<APIKey[]>('/api/keys'),
   createApiKey: (payload: { name?: string; machineId?: string; key?: string }) =>
     request<{ success: boolean; id: string; key: string; revealable: boolean }>('/api/keys', {
