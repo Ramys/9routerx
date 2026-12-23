@@ -80,7 +80,11 @@ func (h *DashboardHandler) HandlePatchAutoBackup(w http.ResponseWriter, r *http.
 	if patch.Enabled != nil {
 		cfg.Enabled = *patch.Enabled
 	}
-	if patch.IntervalHours != nil && *patch.IntervalHours > 0 {
+	if patch.IntervalHours != nil {
+		if *patch.IntervalHours < 1 {
+			handlerutil.WriteJSONError(w, http.StatusBadRequest, "intervalHours must be at least 1")
+			return
+		}
 		cfg.IntervalHours = *patch.IntervalHours
 	}
 	if patch.Retention != nil && *patch.Retention > 0 {

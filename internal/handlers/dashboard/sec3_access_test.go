@@ -277,7 +277,7 @@ func TestAutoBackupRestoreRequiresPasswordStepUp(t *testing.T) {
 	defer cleanup()
 	h := NewDashboardHandler(repo)
 	storePassword(t, repo, "step-up-pass")
-	if err := repo.SetAutoBackupConfig(context.Background(), db.AutoBackupConfig{Destination: t.TempDir()}); err != nil {
+	if err := repo.SetAutoBackupConfig(context.Background(), db.AutoBackupConfig{IntervalHours: 24, Destination: t.TempDir()}); err != nil {
 		t.Fatalf("seed config: %v", err)
 	}
 
