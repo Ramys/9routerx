@@ -122,10 +122,16 @@ func (h *DashboardHandler) HandleGetApiKeys(w http.ResponseWriter, r *http.Reque
 			"budgetPeriod": k.BudgetPeriod,
 			"alertPct":     k.AlertPct,
 			"hardCutoff":   k.HardCutoff,
-			"expiresAt":    stringOrEmpty(k.ExpiresAt),
-			"lastUsedAt":   stringOrEmpty(k.LastUsedAt),
-			"usedCount":    intOrZero(k.UsedCount),
-			"metadata":     stringOrEmpty(k.Metadata),
+			// F-3 plan assignment. The Edit key & policy modal seeds its Plan
+			// dropdown from apiKey.planId ?? '' and sends the value back on
+			// every Save, where an empty string is a deliberate detach (PUT
+			// /api/keys/{id}). Omitting the column here made every save send
+			// '' and silently drop the key's plan and its budget (#443).
+			"planId":     stringOrEmpty(k.PlanID),
+			"expiresAt":  stringOrEmpty(k.ExpiresAt),
+			"lastUsedAt": stringOrEmpty(k.LastUsedAt),
+			"usedCount":  intOrZero(k.UsedCount),
+			"metadata":   stringOrEmpty(k.Metadata),
 			// #365 The spend a tokenQuota is measured against. The dashboard
 			// renders it against the quota as a progress bar and offers a
 			// reset, so it has to travel with the row: without it every
