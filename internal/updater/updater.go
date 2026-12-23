@@ -416,6 +416,23 @@ func checkManifest(ctx context.Context, url string) (*UpdateInfo, error) {
 	if downloadURL == "" {
 		downloadURL = remote.DownloadURL
 	}
+	// SC-02: a manifest that advertises latestVersion X but points its
+	// download URLs at another tag is the ghost-manifest window (version.json
+	// bumped before its assets exist). Refuse the update rather than offer
+	// the previous release's binary as if it were the new one.
+	if hasUpdate && latestVersion != "" && len(remote.DownloadURLs) > 0 {
+		want := "v" + latestVersion + "/"
+		for key, u := range remote.DownloadURLs {
+			// Only release-asset URLs carry a tag to compare; mirrors and
+			// synthetic manifests without /releases/download/ are left alone.
+			if u == "" || !strings.Contains(u, "/releases/download/") {
+				continue
+			}
+			if !strings.Contains(u, want) {
+				return nil, fmt.Errorf("manifest advertises v%s but downloadUrls[%s] = %q does not point at that release", latestVersion, key, u)
+			}
+		}
+	}
 
 	// Digest precedence mirrors downloadUrls: the entry for THIS platform is
 	// authoritative, the legacy flat sha256 (the old contract's "digest of the
