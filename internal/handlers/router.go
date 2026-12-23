@@ -968,12 +968,7 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 		// resolves the id out of the path, so the adapter table stays the only
 		// place a client is described.
 		cliH := media.NewCLIToolHandler(engineChatH)
-		for _, id := range clientconfig.IDs() {
-			// pi has its own handler above (it merges over a previously saved
-			// block); skip it so the two cannot disagree about the same file.
-			if id == "pi" {
-				continue
-			}
+		for _, id := range cliToolLoopIDs() {
 			route := "/api/cli-tools/" + id + "-settings"
 			r.Get(route, cliH.HandleCLIToolGet)
 			r.Post(route, cliH.HandleCLIToolPost)
@@ -983,4 +978,21 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 
 	SetupConsoleLogRoutes(r, repo)
 	return engineChatH
+}
+
+// cliToolLoopIDs returns the clientconfig adapters the generic CLI-tool loop
+// registers. pi and hermes have explicit handlers registered earlier (pi merges
+// over a saved block; hermes is per-profile) — registering them again through
+// the loop shadowed those handlers on the same method+path (AZ-08), so the loop
+// skips them.
+func cliToolLoopIDs() []string {
+	ids := clientconfig.IDs()
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "pi" || id == "hermes" {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }

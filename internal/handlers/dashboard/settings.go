@@ -63,6 +63,50 @@ var authSettingKeys = []string{
 	"requireLogin", "authMode", "ssoType", "totp",
 	"oidcIssuerUrl", "oidcClientId", "oidcClientSecret",
 	"samlEntryPoint", "samlCert",
+	// AZ-02: the password-change path (newPassword/currentPassword) is the
+	// other way to take over the dashboard from a write token; it is admin-only
+	// exactly like the auth keys above.
+	"newPassword", "currentPassword",
+	// Session-revival and host-trust switches (M-01): reviving revoked
+	// sessions, opening provider URLs to the LAN, and the tunnel credentials.
+	"sessionRevokedBefore", "allowPrivateProviderURLs",
+	"tunnelToken", "tunnelCfApiToken", "tailscaleAuthKey", "proxyUrl",
+}
+
+// scopedWriteSettingKeys is the allowlist of settings a non-admin dashboard
+// access token (write scope) may change (M-01). Everything else — including
+// keys added later — is admin-only by default, so a forgotten entry fails
+// closed instead of granting a write token control of the host.
+var scopedWriteSettingKeys = map[string]bool{
+	"fallbackStrategy": true, "stickyRoundRobinLimit": true, "forceFallback": true,
+	"comboStrategy": true, "comboStickyRoundRobinLimit": true, "comboStrategies": true,
+	"comboCapabilityGrouping": true, "providerStrategies": true, "providerThinking": true,
+	"providerOverrides": true, "capacityAdapter": true,
+	"rtkEnabled": true, "rtkMode": true, "rtkIntensity": true, "rtkMaxLines": true,
+	"rtkMaxChars": true, "rtkDeduplicate": true, "rtkCategories": true, "rtkFilters": true,
+	"rtkRawRetention": true,
+	"cavemanEnabled":  true, "cavemanMode": true, "cavemanLevel": true,
+	"cavemanAutoClarity": true, "cavemanLanguage": true, "cavemanInputMode": true,
+	"cavemanPreserveKeywords": true,
+	"ponytailEnabled":         true, "ponytailLevel": true, "adhdEnabled": true, "adhdLevel": true,
+	"antislopLevel":   true,
+	"headroomEnabled": true, "headroomUrl": true, "headroomCodeAware": true,
+	"headroomKompress": true, "headroomTimeoutMs": true,
+	"semanticCacheEnabled": true, "semanticCacheTTL": true, "semanticCacheMaxEntries": true,
+	"enableObservability": true, "observabilityMode": true, "retentionDays": true,
+	"maxRequestRecords": true, "usageHistoryRetentionDays": true,
+	"displayCurrency": true, "navVisibility": true, "hiddenModels": true,
+	"watermarkEnabled": true, "watermarkText": true,
+	"systemPromptEnabled": true, "systemPromptPrefix": true, "systemPromptSuffix": true,
+	"defaultRpm": true, "defaultTpm": true, "defaultConcurrency": true,
+	"rateWindowSeconds":      true,
+	"providerMaxConcurrency": true, "providerMaxQueue": true,
+	"quotaWaitEnabled": true, "quotaWaitMaxSeconds": true,
+	"contextWindowFallbackEnabled": true, "weightedCredentialScheduling": true,
+	"reversibleCompaction": true, "seatAttemptBudgetMs": true, "statuslineEnabled": true,
+	"uptimeKumaEnabled": true, "uptimeKumaPushUrl": true, "uptimeKumaInterval": true,
+	"proxyHarvestEnabled": true, "proxyHarvestTarget": true, "proxyHarvestLoopMinutes": true,
+	"freemilkEnabled": true, "webExecMaxReqPerMin": true,
 }
 
 // callerMayWriteAuthSettings reports whether the request may change
@@ -119,6 +163,18 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		for _, key := range authSettingKeys {
 			if _, ok := updates[key]; ok {
 				handlerutil.WriteJSONErrorCode(w, http.StatusForbidden, "forbidden", "Admin scope required to change "+key)
+				return
+			}
+		}
+	}
+
+	// M-01: a scoped access token writes only allowlisted operator settings;
+	// anything else is admin-only by default. Sessions, the CLI token and the
+	// open-install caller carry no access token and are untouched.
+	if scope, ok := middleware.AccessTokenScope(h.Repo, r); ok && scope != db.DashboardTokenScopeAdmin {
+		for key := range updates {
+			if !scopedWriteSettingKeys[key] {
+				handlerutil.WriteJSONErrorCode(w, http.StatusForbidden, "forbidden", "Token scope does not allow changing setting "+key)
 				return
 			}
 		}
