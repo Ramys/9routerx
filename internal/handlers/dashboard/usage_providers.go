@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/providers"
 	"9routerx/proxy/internal/proxy"
 )
@@ -683,10 +684,12 @@ func fetchCommandCodeUsage(ctx context.Context, apiKey string) usageResult {
 	creditsCh := make(chan res, 1)
 	subsCh := make(chan res, 1)
 	go func() {
+		defer handlerutil.RecoverWorker("usage-providers")
 		s, _, o, e := usageGet(ctx, base+"/alpha/billing/credits"+q, headers)
 		creditsCh <- res{s, o, e}
 	}()
 	go func() {
+		defer handlerutil.RecoverWorker("usage-providers")
 		s, _, o, e := usageGet(ctx, base+"/alpha/billing/subscriptions"+q, headers)
 		subsCh <- res{s, o, e}
 	}()
@@ -1603,10 +1606,12 @@ func fetchGrokCliUsage(ctx context.Context, accessToken string, psd map[string]a
 	billingCh := make(chan fetchRes, 1)
 	userCh := make(chan fetchRes, 1)
 	go func() {
+		defer handlerutil.RecoverWorker("usage-providers")
 		s, _, o, e := usageGet(ctx, grokCliBillingURL, headers)
 		billingCh <- fetchRes{s, o, e}
 	}()
 	go func() {
+		defer handlerutil.RecoverWorker("usage-providers")
 		s, _, o, e := usageGet(ctx, grokCliUserURL, headers)
 		userCh <- fetchRes{s, o, e}
 	}()

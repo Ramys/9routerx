@@ -25,7 +25,7 @@ func NewStandardRefresher(tokenURL, clientID, clientSecret string) Refresher {
 			vals.Set("client_secret", clientSecret)
 		}
 
-		return doFormRefresh(ctx, p.Client, tokenURL, vals)
+		return doFormRefresh(ctx, refreshHTTPClient(p.Client), tokenURL, vals)
 	}
 }
 

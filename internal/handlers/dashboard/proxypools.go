@@ -333,6 +333,7 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("proxypool-probe")
 			defer wg.Done()
 			for idx := range jobs {
 				ok, latency, errStr := h.probePoolMember(ctx, pool, urls[idx])

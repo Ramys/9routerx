@@ -40,30 +40,9 @@ func (r *Repo) combosBudgetPresent() bool {
 	if r == nil || r.db == nil {
 		return false
 	}
-	r.combosBudgetOnce.Do(func() {
-		rows, err := r.db.QueryContext(context.Background(), `PRAGMA table_info(combos)`)
-		if err != nil {
-			return
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var cid int
-			var name, ctype string
-			var notNull, pk int
-			var dflt sql.NullString
-			if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-				return
-			}
-			if name == "budgetLimitMicros" {
-				r.combosBudgetCols = true
-				return
-			}
-		}
-		if rows.Err() != nil {
-			return
-		}
+	return r.combosBudgetProbe.present(func() (bool, error) {
+		return columnPresent(r.db, "combos", "budgetLimitMicros")
 	})
-	return r.combosBudgetCols
 }
 
 // comboColumnList is the projection the combos reads select from.

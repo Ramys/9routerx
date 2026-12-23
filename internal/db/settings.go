@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 )
 
 // ComboStrategy defines routing strategy, sticky limit, and judge model for a combo.
@@ -455,14 +456,23 @@ func cloneProviderThinking(m map[string]ProviderThinking) map[string]ProviderThi
 // settingsInt coerces a settings value to a non-negative int, treating a
 // missing or wrongly-typed entry as unset. The blob is hand-editable through
 // the backup import, so a string where a number belongs is a real input.
+// settingsInt reads a positive integer setting, clamped to math.MaxInt32 (L-09):
+// values above 2^31 wrapped negative when converted to int32 downstream.
 func settingsInt(v any) int {
+	const maxInt32 = math.MaxInt32
 	switch t := v.(type) {
 	case float64:
 		if t > 0 {
+			if t > maxInt32 {
+				return maxInt32
+			}
 			return int(t)
 		}
 	case int:
 		if t > 0 {
+			if t > maxInt32 {
+				return maxInt32
+			}
 			return t
 		}
 	}

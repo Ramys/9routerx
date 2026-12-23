@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"9routerx/proxy/internal/handlerutil"
 	"9routerx/proxy/internal/providers"
 	"9routerx/proxy/internal/shutdown"
 )
@@ -113,6 +114,7 @@ func collectPanel(ctx context.Context, calls []func(context.Context) *fusionResu
 
 	for i, call := range calls {
 		go func(idx int) {
+			defer handlerutil.RecoverWorker("combo-fusion")
 			select {
 			case ch <- pair{idx, call(ctx)}:
 			case <-ctx.Done():
