@@ -41,6 +41,8 @@ export interface ProviderConnection {
   displayName?: string | null
   assignedModel?: string | null
   providerSpecificData?: { assignedModel?: string | null; [key: string]: unknown }
+  /** Weighted scheduling weight (B8): 0 = excluded, absent = egalitarian. */
+  scheduleWeight?: number | null
 }
 
 export interface ComboModelTestResult {
@@ -496,9 +498,30 @@ export interface Settings {
   /** Response watermark footer appended to the API-key completion lanes. */
   watermarkEnabled?: boolean
   watermarkText?: string
-  outboundProxyEnabled?: boolean
-  outboundProxyUrl?: string
-  outboundNoProxy?: string
+  /** Per-provider-account admission bounds (0 = built-in default). */
+  providerMaxConcurrency?: number
+  providerMaxQueue?: number
+  /** Quota wait (B2): hold an exhausted combo request for the earliest reset. */
+  quotaWaitEnabled?: boolean
+  quotaWaitMaxSeconds?: number
+  /** Context-window fallback (B7): reroute a combo to a candidate that fits. */
+  contextWindowFallbackEnabled?: boolean
+  /** Weighted credential scheduling (B8); per-connection weights live in data.scheduleWeight. */
+  weightedCredentialScheduling?: boolean
+  /** Reversible compaction (B10): park oversized output behind a ref marker. */
+  reversibleCompaction?: boolean
+  /** Per-attempt seat budget in ms (0 = off). */
+  seatAttemptBudgetMs?: number
+  /** Serve the lightweight statusline JSON at /api/statusline. */
+  statuslineEnabled?: boolean
+  /** Allow provider base URLs on private/loopback addresses. */
+  allowPrivateProviderURLs?: boolean
+  /** Uptime Kuma / Push-Monitor heartbeat. */
+  uptimeKumaEnabled?: boolean
+  uptimeKumaPushUrl?: string
+  uptimeKumaInterval?: number
+  /** Global hidden-model list, a JSON array string of patterns. */
+  hiddenModels?: string
   providerStrategies?: Record<string, ProviderStrategyConfig>
   /**
    * Sidebar layout: the entry ids the operator hid, and the arrangement they
@@ -612,6 +635,8 @@ export interface SecurityLogSummary {
 export interface ProviderOverridesResponse {
   provider: string
   headers: Record<string, string>
+  /** Per-provider seat budget override in ms (0 = use the global setting). */
+  seatBudgetMs?: number
   builtinHeaders: Record<string, string>
   blockedHeaders: string[]
 }
@@ -2407,10 +2432,13 @@ export const api = {
    */
   getProviderOverrides: (providerId: string) =>
     request<ProviderOverridesResponse>(`/api/providers/${encodeURIComponent(providerId)}/overrides`),
-  saveProviderOverrides: (providerId: string, headers: Record<string, string>) =>
-    request<{ provider: string; headers: Record<string, string> }>(
+  saveProviderOverrides: (
+    providerId: string,
+    payload: { headers?: Record<string, string>; seatBudgetMs?: number }
+  ) =>
+    request<{ provider: string; headers: Record<string, string>; seatBudgetMs?: number }>(
       `/api/providers/${encodeURIComponent(providerId)}/overrides`,
-      { method: 'PUT', body: JSON.stringify({ headers }) },
+      { method: 'PUT', body: JSON.stringify(payload) },
     ),
   // OAuth Flows
   initiateFreebuff: () => request<FreebuffInitiateResponse>('/api/oauth/freebuff/initiate', { method: 'POST' }),
