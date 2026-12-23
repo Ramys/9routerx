@@ -202,7 +202,7 @@ func renderClaudeWebMessages(messages []translator.OpenAIMessage) string {
 // parser is deliberately defensive: any known text carrier is accepted, and
 // usage is always estimated locally.
 func claudeWebStreamResponse(w http.ResponseWriter, upstream io.Reader, model string, isStream bool, req *Request, prompt string) error {
-	scanner := bufio.NewScanner(upstream)
+	scanner := bufio.NewScanner(cappedStream(upstream))
 	scanner.Buffer(make([]byte, 0, 64*1024), 2*1024*1024)
 
 	flusher, isFlusher := w.(http.Flusher)

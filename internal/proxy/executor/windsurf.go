@@ -260,6 +260,13 @@ func wsDecodeDoneChunk(buf []byte) (int, int) {
 		if wireType == 0 {
 			v, o := wsReadVarint(usage, off)
 			off = o
+			// GS-07: a varint beyond int32 would wrap negative and corrupt the
+			// token accounting; cap it at the largest sane count before the
+			// int conversion.
+			const wsMaxTokenCount = uint64(1<<31 - 1)
+			if v > wsMaxTokenCount {
+				v = wsMaxTokenCount
+			}
 			switch fieldNum {
 			case 1:
 				prompt = int(v)

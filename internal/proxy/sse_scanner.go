@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"9routerx/proxy/internal/constants"
 )
 
 // maxScanLineSize bounds one SSE line (a tool call or an inline image can be
@@ -153,7 +155,9 @@ func (w *idleWatch) scan(scanner *bufio.Scanner, r io.Reader) bool {
 
 // scanEvents is the shared ScanStream body.
 func scanEvents(r io.Reader, w *idleWatch, onEvent func(SSEEvent) bool) error {
-	scanner := bufio.NewScanner(r)
+	// EX-02: bound the whole stream, not just one line — a peer that keeps
+	// sending lines would otherwise grow the relay's buffers without limit.
+	scanner := bufio.NewScanner(io.LimitReader(r, constants.MaxUpstreamBodyBytes))
 	bufp := scanBufPool.Get().(*[]byte)
 	defer func() {
 		*bufp = (*bufp)[:cap(*bufp)]
