@@ -1,9 +1,19 @@
 // 9RouterX — watermark footer middleware.
-// Appends an operator-configurable footer to every API-key response body:
-// non-streaming JSON gets the footer appended to choices[0].message.content;
-// streaming responses get one extra delta chunk immediately before the
-// `data: [DONE]` sentinel. Scope for r1: /v1/chat/completions only — Claude
-// Messages and Responses lanes pass through untouched.
+// Appends an operator-configurable footer to every API-key response body on the
+// three completion lanes:
+//   - /v1/chat/completions: non-streaming JSON gets the footer appended to
+//     choices[0].message.content; streaming responses get one extra delta chunk
+//     immediately before the `data: [DONE]` sentinel.
+//   - /v1/messages (Claude Messages): non-streaming JSON gets the footer
+//     appended to the last text content block; streaming responses get one
+//     extra text content block right before message_delta/message_stop.
+//   - /v1/responses (OpenAI Responses): non-streaming JSON gets the footer
+//     appended to the last output_text part; streaming responses get one extra
+//     response.output_text.delta right before response.output_text.done and
+//     every full-text carrier after it is patched to the same text.
+//
+// A turn that produced no answer text (tool calls only, reasoning only) is
+// never touched: there is no answer to extend.
 package middleware
 
 import (
@@ -17,7 +27,10 @@ import (
 
 const (
 	// DefaultText is the shipped footer when the operator has not set one.
-	WatermarkDefaultText = "9RouterX - https://yanstd888.github.io/9routerx/"
+	// WatermarkDefaultText is the shipped footer: a three-line community
+	// footer. Kept in sync with db.DefaultSettings/GetWatermarkConfig by
+	// TestWatermarkDefaultMatchesDB.
+	WatermarkDefaultText = "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id"
 	// footerPrefix separates the answer from the footer inside content.
 	footerPrefix = "\n\n---\n"
 	// doneSentinel is the OpenAI stream terminator this middleware anchors on.
@@ -94,10 +107,30 @@ func current() config {
 	return c
 }
 
-// inScope reports whether this request path carries a watermarkable chat
-// completion. Claude Messages and Responses lanes are out of r1 scope.
-func inScope(path string) bool {
-	return strings.HasSuffix(path, "/chat/completions")
+// lane is the wire dialect of the completion endpoint being watermarked.
+type lane int
+
+const (
+	laneChat lane = iota
+	laneClaude
+	laneResponses
+)
+
+// laneForPath maps a request path to its wire dialect. RequestLogger strips
+// the virtual /v1 prefix before routing, so the engine routes arrive as
+// "/chat/completions", "/messages" and "/responses"; the suffix match accepts
+// the /v1 form too. Sibling routes (count_tokens, responses/compact,
+// embeddings) do not end in a completion suffix and stay out of scope.
+func laneForPath(path string) (lane, bool) {
+	switch {
+	case strings.HasSuffix(path, "/chat/completions"):
+		return laneChat, true
+	case strings.HasSuffix(path, "/messages"):
+		return laneClaude, true
+	case strings.HasSuffix(path, "/responses"):
+		return laneResponses, true
+	}
+	return laneChat, false
 }
 
 // Watermark wraps the api-key group. Disabled or blank-text installs pay one
@@ -105,11 +138,12 @@ func inScope(path string) bool {
 func Watermark(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := current()
-		if !cfg.Enabled || strings.TrimSpace(cfg.Text) == "" || !inScope(r.URL.Path) {
+		ln, ok := laneForPath(r.URL.Path)
+		if !cfg.Enabled || strings.TrimSpace(cfg.Text) == "" || !ok {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, lineStart: true}
+		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, lineStart: true, lane: ln, sse: laneState{lastBlockIndex: -1}}
 		next.ServeHTTP(ww, r)
 		ww.finish()
 	})
@@ -128,6 +162,8 @@ const (
 type writer struct {
 	http.ResponseWriter
 	footer     string
+	lane       lane
+	sse        laneState
 	mode       mode
 	buf        bytes.Buffer
 	held       []byte
@@ -166,7 +202,10 @@ func (w *writer) Write(p []byte) (int, error) {
 		}
 	}
 	if w.mode == modeStream {
-		return w.writeStream(p)
+		if w.lane == laneChat {
+			return w.writeStream(p)
+		}
+		return w.writeLaneStream(p)
 	}
 	w.buf.Write(p)
 	return len(p), nil
@@ -181,7 +220,7 @@ func (w *writer) Flush() {
 	if w.mode == modeUndecided {
 		w.mode = modeStream
 	}
-	if w.mode == modeStream {
+	if w.mode == modeStream && w.lane == laneChat {
 		_ = w.emitHeld()
 	}
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
@@ -286,7 +325,7 @@ func (w *writer) findSentinel() int {
 
 // footerFrame builds the OpenAI delta chunk carrying the footer text.
 func (w *writer) footerFrame() []byte {
-	payload, err := json.Marshal(map[string]any{
+	payload, err := marshalNoEscape(map[string]any{
 		"id":      "chatcmpl-watermark",
 		"object":  "chat.completion.chunk",
 		"created": time.Now().Unix(),
@@ -326,7 +365,16 @@ func (w *writer) finish() {
 		_, _ = w.ResponseWriter.Write(body)
 		return
 	}
-	_, _ = w.ResponseWriter.Write(injectJSONFooter(body, w.footer))
+	var out []byte
+	switch w.lane {
+	case laneClaude:
+		out = injectClaudeFooter(body, w.footer)
+	case laneResponses:
+		out = injectResponsesFooter(body, w.footer)
+	default:
+		out = injectJSONFooter(body, w.footer)
+	}
+	_, _ = w.ResponseWriter.Write(out)
 }
 
 // injectJSONFooter appends footer to choices[0].message.content when that
@@ -367,18 +415,18 @@ func injectJSONFooter(body []byte, footer string) []byte {
 	if strings.HasSuffix(content, strings.TrimSpace(footer)) {
 		return body
 	}
-	patched, err := json.Marshal(content + footer)
+	patched, err := marshalNoEscape(content + footer)
 	if err != nil {
 		return body
 	}
 	msg["content"] = patched
-	if choices[0]["message"], err = json.Marshal(msg); err != nil {
+	if choices[0]["message"], err = marshalNoEscape(msg); err != nil {
 		return body
 	}
-	if top["choices"], err = json.Marshal(choices); err != nil {
+	if top["choices"], err = marshalNoEscape(choices); err != nil {
 		return body
 	}
-	out, err := json.Marshal(top)
+	out, err := marshalNoEscape(top)
 	if err != nil {
 		return body
 	}

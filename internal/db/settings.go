@@ -306,7 +306,7 @@ func DefaultSettings() *SettingsData {
 		ProviderMaxConcurrency:  DefaultProviderMaxConcurrency,
 		ProviderMaxQueue:        DefaultProviderMaxQueue,
 		WatermarkEnabled:        true,
-		WatermarkText:           "9RouterX - https://yanstd888.github.io/9routerx/",
+		WatermarkText:           "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id",
 		SemanticCacheTTL:        1440,
 		SemanticCacheMaxEntries: 1000,
 		AutoUpdate:              false,

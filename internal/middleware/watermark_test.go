@@ -33,7 +33,7 @@ func completion(content string) string {
 // dbWatermarkDefault mirrors internal/db settings default (settings_writes.go
 // GetWatermarkConfig); db cannot import middleware (import cycle), so a test
 // keeps the two literals honest. Update BOTH when the default changes.
-const dbWatermarkDefault = "9RouterX - https://yanstd888.github.io/9routerx/"
+const dbWatermarkDefault = "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id"
 
 func TestWatermarkDefaultMatchesDB(t *testing.T) {
 	if WatermarkDefaultText != dbWatermarkDefault {
