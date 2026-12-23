@@ -1,5 +1,92 @@
 # Changelog
 
+## [v1.12.0] - 2026-12-23
+
+## Fixed
+
+- Proxy pool health check (`POST /api/proxy-pools/{id}/test` — the "Test All" / "Health Check" actions) now probes every usable member URL of the pool instead of one sampled entry: the pool passes while at least one member answers (latency = fastest alive member), fails only when every member fails, and the response carries `alive`/`total`. A failed check persists `lastError` with `latency: 0` and deactivates the pool; a passing check never writes `isActive`, so a relay probe no longer re-enables a pool the operator disabled, and an aborted request (closed tab) persists nothing.
+- "Delete Failed" now removes failed pools reliably: a dead pool leaves rotation on the failed check, legacy failed-but-active rows are parked before deletion, the after-check prompt offers deleting the dead pools, and the 409 / bulk notices say "still in use" instead of presenting rotation or strategy bindings as bound connections.
+- Smaller fixes on the same feature: `socks5://` and `socks5h://` pool URLs can be created and updated (the validator rejected them while the pool type and the transport supported them), a failed pool-list load shows a retry banner instead of the "No proxy pool entries yet" empty state, batch import dedupes on the normalised proxy URL (a pool with `noProxy` set was re-imported as a duplicate; multi-URL members count as taken), and concurrent pool writes can no longer drop each other's data-blob keys.
+
+## Verification
+
+- `go test ./internal/handlers/dashboard/ -run 'TestProxyPool|TestDeleteFailedPool|TestHandleTestProxyPool|TestTestRelayPool'` — failure deactivates + stores the error with latency 0; pass leaves the enabled state untouched for HTTP and relay pools; every usable member URL is probed (mixed pool 1/2 alive passes, all-dead fails with "all 2 proxies failed"); socks5/socks5h accepted and ftp rejected; a failed pool deletes with 200 after the check while a live rotating pool still answers 409.
+
+## Changed
+
+- Telegram release notifications now list the release's real entries instead of bare category headings: each bullet is folded onto one line and prefixed with its section (`[Fixed]`, `[Added]`, `[Performance]`, …), `Verification`/`Notes` blocks and plain paragraphs are skipped, a fragment's own title heading counts as an entry, each entry is clipped at 240 characters and at most 12 are listed (with `… and N more in the release notes`); a self-test (`scripts/notify-telegram-test.sh`) runs in the Lint CI job.
+
+## Verification
+
+- `bash scripts/notify-telegram-test.sh` (format, truncation, verification-skip, release-boundary, 4096-char and prerelease-banner checks) and `notify-telegram.sh --dry-run` against the published v1.11.0 notes and the v1.12.0 changelog preview.
+
+## Fixed
+
+- `GET /api/keys` now returns each key's `planId` (#443), so the Edit key & policy modal shows the assigned plan instead of "default" and a Save no longer posts `planId: ""` and silently detaches the key from its plan and budget.
+
+## Verification
+
+- `go test ./internal/handlers/dashboard/ -run TestApiKeyListingCarriesPlanID` — assigns a plan, asserts the listing carries `planId` (and `""` for an unplanned key), then replays the modal's Save payload and asserts the assignment survives.
+
+# perf(syncbundle): batch-load combos once instead of per-entry GetComboById
+
+`importCombos` called `repo.GetComboById(c.ID)` for every combo in the bundle,
+so importing a bundle with N combos issued N SELECTs. It now calls
+`repo.GetCombos()` once and builds an in-memory map, making each lookup O(1)
+and the whole import a single query.
+
+## Verification
+- `go build ./...`
+- `go test ./internal/syncbundle/ -count=1`
+
+## Fixed
+
+- `kilo-gateway` now carries the `NoAuth` registry flag, so the dashboard renders it as a keyless provider card with the proxy-pool selector (the opencode experience) instead of a Free Tier card with an API-key field; the runtime `KnownProviders` flags stay `AuthOptional` + `NoAuth: false`, so a user-supplied key is still sent for the paid tiers.
+
+## Verification
+
+- `go test ./internal/providers/ -run TestKiloGateway -count=1` (`TestKiloGatewayAuthOptional`, `TestKiloGatewayFreeCatalogSnapshot`)
+
+### Performance
+
+- The per-request settings reads — the guardrail kill-switch (`GetGuardrailsEnabled`) and the global rate-limit fallback (`GetRateLimitDefaults`) — are cached against a settings generation counter that every settings write bumps, so the chat hot path pays an atomic load instead of a settings SELECT plus JSON parse; writers that touch the row outside the normal path (backup restore, provider-node rename) invalidate it immediately, with a 5 s TTL as a backstop.
+
+### Performance
+
+- Outbound guardrail policy resolution is cached per (repo, API key, model) target instead of running the three per-scope `guardrail_policies` SELECTs on every chat request: the answer (including "no policy") is reused for up to 5 s and dropped immediately when a policy write bumps the repo's new policy generation (`Create/Update/DeleteGuardrailPolicy`).
+
+### Performance
+
+- Per-key usage counters (`usedCount` / `lastUsedAt`) are now batched: authenticated requests aggregate in memory and one `UPDATE` per key lands per second instead of one SQLite write per request on the auth hot path. The dashboard key list and graceful shutdown drain the pending increments, so the displayed counts stay current and the last second of traffic is not lost.
+
+### Added
+
+- Per-account provider admission bounds are now operator settings: `providerMaxConcurrency` (in-flight cap per provider account, default 16 — previously a fixed 3) and `providerMaxQueue` (requests allowed to wait for a slot before the gate answers 503, default 128 — previously 20). Changes reach the live controller on the next request and on settings-history rollback without a restart, so a burst queues instead of failing with `account concurrency limit`.
+
+## Added
+
+- API-key `/v1/chat/completions` responses now carry an operator-configurable footer line (`watermarkText`, default `9RouterX - https://yanstd888.github.io/9routerx/`; `watermarkEnabled`, default on) appended to non-streaming content and as one delta chunk before `data: [DONE]` when streaming; live-updatable via `/api/settings` without restart.
+
+### Performance
+
+- API-key authentication no longer re-runs the argon2id verifier (~80 ms, 64 MiB per call) on auth-cache hits: the DB lookup and verify now run only on a cache miss, while the per-request active/expiry checks and dashboard invalidation stay unchanged.
+
+## Fixed
+- README and the Docker Hub mirror notes now name the real Docker Hub repository `yanstd88/9routerx` instead of `yanstd888/9routerx`; the mirror has always pushed to the account in `DOCKERHUB_USERNAME`, and GHCR (`ghcr.io/yanstd888/9routerx`) stays canonical.
+
+## Verification
+- Docker Hub API: `yanstd88/9routerx` lists tags `latest`, `1.11`, `1.11.0` (2026-12-22T13:12Z); `yanstd888/9routerx` returns 404.
+- Release run `51065360723` mirrors `docker.io/***/9routerx:{latest,1.11,1.11.0}` from the matching GHCR manifest.
+
+# perf(chat): batch-load combos and aliases once per flatten expansion
+
+`expandComboModels` and `flattenComboModels` called `GetComboByName` and
+`GetModelAlias` per name per level, so a combo with N members and a nested
+depth D cost N×D+1 SELECTs. They now load every combo and every model alias
+into in-memory maps once, so the same expansion costs 2 SELECTs instead of
+O(N×D). The old per-name reads remain as a fallback when the batch load fails,
+so behaviour is identical to the old code.
+
 ## [v1.11.0] - 2026-12-22
 
 ## Fixed
