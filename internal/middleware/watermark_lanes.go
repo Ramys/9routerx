@@ -155,17 +155,17 @@ func (w *writer) emitClaudeFrame(f sseFrame, raw, delim []byte, typ string) erro
 // content block: start, one text_delta, stop — the same three events the API
 // emits for a text block, at the next free block index.
 func claudeFooterFrames(index int, footer string) []byte {
-	start, _ := json.Marshal(map[string]any{
+	start, _ := marshalNoEscape(map[string]any{
 		"type":          "content_block_start",
 		"index":         index,
 		"content_block": map[string]any{"type": "text", "text": ""},
 	})
-	delta, _ := json.Marshal(map[string]any{
+	delta, _ := marshalNoEscape(map[string]any{
 		"type":  "content_block_delta",
 		"index": index,
 		"delta": map[string]any{"type": "text_delta", "text": footer},
 	})
-	stop, _ := json.Marshal(map[string]any{
+	stop, _ := marshalNoEscape(map[string]any{
 		"type":  "content_block_stop",
 		"index": index,
 	})
@@ -233,7 +233,7 @@ func (w *writer) emitResponsesFrame(f sseFrame, raw, delim []byte, typ string) e
 			w.sse.seqShift = 1
 			shift = 1
 		}
-		if deltaJSON, err := json.Marshal(delta); err == nil {
+		if deltaJSON, err := marshalNoEscape(delta); err == nil {
 			frame := append(append([]byte("event: response.output_text.delta\ndata: "), deltaJSON...), '\n', '\n')
 			if err := w.writeOut(frame); err != nil {
 				return err
@@ -346,7 +346,7 @@ func injectClaudeFooter(body []byte, footer string) []byte {
 		if !appendStringField(blocks[i], "text", footer) {
 			return body
 		}
-		patched, err := json.Marshal(blocks)
+		patched, err := marshalNoEscape(blocks)
 		if err != nil {
 			return body
 		}
@@ -383,7 +383,7 @@ func injectResponsesFooter(body []byte, footer string) []byte {
 		if !appendOutputTextPart(items[i], footer, -1) {
 			return body
 		}
-		patched, err := json.Marshal(items)
+		patched, err := marshalNoEscape(items)
 		if err != nil {
 			return body
 		}
@@ -512,7 +512,7 @@ func patchResponsesCompleted(data []byte, footer string, outIdx, part int) ([]by
 	if !appendOutputTextPart(items[outIdx], footer, part) {
 		return data, false
 	}
-	newItems, err := json.Marshal(items)
+	newItems, err := marshalNoEscape(items)
 	if err != nil {
 		return data, false
 	}
@@ -567,7 +567,7 @@ func appendOutputTextPart(item map[string]json.RawMessage, footer string, part i
 			return false
 		}
 	}
-	patched, err := json.Marshal(parts)
+	patched, err := marshalNoEscape(parts)
 	if err != nil {
 		return false
 	}
@@ -590,7 +590,7 @@ func appendStringField(obj map[string]json.RawMessage, key, footer string) bool 
 	if strings.HasSuffix(*s, strings.TrimSpace(footer)) {
 		return false
 	}
-	patched, err := json.Marshal(*s + footer)
+	patched, err := marshalNoEscape(*s + footer)
 	if err != nil {
 		return false
 	}
@@ -607,9 +607,23 @@ func decodeObject(raw []byte) (map[string]json.RawMessage, bool) {
 	return m, true
 }
 
+// marshalNoEscape marshals v without HTML escaping so a footer containing &,
+// < or > lands on the wire as typed instead of as \u0026 / \u003c / \u003e.
+// It also keeps the re-marshal of raw-field maps from re-escaping the text
+// that was spliced in.
+func marshalNoEscape(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
 // encodeObject marshals a raw field map back to JSON.
 func encodeObject(obj map[string]json.RawMessage) ([]byte, bool) {
-	out, err := json.Marshal(obj)
+	out, err := marshalNoEscape(obj)
 	if err != nil {
 		return nil, false
 	}

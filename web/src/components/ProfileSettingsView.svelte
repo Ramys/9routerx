@@ -154,7 +154,8 @@
   // Response watermark (footer) state. Defaults mirror the server defaults in
   // internal/db/settings.go (enabled, shipped footer text) so the card renders
   // what an untouched install actually sends before the first save.
-  const DEFAULT_WATERMARK_TEXT = '9RouterX - https://yanstd888.github.io/9routerx/'
+  const DEFAULT_WATERMARK_TEXT =
+    'Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id'
   let watermarkEnabled = $state(true)
   let watermarkText = $state(DEFAULT_WATERMARK_TEXT)
 
@@ -1640,12 +1641,17 @@
         <p class="text-text-muted leading-relaxed">
           {t('Appends a footer line to the end of every answer on the API-key lanes — Chat Completions, Claude Messages and Responses, streaming and non-streaming alike. Turns that only call tools or reason carry no answer text and are left untouched.')}
         </p>
-        <Input
-          id="watermark-text"
-          label={t('Footer text')}
-          placeholder={DEFAULT_WATERMARK_TEXT}
-          bind:value={watermarkText}
-        />
+        <div class="space-y-1">
+          <label for="watermark-text" class="block font-semibold text-text-main">{t('Footer text')}</label>
+          <textarea
+            id="watermark-text"
+            bind:value={watermarkText}
+            rows="3"
+            spellcheck="false"
+            placeholder={DEFAULT_WATERMARK_TEXT}
+            class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
+          ></textarea>
+        </div>
         <p class="text-[11px] text-text-subtle">
           {t('Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.')}
         </p>

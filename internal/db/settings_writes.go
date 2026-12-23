@@ -431,7 +431,7 @@ func (r *Repo) SetRateLimitDefaults(d RateLimitDefaults) error {
 // so the defaults carry the answer.
 func (r *Repo) GetWatermarkConfig() (enabled bool, text string) {
 	enabled = true
-	text = "9RouterX - https://yanstd888.github.io/9routerx/" // sinkron dengan middleware.WatermarkDefaultText (dijaga test)
+	text = "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id" // sinkron dengan middleware.WatermarkDefaultText (dijaga test)
 	raw, err := r.GetSettingsRaw()
 	if err != nil || raw == nil {
 		return enabled, text

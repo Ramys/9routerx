@@ -27,7 +27,10 @@ import (
 
 const (
 	// DefaultText is the shipped footer when the operator has not set one.
-	WatermarkDefaultText = "9RouterX - https://yanstd888.github.io/9routerx/"
+	// WatermarkDefaultText is the shipped footer: a three-line community
+	// footer. Kept in sync with db.DefaultSettings/GetWatermarkConfig by
+	// TestWatermarkDefaultMatchesDB.
+	WatermarkDefaultText = "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id"
 	// footerPrefix separates the answer from the footer inside content.
 	footerPrefix = "\n\n---\n"
 	// doneSentinel is the OpenAI stream terminator this middleware anchors on.
@@ -322,7 +325,7 @@ func (w *writer) findSentinel() int {
 
 // footerFrame builds the OpenAI delta chunk carrying the footer text.
 func (w *writer) footerFrame() []byte {
-	payload, err := json.Marshal(map[string]any{
+	payload, err := marshalNoEscape(map[string]any{
 		"id":      "chatcmpl-watermark",
 		"object":  "chat.completion.chunk",
 		"created": time.Now().Unix(),
@@ -412,18 +415,18 @@ func injectJSONFooter(body []byte, footer string) []byte {
 	if strings.HasSuffix(content, strings.TrimSpace(footer)) {
 		return body
 	}
-	patched, err := json.Marshal(content + footer)
+	patched, err := marshalNoEscape(content + footer)
 	if err != nil {
 		return body
 	}
 	msg["content"] = patched
-	if choices[0]["message"], err = json.Marshal(msg); err != nil {
+	if choices[0]["message"], err = marshalNoEscape(msg); err != nil {
 		return body
 	}
-	if top["choices"], err = json.Marshal(choices); err != nil {
+	if top["choices"], err = marshalNoEscape(choices); err != nil {
 		return body
 	}
-	out, err := json.Marshal(top)
+	out, err := marshalNoEscape(top)
 	if err != nil {
 		return body
 	}
