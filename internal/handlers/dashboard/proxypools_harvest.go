@@ -195,6 +195,7 @@ func probeCandidates(ctx context.Context, h *DashboardHandler, candidates []stri
 	for i := 0; i < harvestProbeWorkers; i++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("proxy-harvest-probe")
 			defer wg.Done()
 			for candidate := range jobs {
 				ok := probeOneCandidate(workerCtx, h, candidate)

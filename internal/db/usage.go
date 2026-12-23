@@ -142,30 +142,9 @@ func (r *Repo) usageComboColumnPresent() bool {
 	if r == nil || r.db == nil {
 		return false
 	}
-	r.usageComboColOnce.Do(func() {
-		rows, err := r.db.QueryContext(context.Background(), `PRAGMA table_info(usageHistory)`)
-		if err != nil {
-			return
-		}
-		defer func() { _ = rows.Close() }()
-		for rows.Next() {
-			var cid int
-			var name, ctype string
-			var notNull, pk int
-			var dflt sql.NullString
-			if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-				return
-			}
-			if name == "comboName" {
-				r.usageComboCol = true
-				return
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return
-		}
+	return r.usageComboColProbe.present(func() (bool, error) {
+		return columnPresent(r.db, "usageHistory", "comboName")
 	})
-	return r.usageComboCol
 }
 
 // ProviderUsageCounts counts each provider's ledger rows since the given

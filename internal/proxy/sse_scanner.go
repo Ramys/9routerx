@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"9routerx/proxy/internal/constants"
+	"errors"
 )
 
 // maxScanLineSize bounds one SSE line (a tool call or an inline image can be
@@ -131,24 +132,38 @@ func (w *idleWatch) scan(scanner *bufio.Scanner, r io.Reader) bool {
 		return scanner.Scan()
 	}
 	if w.ctx.Err() != nil {
-		w.expired.Store(true)
+		// A parent cancellation is a caller abort, not an idle timeout: leave
+		// expired unset so scanErr reports the cancellation instead of a clean
+		// EOF (CCE-02).
 		return false
 	}
 	ctx, cancel := context.WithTimeout(w.ctx, w.idle)
 	released := make(chan struct{})
+	watcherDone := make(chan struct{})
 	go func() {
+		defer close(watcherDone)
 		select {
 		case <-ctx.Done():
 		case <-released:
 			return
 		}
-		w.expired.Store(true)
+		// Only the idle timer marks the stream expired. A parent context
+		// cancellation closes the reader to unblock the scan but is reported
+		// as an error by scanErr, not as a clean end of stream.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			w.expired.Store(true)
+		}
 		if c, ok := r.(io.Closer); ok {
 			_ = c.Close()
 		}
 	}()
 	scanned := scanner.Scan()
+	// CCE-02: wait for the watcher to observe `released` before cancelling the
+	// timer — cancelling first made both channels ready and the select could
+	// pick ctx.Done(), marking a freshly-read line as an idle expiry and
+	// closing the reader mid-stream.
 	close(released)
+	<-watcherDone
 	cancel()
 	return scanned
 }
@@ -257,7 +272,18 @@ func sseFieldValue(line []byte, prefix string) string {
 // failure.
 func scanErr(scanner *bufio.Scanner, w *idleWatch) error {
 	err := scanner.Err()
-	if err != nil && w != nil && w.expired.Load() {
+	if w == nil {
+		return err
+	}
+	// CCE-02: a cancelled parent context is an abort, not a clean EOF; report
+	// it so the caller does not finalize a partial stream as success.
+	if w.ctx != nil && w.ctx.Err() != nil {
+		if err != nil {
+			return err
+		}
+		return w.ctx.Err()
+	}
+	if err != nil && w.expired.Load() {
 		return nil
 	}
 	return err

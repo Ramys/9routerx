@@ -88,6 +88,7 @@ func (h *DashboardHandler) HandleArenaRun(w http.ResponseWriter, r *http.Request
 	for worker := 0; worker < arenaMaxWorkers; worker++ {
 		wg.Add(1)
 		go func() {
+			defer handlerutil.RecoverWorker("arena")
 			defer wg.Done()
 			for idx := range jobs {
 				res := h.arenaRunOne(runCtx, req.Members[idx], req.Prompt, maxTokens)
