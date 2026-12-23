@@ -493,6 +493,9 @@ export interface Settings {
   systemPromptEnabled?: boolean
   systemPromptPrefix?: string
   systemPromptSuffix?: string
+  /** Response watermark footer appended to the API-key completion lanes. */
+  watermarkEnabled?: boolean
+  watermarkText?: string
   outboundProxyEnabled?: boolean
   outboundProxyUrl?: string
   outboundNoProxy?: string

@@ -151,6 +151,13 @@
   let systemPromptPrefix = $state('')
   let systemPromptSuffix = $state('')
 
+  // Response watermark (footer) state. Defaults mirror the server defaults in
+  // internal/db/settings.go (enabled, shipped footer text) so the card renders
+  // what an untouched install actually sends before the first save.
+  const DEFAULT_WATERMARK_TEXT = '9RouterX - https://yanstd888.github.io/9routerx/'
+  let watermarkEnabled = $state(true)
+  let watermarkText = $state(DEFAULT_WATERMARK_TEXT)
+
   const ANTI_POISONING_PRESET =
     '[CRITICAL CODE INTEGRITY & ANTI-POISONING RULE]\n' +
     'Never substitute, rename, or alias technical provider names (e.g. opencode, opencode-zen, opencode-go, antigravity, codex, cline). Always preserve their exact original identifiers in all code, tests, and documentation.'
@@ -377,6 +384,10 @@
       if (typeof settings.systemPromptPrefix === 'string') systemPromptPrefix = settings.systemPromptPrefix
       if (typeof settings.systemPromptSuffix === 'string') systemPromptSuffix = settings.systemPromptSuffix
 
+      // Response watermark (absent on an older server: keep the defaults)
+      if (typeof settings.watermarkEnabled === 'boolean') watermarkEnabled = settings.watermarkEnabled
+      if (typeof settings.watermarkText === 'string') watermarkText = settings.watermarkText
+
       // SSO
       if (settings.authMode === 'oidc' || settings.authMode === 'saml') authMode = settings.authMode
       if (typeof settings.oidcIssuerUrl === 'string') oidcIssuerUrl = settings.oidcIssuerUrl
@@ -417,6 +428,8 @@
         enableSystemPrompt = !!s.systemPromptEnabled
         if (typeof s.systemPromptPrefix === 'string') systemPromptPrefix = s.systemPromptPrefix
         if (typeof s.systemPromptSuffix === 'string') systemPromptSuffix = s.systemPromptSuffix
+        if (typeof s.watermarkEnabled === 'boolean') watermarkEnabled = s.watermarkEnabled
+        if (typeof s.watermarkText === 'string') watermarkText = s.watermarkText
 
         if (s.authMode === 'oidc' || s.authMode === 'saml') authMode = s.authMode
         if (s.oidcIssuerUrl) oidcIssuerUrl = String(s.oidcIssuerUrl)
@@ -581,6 +594,8 @@
         systemPromptEnabled: enableSystemPrompt,
         systemPromptPrefix,
         systemPromptSuffix,
+        watermarkEnabled,
+        watermarkText,
         authMode,
         oidcIssuerUrl,
         oidcClientId,
@@ -1600,6 +1615,40 @@
             class="w-full px-3 py-2 rounded-lg bg-bg border border-border text-xs font-mono text-text-main focus:outline-none focus:border-brand-500"
           ></textarea>
         </div>
+      </div>
+    </Card>
+    <!-- SECTION: Response Watermark. The footer appended to every answer on the
+         API-key completion lanes (Chat Completions, Claude Messages,
+         Responses). This card is the only UI for watermarkText /
+         watermarkEnabled; the settings save path invalidates the middleware
+         cache, so a change lands on the next request. -->
+    <Card padding="md" class="space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-border">
+        <div class="flex items-center gap-2">
+          <Shield class="w-4 h-4 text-brand-500" />
+          <h2 class="text-sm font-bold text-text-main">{t('Response Watermark')}</h2>
+        </div>
+        <Toggle
+          checked={watermarkEnabled}
+          size="sm"
+          label={t('Enable Response Watermark')}
+          onChange={(val: boolean) => (watermarkEnabled = val)}
+        />
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <p class="text-text-muted leading-relaxed">
+          {t('Appends a footer line to the end of every answer on the API-key lanes — Chat Completions, Claude Messages and Responses, streaming and non-streaming alike. Turns that only call tools or reason carry no answer text and are left untouched.')}
+        </p>
+        <Input
+          id="watermark-text"
+          label={t('Footer text')}
+          placeholder={DEFAULT_WATERMARK_TEXT}
+          bind:value={watermarkText}
+        />
+        <p class="text-[11px] text-text-subtle">
+          {t('Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.')}
+        </p>
       </div>
     </Card>
     <!-- SECTION: Display. Unit abbreviation, the usage-detail default, an
