@@ -742,7 +742,7 @@ LIMIT 10`, whereClause)
 
 // BackfillCompressionAnalytics migrates historical compression telemetry from requestDetails
 // and usageHistory into compressionAnalytics if not already performed.
-func BackfillCompressionAnalytics(db *sql.DB) error {
+func BackfillCompressionAnalytics(db schemaExec) error {
 	if db == nil {
 		return nil
 	}

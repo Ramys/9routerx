@@ -11,8 +11,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -126,6 +129,22 @@ func writePlainError(w http.ResponseWriter, status int, message string) {
 // secretSettingKeys are stripped from responses so credentials never leave the
 // server (Next strips password + oidcClientSecret from GET /api/settings).
 var secretSettingKeys = []string{"password", "oidcClientSecret", "jwtSecret"}
+
+// exportSecretSettingKeys are stripped from the JSON export only (M-03): the
+// TOTP enrollment (secret + backup-code hashes) is 2FA material, and the
+// tunnel / Cloudflare / Tailscale credentials are host credentials a config
+// export must not carry. GET /api/settings keeps its own sanitiser for them.
+var exportSecretSettingKeys = []string{"totp", "tunnelToken", "tunnelCfApiToken", "tailscaleAuthKey"}
+
+// importFormatVersion is the export payload format this build reads.
+const importFormatVersion = 1
+
+// importSectionKeys are the sections an export payload can carry. A payload
+// with none of them is not a 9RouterX export and is refused before any wipe.
+var importSectionKeys = []string{
+	"settings", "providerConnections", "providerNodes", "proxyPools", "apiKeys",
+	"combos", "modelAliases", "customModels", "mitmAlias", "pricing", "connectionSecrets",
+}
 
 // HandleGetSettings handles GET /api/settings.
 // Reads raw settings data map minus secret keys, mirroring the Next dashboard.
@@ -407,11 +426,34 @@ func (h *DashboardHandler) HandleImportDatabase(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	if err := validateImportPayload(payload); err != nil {
+		writePlainError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := validateImportRows(payload); err != nil {
+		writePlainError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	dryRun := isDryRun(r)
+	// F-04: a real import takes a VACUUM INTO snapshot first and reports the
+	// path, so a wrong file is recoverable even after the wipe commits.
+	snapshot := ""
+	if !dryRun {
+		snap, snapErr := h.preImportSnapshot(r.Context())
+		if snapErr != nil {
+			writePlainError(w, http.StatusInternalServerError, "pre-import snapshot failed: "+snapErr.Error())
+			return
+		}
+		snapshot = snap
+	}
 	report, err := h.importDatabase(r.Context(), payload, dryRun)
 	if err != nil {
 		writePlainError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if snapshot != "" {
+		report["snapshot"] = snapshot
 	}
 
 	// upstream re-applies the outbound proxy env here; the Go runtime has no
@@ -762,6 +804,19 @@ func stripSecretSettings(raw map[string]any) map[string]any {
 	for _, key := range secretSettingKeys {
 		delete(out, key)
 	}
+	for _, key := range exportSecretSettingKeys {
+		delete(out, key)
+	}
+	return out
+}
+
+// settingsSecretKeys is the full list of credential-bearing settings: the
+// ones GET /api/settings strips plus the ones only the export strips. Restore
+// reads the live values of all of them so a stripped key is not deleted.
+func settingsSecretKeys() []string {
+	out := make([]string, 0, len(secretSettingKeys)+len(exportSecretSettingKeys))
+	out = append(out, secretSettingKeys...)
+	out = append(out, exportSecretSettingKeys...)
 	return out
 }
 
@@ -781,8 +836,8 @@ func readSettingsSecrets(tx *sql.Tx) (map[string]any, error) {
 	if err := json.Unmarshal([]byte(data), &raw); err != nil {
 		return nil, err
 	}
-	secrets := make(map[string]any, len(secretSettingKeys))
-	for _, key := range secretSettingKeys {
+	secrets := make(map[string]any, len(settingsSecretKeys()))
+	for _, key := range settingsSecretKeys() {
 		if v, ok := raw[key]; ok && v != nil {
 			secrets[key] = v
 		}
@@ -919,6 +974,10 @@ func protectExportSlot(h *DashboardHandler, wrapped, ciphertext string) (string,
 // databaseExport is the backup payload shape shared with the Next dashboard so
 // a backup taken on one runtime restores on the other.
 type databaseExport struct {
+	Format              string                   `json:"format"`
+	Version             int                      `json:"version"`
+	Kind                string                   `json:"kind"`
+	Excluded            []string                 `json:"excluded"`
 	Settings            map[string]any           `json:"settings,omitempty"`
 	ProviderConnections []map[string]any         `json:"providerConnections"`
 	ConnectionSecrets   []ConnectionSecretExport `json:"connectionSecrets,omitempty"`
@@ -956,6 +1015,17 @@ func (h *DashboardHandler) exportDatabase(ctx context.Context) (*databaseExport,
 	defer tx.Rollback() //nolint:errcheck // read-only; nothing to salvage
 
 	out := &databaseExport{
+		// F-06 / M-03: the export is a configuration export, not a full
+		// backup — it names itself, its version and what it deliberately
+		// leaves out, so a restore operator knows what the file is.
+		Format:  "9routerx-export",
+		Version: importFormatVersion,
+		Kind:    "config-export",
+		Excluded: []string{
+			"usage history", "dashboard tokens", "plans", "teams", "guardrails",
+			"audit log", "security log", "request details", "sessions", "batches/files",
+			"totp enrollment", "tunnel/cloudflare/tailscale credentials",
+		},
 		ProviderConnections: []map[string]any{},
 		ProviderNodes:       []map[string]any{},
 		ProxyPools:          []map[string]any{},
@@ -1151,7 +1221,9 @@ func (h *DashboardHandler) importDatabase(ctx context.Context, payload map[strin
 	}
 
 	wipes := []string{
-		`DELETE FROM settings`,
+		// F-04: the settings row is NOT wiped up front. When the payload has
+		// no settings section the live row stays as-is; when it has one the
+		// upsert below replaces it (merged with the live secrets).
 		`DELETE FROM providerConnections`,
 		`DELETE FROM providerNodes`,
 		`DELETE FROM proxyPools`,
@@ -1469,18 +1541,29 @@ func headerLimitWarnings(payload map[string]any) []any {
 func importReport(payload map[string]any) map[string]any {
 	report := map[string]any{}
 	accesses := map[string]int{}
+	sections := map[string]any{}
 	for _, table := range []string{"providerConnections", "providerNodes", "proxyPools", "apiKeys", "combos"} {
 		items, _ := payload[table].([]any)
-		accepted := 0
+		accepted, skipped, duplicates := 0, 0, 0
+		seen := map[string]bool{}
 		for _, item := range items {
 			row, ok := item.(map[string]any)
 			if !ok {
+				skipped++
 				continue
 			}
-			if table == "apiKeys" {
-				if id, _ := row["id"].(string); id == "" {
-					continue
+			id, _ := row["id"].(string)
+			if table == "apiKeys" && id == "" {
+				skipped++
+				continue
+			}
+			if id != "" {
+				if seen[id] {
+					duplicates++
 				}
+				seen[id] = true
+			}
+			if table == "apiKeys" {
 				models := importAllowlist(row)
 				switch {
 				case len(models) == 0:
@@ -1494,9 +1577,114 @@ func importReport(payload map[string]any) map[string]any {
 			accepted++
 		}
 		report[table] = accepted
+		sections[table] = map[string]int{"accepted": accepted, "skipped": skipped, "duplicates": duplicates}
 	}
 	report["apiKeyAccess"] = accesses
+	report["sections"] = sections
 	return report
+}
+
+// validateImportPayload refuses a payload that is not a 9RouterX export before
+// any wipe runs (F-04): `{}` and any JSON that carries none of the known
+// sections is rejected, and a present format/version marker must match what
+// this build reads. Legacy payloads without a marker are accepted when they
+// carry at least one known section.
+func validateImportPayload(payload map[string]any) error {
+	if len(payload) == 0 {
+		return fmt.Errorf("import payload is empty: refusing to wipe the database")
+	}
+	if rawFormat, present := payload["format"]; present {
+		format, _ := rawFormat.(string)
+		if format != "9routerx-export" {
+			return fmt.Errorf("unsupported export format %q", format)
+		}
+		if rawVersion, ok := payload["version"]; ok {
+			n, err := strictImportInt(rawVersion, "version")
+			if err != nil || n > importFormatVersion {
+				return fmt.Errorf("unsupported export version %v (this build reads up to %d)", rawVersion, importFormatVersion)
+			}
+		}
+	}
+	for _, key := range importSectionKeys {
+		if _, ok := payload[key]; ok {
+			return nil
+		}
+	}
+	return fmt.Errorf("payload carries no recognised 9RouterX export section")
+}
+
+// importLimitIntFields lists the limit/quota columns whose value must be a
+// non-negative integer: a malformed value used to coerce to 0, which means
+// unlimited on every limit column (F-07). They are validated before the wipe
+// and rejected as an error instead.
+var importLimitIntFields = map[string][]string{
+	"providerNodes": {"rpmLimit", "tpmLimit", "concurrencyLimit", "tokenQuota", "queueTimeoutMs", "quotaResetId"},
+	"apiKeys": {"rateLimitRPM", "rateLimitTPM", "rateLimitConcurrency", "tokenQuota", "queueTimeoutMs",
+		"limitMicros", "limitTokens", "alertPct", "usedCount", "quotaResetId",
+		"requestLimit", "usedRequests", "requestResetInterval"},
+	"combos": {"budgetLimitMicros"},
+}
+
+func validateImportRows(payload map[string]any) error {
+	for table, fields := range importLimitIntFields {
+		items, _ := payload[table].([]any)
+		for i, item := range items {
+			row, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, field := range fields {
+				if _, err := strictImportInt(row[field], field); err != nil {
+					id, _ := row["id"].(string)
+					return fmt.Errorf("%s[%d] (id %q): %w", table, i, id, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// strictImportInt parses a non-negative integer field for the import; a
+// negative, fractional, string or otherwise malformed value is an error, not
+// a silent 0.
+func strictImportInt(v any, field string) (int, error) {
+	switch t := v.(type) {
+	case nil:
+		return 0, nil
+	case float64:
+		if math.IsNaN(t) || math.IsInf(t, 0) || t < 0 || t != math.Trunc(t) {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %v", field, v)
+		}
+		return int(t), nil
+	case int:
+		if t < 0 {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %d", field, t)
+		}
+		return t, nil
+	case int64:
+		if t < 0 {
+			return 0, fmt.Errorf("%s must be a non-negative integer, got %d", field, t)
+		}
+		return int(t), nil
+	case string:
+		return 0, fmt.Errorf("%s must be a number, got %q", field, t)
+	default:
+		return 0, fmt.Errorf("%s must be a number, got %T", field, v)
+	}
+}
+
+// preImportSnapshot writes a VACUUM INTO copy of the live database next to the
+// backups and returns its path (F-04).
+func (h *DashboardHandler) preImportSnapshot(ctx context.Context) (string, error) {
+	dir := filepath.Join(config.ResolveDataDir(), "backups")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, fmt.Sprintf("pre-import-%s-%d.sqlite", time.Now().UTC().Format("20060102-150405"), time.Now().UTC().Nanosecond()))
+	if err := h.Repo.VacuumInto(ctx, path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // writeKVPayload restores kv rows for one scope. keyed scopes store a map of

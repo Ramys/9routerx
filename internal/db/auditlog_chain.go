@@ -39,7 +39,7 @@ func auditChainHash(prevHash, ts, actor, action, target, ip string) string {
 // Additive-only; entries written before the migration have empty hashes and
 // start the chain fresh. Safe to call on every boot: both the columns and the
 // lookup index are created only when missing.
-func EnsureAuditChainColumns(db *sql.DB) error {
+func EnsureAuditChainColumns(db schemaExec) error {
 	for _, col := range []struct{ name, definition string }{
 		{"prevHash", "TEXT DEFAULT ''"},
 		{"entryHash", "TEXT DEFAULT ''"},
