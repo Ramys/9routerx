@@ -44,12 +44,11 @@ func (r *Repo) RecordApiKeyUsage(keyID string) error {
 	}
 	d.count++
 	d.lastUsed = now.Format(time.RFC3339)
-	due := r.apiKeyUsageLastFlush.IsZero() || now.Sub(r.apiKeyUsageLastFlush) >= apiKeyUsageFlushInterval
 	r.apiKeyUsageMu.Unlock()
-	if !due {
-		return nil
-	}
-	return r.FlushApiKeyUsage()
+	// F2: the request path only accumulates. Flushing happens on the background
+	// ticker (internal/app/server.go) and on shutdown, so a request never pays a
+	// SQLite write; the worst-case loss window is one flush interval (1 s).
+	return nil
 }
 
 // FlushApiKeyUsage writes every pending increment as one UPDATE per key and

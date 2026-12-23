@@ -363,6 +363,19 @@ func ProvideServer(p ServerParams) *http.Server {
 		},
 	})
 
+	// F2: flush the per-key usage counters on a background ticker instead of on
+	// the request path. The shutdown hook above drains the last batch, so the
+	// worst-case loss window is one apiKeyUsageFlushInterval (1 s).
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for range t.C {
+			if err := p.Repo.FlushApiKeyUsage(); err != nil {
+				log.Printf("API key usage flush failed: %v", err)
+			}
+		}
+	}()
+
 	return server
 }
 
