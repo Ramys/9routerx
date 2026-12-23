@@ -303,21 +303,47 @@ func (r *Repo) GetProviderOverride(provider string) (*ProviderOverrides, error) 
 	if !ok {
 		return nil, nil
 	}
-	return &ProviderOverrides{Headers: stringMap(entry["headers"])}, nil
+	ov := &ProviderOverrides{Headers: stringMap(entry["headers"])}
+	if sb, ok := entry["seatBudgetMs"].(float64); ok && sb >= 0 {
+		ov.SeatBudgetMs = int(sb)
+	}
+	return ov, nil
 }
 
 // SetProviderOverride stores or clears one provider's override. A nil override
 // deletes the entry, which is how an empty PUT clears it.
+//
+// The entry is patched field by field, never replaced wholesale: a save that
+// carried only headers used to overwrite the whole map and silently dropped a
+// seatBudgetMs the operator had set (and clearing headers deleted the budget
+// with it). headers and seatBudgetMs are each kept or dropped on their own
+// value, so the caller only has to send what it means to change.
 func (r *Repo) SetProviderOverride(provider string, override *ProviderOverrides) error {
 	return r.updateSettings(func(existing map[string]any) error {
 		all, _ := existing["providerOverrides"].(map[string]any)
 		if all == nil {
 			all = make(map[string]any)
 		}
-		if override == nil || len(override.Headers) == 0 {
+		entry := map[string]any{}
+		if prev, ok := all[provider].(map[string]any); ok && prev != nil {
+			for k, v := range prev {
+				entry[k] = v
+			}
+		}
+		if override != nil && len(override.Headers) > 0 {
+			entry["headers"] = override.Headers
+		} else {
+			delete(entry, "headers")
+		}
+		if override != nil && override.SeatBudgetMs > 0 {
+			entry["seatBudgetMs"] = override.SeatBudgetMs
+		} else {
+			delete(entry, "seatBudgetMs")
+		}
+		if len(entry) == 0 {
 			delete(all, provider)
 		} else {
-			all[provider] = map[string]any{"headers": override.Headers}
+			all[provider] = entry
 		}
 		if len(all) == 0 {
 			existing["providerOverrides"] = nil

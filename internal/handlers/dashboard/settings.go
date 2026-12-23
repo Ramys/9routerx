@@ -607,6 +607,11 @@ var numericSettingKeys = []string{
 	"semanticCacheTTL", "semanticCacheMaxEntries",
 	"stickyRoundRobinLimit", "comboStickyRoundRobinLimit",
 	"proxyHarvestTarget", "proxyHarvestLoopMinutes",
+	// Operator-facing numeric settings that gained a Settings UI: the
+	// admission bounds, the quota-wait ceiling, the per-attempt seat budget
+	// and the Uptime Kuma heartbeat interval.
+	"providerMaxConcurrency", "providerMaxQueue", "quotaWaitMaxSeconds",
+	"seatAttemptBudgetMs", "uptimeKumaInterval",
 }
 
 func validateNumericSettings(updates map[string]any) error {
