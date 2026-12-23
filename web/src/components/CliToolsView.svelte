@@ -833,9 +833,12 @@
       <!-- Hermes has per-profile settings the generic env snippet cannot express. -->
       {#if selectedTool.id === 'hermes'}
         <HermesToolCard installed={!!statuses.hermes?.installed} {apiKeys} />
-      {:else if selectedTool.id === 'pi'}
-        <PiToolCard installed={!!statuses.pi?.installed} {apiKeys} />
       {:else}
+        <!-- Pi keeps its guide snippet below the settings card: the E2E pins the
+             snippet text/placeholder for the pi tool. -->
+        {#if selectedTool.id === 'pi'}
+          <PiToolCard installed={!!statuses.pi?.installed} {apiKeys} />
+        {/if}
         <!-- Claude Code Specific Controls -->
         {#if selectedTool.id === 'claude'}
           <div class="p-3 rounded-xl bg-surface-2 border border-border/80 space-y-3">
