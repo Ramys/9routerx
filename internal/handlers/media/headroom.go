@@ -238,10 +238,14 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 	if body != nil {
 		req.ContentLength = r.ContentLength
 	}
-	// Forward headers minus hop-by-hop + host.
+	// Forward headers minus hop-by-hop + host, and never the gateway's own
+	// credential headers (AZ-07): x-9r-access-token / x-9r-cli-token /
+	// x-9r-password were forwarded to a Headroom URL from settings, which a
+	// write token can point at any host. They are stripped for every target,
+	// loopback included.
 	for k, vv := range r.Header {
 		lk := strings.ToLower(k)
-		if hopByHopHeaders[lk] || lk == "host" {
+		if hopByHopHeaders[lk] || lk == "host" || strings.HasPrefix(lk, "x-9r-") {
 			continue
 		}
 		for _, v := range vv {
