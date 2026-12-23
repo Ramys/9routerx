@@ -357,12 +357,6 @@ func (h *ChatHandler) loadExpansionLookups(entries []string, seen map[string]boo
 	return combos, aliases, true
 }
 
-// expandComboModels recursively expands combo names into concrete model leaves
-// with cycle detection (visiting map) and max depth guard (max 5).
-func (h *ChatHandler) expandComboModels(models []string, visiting map[string]bool, depth int) []string {
-	return h.expandComboModelsWith(models, visiting, depth, nil, nil, false)
-}
-
 // expandComboModelsWith is expandComboModels with optional pre-loaded combo and
 // alias maps. loaded reports whether those maps are complete: when true a miss
 // is authoritative and no per-name DB read happens at all; when false (nil maps
