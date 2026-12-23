@@ -584,10 +584,11 @@ func trustedRequest(r *http.Request) bool {
 	return auth.ValidCLIToken(r.Header.Get(cliTokenHeader))
 }
 
-// exportAuthorized gates the backup download. A dashboard session is enough on
-// its own, matching every other dashboard read; the re-typed password header and
-// the local CLI token remain valid ways in for a caller that is not carrying a
-// session, and an instance with no password set at all has nothing to protect.
+// exportAuthorized gates the backup download. A dashboard session, the local
+// CLI token, or a re-typed password (step-up) are the only ways in. The old
+// `|| !auth.RequireLogin` branch let anyone who could reach the port download
+// the whole database on a login-off install just by sending a dummy password
+// header (M-02); the export stays locked even when the dashboard itself is open.
 func (h *DashboardHandler) exportAuthorized(r *http.Request) bool {
 	if trustedRequest(r) {
 		return true
@@ -595,7 +596,7 @@ func (h *DashboardHandler) exportAuthorized(r *http.Request) bool {
 	if h.stepUpPasswordAccepted(r, r.Header.Get(passwordHeader)) {
 		return true
 	}
-	return auth.SessionValid(r) || !auth.RequireLogin(h.Repo)
+	return auth.SessionValid(r)
 }
 
 // stepUpPasswordAccepted verifies a re-typed dashboard password on a
