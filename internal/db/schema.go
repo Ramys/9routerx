@@ -1058,7 +1058,10 @@ func snapshotBeforeMigration(ctx context.Context, db *sql.DB) error {
 	}
 	snap := filepath.Join(dir, snapshotFileName("pre-migrate"))
 	escaped := strings.ReplaceAll(snap, "'", "''")
-	if _, err := db.ExecContext(ctx, fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
+	// The path is server-generated: the configured DB directory plus a
+	// timestamp+sequence snapshot name from snapshotFileName, with single
+	// quotes escaped above. No user input reaches this SQL string.
+	if _, err := db.ExecContext(ctx, fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil { //#nosec G201 -- server-generated snapshot path, quotes escaped, no user input
 		return fmt.Errorf("core schema: pre-migration snapshot: %w", err)
 	}
 	return nil
