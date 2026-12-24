@@ -992,6 +992,8 @@ export interface ConnectionUsageResponse {
   plan?: string
   quotas?: Record<string, ConnectionQuotaInfo> | ConnectionQuotaInfo[]
   error?: string
+  /** Operator-facing message the usage endpoint may carry alongside an error. */
+  message?: string
 }
 
 // Usage dashboard (Details section): heatmap cells, lifetime cards, node health.
@@ -1107,7 +1109,10 @@ export interface FreebuffSessionSwitchResponse {
 }
 
 export interface FreebuffSessionStatusResponse {
-  status: 'active' | 'none' | 'unauthorized' | 'banned' | 'country_blocked'
+  // 'queued' is emitted by the freebuff session backend while a slot is being
+  // provisioned (internal/handlers/oauth/freebuff_session.go); the banner and
+  // the provider detail view branch on it.
+  status: 'active' | 'queued' | 'none' | 'unauthorized' | 'banned' | 'country_blocked'
   /** Account this report describes — set so the UI can name it. */
   connectionId?: string
   connectionName?: string
