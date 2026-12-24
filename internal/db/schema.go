@@ -955,7 +955,7 @@ func checkSchemaVersion(ctx context.Context, db *sql.DB) error {
 		return nil
 	}
 	if v > maxSchemaVersion {
-		return fmt.Errorf("core schema: database schemaVersion %d is newer than this binary supports (%d); refusing to open a database from a newer build", v, maxSchemaVersion)
+		return fmt.Errorf("core schema: database schemaVersion %d is newer than this binary supports (%d); refusing to open a database from a newer build — if this data directory is shared, DATA_DIR or DB_PATH likely points at another application's database; set DATA_DIR to a dedicated directory (or DB_PATH to the right data.sqlite) and retry", v, maxSchemaVersion)
 	}
 	return nil
 }
