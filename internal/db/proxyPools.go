@@ -29,6 +29,10 @@ type ProxyPool struct {
 	Type        string   `json:"type"`     // "http", "vercel", "cloudflare", "deno", "netlify"
 	NoProxy     string   `json:"noProxy"`
 	StrictProxy bool     `json:"strictProxy"`
+	// TestStatus is the proxyPools.testStatus column: "failed" marks a pool
+	// whose last probe failed. Rotation never picks a failed pool (a dead
+	// member must be replaced by the healthy ones, not retried forever).
+	TestStatus string `json:"testStatus,omitempty"`
 	// DisabledURLs is data.health's `disabled` flag per URL: the health
 	// sweeper keeps a manually managed URL in the pool but takes it out of
 	// rotation after repeated failures. Never persisted as a struct field.
@@ -151,9 +155,17 @@ func (r *Repo) invalidateActivePoolIDs() {
 func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	var data string
 	var isActive int
+	var testStatus string
 	err := r.db.QueryRowContext(context.Background(),
-		`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
-	).Scan(&data, &isActive)
+		`SELECT data, isActive, COALESCE(testStatus, '') FROM proxyPools WHERE id = ?`, poolID,
+	).Scan(&data, &isActive, &testStatus)
+	if err != nil && strings.Contains(err.Error(), "no such column") {
+		// A legacy database (or a fixture) predates the testStatus column.
+		err = r.db.QueryRowContext(context.Background(),
+			`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
+		).Scan(&data, &isActive)
+		testStatus = ""
+	}
 	if err != nil {
 		return nil, fmt.Errorf("proxy pool %s: %w", poolID, err)
 	}
@@ -164,10 +176,11 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	}
 
 	pool := &ProxyPool{
-		ID:       poolID,
-		IsActive: isActive == 1,
-		Name:     handlerutil.GetString(raw, "name"),
-		Strategy: handlerutil.GetString(raw, "strategy"),
+		ID:         poolID,
+		IsActive:   isActive == 1,
+		TestStatus: testStatus,
+		Name:       handlerutil.GetString(raw, "name"),
+		Strategy:   handlerutil.GetString(raw, "strategy"),
 	}
 
 	if urls, ok := raw["urls"].([]any); ok {
@@ -428,7 +441,15 @@ func (r *Repo) ActivePoolIDs() []string {
 // filter runs in SQL and the payload decodes into a typed struct, so a database
 // holding many pools does not pay for rows rotation can never pick.
 func (r *Repo) queryActivePoolIDs() ([]string, bool) {
-	rows, err := r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+	// A pool whose last probe failed is not a rotation candidate: the dead
+	// member must be skipped so the healthy pools take over (a failed pool that
+	// is pinned by a connection is still used by that connection and reports
+	// its own error).
+	rows, err := r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 AND COALESCE(testStatus, '') <> 'failed' ORDER BY createdAt`)
+	if err != nil && strings.Contains(err.Error(), "no such column") {
+		// Legacy table without testStatus: fall back to the active filter only.
+		rows, err = r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+	}
 	if err != nil {
 		return nil, false
 	}

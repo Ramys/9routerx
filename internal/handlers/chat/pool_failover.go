@@ -1,0 +1,293 @@
+package chat
+
+import (
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"9routerx/proxy/internal/db"
+	internalproxy "9routerx/proxy/internal/proxy"
+)
+
+const (
+	// maxPoolFailoverAttempts bounds how many egresses one request may try when
+	// the selected proxy does not answer. A pool binding is not a load balancer
+	// of last resort: four attempts covers a binding of a few pools or members
+	// without stacking timeouts on a request.
+	maxPoolFailoverAttempts = 4
+)
+
+// poolRuntimeFailureCooldown is how long a member URL that just failed at the
+// transport level is skipped in favour of the other members. The health sweeper
+// disables a URL only after repeated probe failures on its own interval; this
+// is the immediate layer that keeps a request off a dead proxy until then.
+// A var so tests can shrink it.
+var poolRuntimeFailureCooldown = 2 * time.Minute
+
+// poolURLFailures remembers member URLs that failed a live request, keyed by
+// pool id + URL.
+var poolURLFailures sync.Map // map[string]time.Time
+
+func poolURLFailureKey(poolID, u string) string { return poolID + "\x00" + u }
+
+// poolURLRecentlyFailed reports whether u failed within the cooldown window. An
+// expired entry is dropped so the URL becomes a candidate again.
+func poolURLRecentlyFailed(poolID, u string) bool {
+	v, ok := poolURLFailures.Load(poolURLFailureKey(poolID, u))
+	if !ok {
+		return false
+	}
+	at, ok := v.(time.Time)
+	if !ok || time.Since(at) >= poolRuntimeFailureCooldown {
+		poolURLFailures.Delete(poolURLFailureKey(poolID, u))
+		return false
+	}
+	return true
+}
+
+func markPoolURLFailed(poolID, u string) {
+	if poolID == "" || u == "" {
+		return
+	}
+	poolURLFailures.Store(poolURLFailureKey(poolID, u), time.Now())
+}
+
+func notePoolURLSuccess(poolID, u string) {
+	poolURLFailures.Delete(poolURLFailureKey(poolID, u))
+}
+
+// resetPoolURLFailures clears the runtime blacklist (tests).
+func resetPoolURLFailures() {
+	poolURLFailures.Range(func(k, _ any) bool {
+		poolURLFailures.Delete(k)
+		return true
+	})
+}
+
+// poolHasFreshURL reports whether at least one usable member of the pool has
+// not failed a live request within the cooldown window.
+func poolHasFreshURL(pool *db.ProxyPool) bool {
+	if pool == nil {
+		return false
+	}
+	for _, u := range pool.UsableURLs() {
+		if !poolURLRecentlyFailed(pool.ID, u) {
+			return true
+		}
+	}
+	return false
+}
+
+// orderPoolCandidates puts the rotation's next pick first, then the remaining
+// usable members, with members that failed in the last cooldown window moved to
+// the back: fresh members are tried first, and the recently-failed ones stay as
+// a last resort so a transient network blip cannot black out a pool
+// permanently.
+func orderPoolCandidates(poolID, first string, usable []string) []string {
+	if len(usable) == 0 {
+		return nil
+	}
+	ordered := make([]string, 0, len(usable))
+	seen := make(map[string]bool, len(usable))
+	if first != "" && !seen[first] {
+		seen[first] = true
+		ordered = append(ordered, first)
+	}
+	for _, u := range usable {
+		if !seen[u] {
+			seen[u] = true
+			ordered = append(ordered, u)
+		}
+	}
+	fresh := make([]string, 0, len(ordered))
+	stale := make([]string, 0)
+	for _, u := range ordered {
+		if poolURLRecentlyFailed(poolID, u) {
+			stale = append(stale, u)
+		} else {
+			fresh = append(fresh, u)
+		}
+	}
+	return append(fresh, stale...)
+}
+
+// canReplayRequest reports whether the request body can be sent a second time
+// after a transport error (a consumed stream cannot).
+func canReplayRequest(req *http.Request) bool {
+	if req == nil {
+		return false
+	}
+	if req.Body == nil || req.Body == http.NoBody {
+		return true
+	}
+	return req.GetBody != nil
+}
+
+// replayRequest clones req with a fresh body for another attempt; ok=false when
+// the body cannot be replayed.
+func replayRequest(req *http.Request) (*http.Request, bool) {
+	if !canReplayRequest(req) {
+		return nil, false
+	}
+	if req.Body == nil || req.Body == http.NoBody {
+		return req, true
+	}
+	body, err := req.GetBody()
+	if err != nil {
+		return nil, false
+	}
+	clone := req.Clone(req.Context())
+	clone.Body = body
+	return clone, true
+}
+
+// roundTripWithPoolFailover tries the request over the ordered member URLs of
+// one pool until a transport answers. Only transport errors fail over — a
+// response, even an error status, is the upstream's answer and is returned; a
+// body that cannot be replayed stops after the first attempt.
+func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []string, rtFor func(url string) http.RoundTripper) (*http.Response, error) {
+	var lastErr error
+	for i, u := range ordered {
+		if i >= maxPoolFailoverAttempts {
+			break
+		}
+		attempt := req
+		if i > 0 {
+			var ok bool
+			attempt, ok = replayRequest(req)
+			if !ok {
+				break
+			}
+		}
+		resp, err := rtFor(u).RoundTrip(attempt)
+		if err == nil {
+			notePoolURLSuccess(poolID, u)
+			return resp, nil
+		}
+		lastErr = err
+		markPoolURLFailed(poolID, u)
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("proxy pool %q carries no usable url", poolID)
+	}
+	return nil, lastErr
+}
+
+// proxyMemberTransport builds the RoundTripper for one pool member URL: a relay
+// pool uses the relay transport over the base leg, everything else the
+// SSRF-guarded proxy transport.
+func proxyMemberTransport(pool *db.ProxyPool, proxyURLStr string, base http.RoundTripper) http.RoundTripper {
+	if pool != nil && pool.IsEdgeRelay() {
+		return internalproxy.RelayTransport(proxyURLStr, base)
+	}
+	return internalproxy.NewSafeTransportForProxy(proxyURLStr)
+}
+
+// poolFailoverTransport is the RoundTripper of a pool-backed client: each
+// request re-reads the pool row (so deactivating, deleting or repairing the
+// pool takes effect at once), rotates to the next usable member, and fails over
+// to the remaining members when the chosen one refuses the connection.
+type poolFailoverTransport struct {
+	poolID string
+	repo   *db.Repo
+	base   http.RoundTripper
+
+	mu         sync.Mutex
+	transports map[string]http.RoundTripper
+}
+
+func (t *poolFailoverTransport) rtFor(pool *db.ProxyPool, u string) http.RoundTripper {
+	key := u
+	if pool.IsEdgeRelay() {
+		key = relayCachePrefix + u
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.transports == nil {
+		t.transports = make(map[string]http.RoundTripper)
+	}
+	if rt := t.transports[key]; rt != nil {
+		return rt
+	}
+	if len(t.transports) >= maxProxyClients {
+		for k, victim := range t.transports {
+			if closer, ok := victim.(interface{ CloseIdleConnections() }); ok {
+				closer.CloseIdleConnections()
+			}
+			delete(t.transports, k)
+			break
+		}
+	}
+	rt := proxyMemberTransport(pool, u, t.base)
+	t.transports[key] = rt
+	return rt
+}
+
+func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	pool, err := t.repo.GetProxyPool(t.poolID)
+	if err != nil || pool == nil {
+		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
+	}
+	if !pool.IsActive {
+		return nil, fmt.Errorf("proxy pool %q is assigned but inactive", t.poolID)
+	}
+	usable := pool.UsableURLs()
+	if len(usable) == 0 {
+		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", t.poolID)
+	}
+	first := pool.NextUsableURL()
+	logProxyOnce(pool.ID, first, pool.Type)
+	ordered := orderPoolCandidates(pool.ID, first, usable)
+	return roundTripWithPoolFailover(req, pool.ID, ordered, func(u string) http.RoundTripper {
+		return t.rtFor(pool, u)
+	})
+}
+
+// poolFailoverPrefix namespaces pool-failover clients in proxyClients: one
+// client per pool, whose transport fails over across the members.
+const poolFailoverPrefix = "pool\x00"
+
+// poolFailoverClient returns the client for a single pool binding: rotation
+// across the pool's usable members with live failover when a member refuses.
+func (h *ChatHandler) poolFailoverClient(pool *db.ProxyPool, strictProxy bool) *http.Client {
+	cacheKey := poolFailoverPrefix + pool.ID
+	if strictProxy {
+		cacheKey = strictCachePrefix + cacheKey
+	}
+	proxyClientsMu.RLock()
+	client, ok := proxyClients[cacheKey]
+	proxyClientsMu.RUnlock()
+	if ok {
+		return client
+	}
+	proxyClientsMu.Lock()
+	defer proxyClientsMu.Unlock()
+	if client, ok = proxyClients[cacheKey]; ok {
+		return client
+	}
+	if len(proxyClients) >= maxProxyClients {
+		for victimURL, victim := range proxyClients {
+			victim.CloseIdleConnections()
+			delete(proxyClients, victimURL)
+			break
+		}
+	}
+	base := http.DefaultTransport
+	timeout := http.Client{}.Timeout
+	if h.Client != nil {
+		timeout = h.Client.Timeout
+		if h.Client.Transport != nil {
+			base = h.Client.Transport
+		}
+	}
+	client = &http.Client{
+		Transport: &poolFailoverTransport{poolID: pool.ID, repo: h.Repo, base: base},
+		Timeout:   timeout,
+	}
+	if strictProxy {
+		client = internalproxy.ForbidDirectReplay(client)
+	}
+	proxyClients[cacheKey] = client
+	return client
+}

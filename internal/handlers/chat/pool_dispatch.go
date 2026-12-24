@@ -106,6 +106,11 @@ func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
 		if err != nil || pool == nil || !pool.IsActive {
 			continue
 		}
+		// A pool whose last probe failed is skipped by rotation so the healthy
+		// pools take over; a pinned single pool still reports its own error.
+		if strings.EqualFold(pool.TestStatus, "failed") {
+			continue
+		}
 		if len(pool.UsableURLs()) == 0 {
 			continue
 		}
@@ -123,21 +128,73 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 		// publish it while the dashboard still shows the connection proxied.
 		return nil, fmt.Errorf("proxy pools assigned (%d) but none usable", len(t.ids))
 	}
-	idx := t.counter.Add(1) - 1
-	pool := pools[idx%uint64(len(pools))]
-	proxyURLStr := pool.NextUsableURL()
-	if proxyURLStr == "" {
-		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", pool.ID)
+	// Rotation starts at the next pool, then walks the remaining pools and
+	// their members. A pool whose members all failed recently is tried last, so
+	// a dead egress is replaced by a live one instead of failing the request
+	// under a round-robin that looks identical to a one-to-one binding.
+	start := int(t.counter.Add(1) - 1)
+	type candidate struct {
+		pool *db.ProxyPool
+		url  string
 	}
-	logProxyOnce(pool.ID, proxyURLStr, pool.Type)
-	resp, err := t.transportFor(pool, proxyURLStr).RoundTrip(req)
-	if err != nil && pool.StrictProxy {
-		// In a mixed binding the strict decision follows the pool this
-		// request actually used: a lax member may fail open, a strict one
-		// never may.
-		return nil, fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, pool.ID, err)
+	var fresh, stale []candidate
+	for i := 0; i < len(pools); i++ {
+		pool := pools[(start+i)%len(pools)]
+		first := pool.NextUsableURL()
+		if first == "" {
+			continue
+		}
+		list := orderPoolCandidates(pool.ID, first, pool.UsableURLs())
+		for _, u := range list {
+			c := candidate{pool: pool, url: u}
+			if poolURLRecentlyFailed(pool.ID, u) {
+				stale = append(stale, c)
+			} else {
+				fresh = append(fresh, c)
+			}
+		}
 	}
-	return resp, err
+	candidates := append(fresh, stale...)
+	if len(candidates) > maxPoolFailoverAttempts {
+		candidates = candidates[:maxPoolFailoverAttempts]
+	}
+	if len(candidates) == 0 {
+		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", pools[start%len(pools)].ID)
+	}
+	var lastErr error
+	var strictErr error
+	for i, c := range candidates {
+		attempt := req
+		if i > 0 {
+			var ok bool
+			attempt, ok = replayRequest(req)
+			if !ok {
+				break
+			}
+		}
+		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
+		resp, err := t.transportFor(c.pool, c.url).RoundTrip(attempt)
+		if err == nil {
+			notePoolURLSuccess(c.pool.ID, c.url)
+			return resp, nil
+		}
+		markPoolURLFailed(c.pool.ID, c.url)
+		lastErr = err
+		if c.pool.StrictProxy && strictErr == nil {
+			// In a mixed binding the strict decision follows the pool this
+			// request tried: a lax member may fail open, a strict one never may.
+			// Failover to another member/pool is still proxied, so it keeps
+			// going; only the final verdict becomes the strict error.
+			strictErr = fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, c.pool.ID, err)
+		}
+	}
+	if strictErr != nil {
+		return nil, strictErr
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("proxy pools assigned (%d) but none usable", len(t.ids))
+	}
+	return nil, lastErr
 }
 
 // transportFor returns (and caches) the transport for one pool URL. Relays get

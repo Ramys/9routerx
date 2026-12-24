@@ -142,6 +142,24 @@ func (h *ChatHandler) rotatedActiveProxyPoolWithin(provider, strategy string, ex
 		}
 		ids = usable
 	}
+	// Prefer pools with a member that has not failed a live request in the
+	// cooldown window: rotation moves off a dead proxy on the next request
+	// instead of waiting for the health sweep to park it.
+	if len(ids) > 1 {
+		fresh := make([]string, 0, len(ids))
+		for _, id := range ids {
+			pool, perr := h.Repo.GetProxyPool(id)
+			if perr != nil || pool == nil {
+				continue
+			}
+			if poolHasFreshURL(pool) {
+				fresh = append(fresh, id)
+			}
+		}
+		if len(fresh) > 0 {
+			ids = fresh
+		}
+	}
 	if strings.ToLower(strings.TrimSpace(strategy)) == "random" {
 		return ids[rand.IntN(len(ids))], nil
 	}
