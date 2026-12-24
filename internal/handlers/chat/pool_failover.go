@@ -3,6 +3,8 @@ package chat
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,18 +67,30 @@ func resetPoolURLFailures() {
 	})
 }
 
-// poolHasFreshURL reports whether at least one usable member of the pool has
-// not failed a live request within the cooldown window.
-func poolHasFreshURL(pool *db.ProxyPool) bool {
-	if pool == nil {
+// poolHasRecentFailure reports whether any member of poolID failed a live
+// request within the cooldown window. It reads only the in-memory failure map
+// (no database round trip), so provider rotation can prefer healthy pools on
+// the request path.
+func poolHasRecentFailure(poolID string) bool {
+	if poolID == "" {
 		return false
 	}
-	for _, u := range pool.UsableURLs() {
-		if !poolURLRecentlyFailed(pool.ID, u) {
+	prefix := poolID + "\x00"
+	found := false
+	poolURLFailures.Range(func(k, v any) bool {
+		ks, ok := k.(string)
+		if !ok || !strings.HasPrefix(ks, prefix) {
 			return true
 		}
-	}
-	return false
+		at, ok := v.(time.Time)
+		if ok && time.Since(at) < poolRuntimeFailureCooldown {
+			found = true
+			return false
+		}
+		poolURLFailures.Delete(k)
+		return true
+	})
+	return found
 }
 
 // orderPoolCandidates puts the rotation's next pick first, then the remaining
@@ -222,6 +236,26 @@ func (t *poolFailoverTransport) rtFor(pool *db.ProxyPool, u string) http.RoundTr
 	rt := proxyMemberTransport(pool, u, t.base)
 	t.transports[key] = rt
 	return rt
+}
+
+// Proxy resolves the pool's first usable member URL as a proxy URL, giving the
+// transport the same shape an *http.Transport exposes for callers (and tests)
+// that ask which egress a pool client dials. It does not advance the rotation
+// cursor: RoundTrip picks the member.
+func (t *poolFailoverTransport) Proxy(*http.Request) (*url.URL, error) {
+	pool, err := t.repo.GetProxyPool(t.poolID)
+	if err != nil || pool == nil {
+		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
+	}
+	usable := pool.UsableURLs()
+	if len(usable) == 0 {
+		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", t.poolID)
+	}
+	u, perr := url.Parse(usable[0])
+	if perr != nil || u.Host == "" {
+		return nil, fmt.Errorf("proxy pool %q has an unparseable url", t.poolID)
+	}
+	return u, nil
 }
 
 func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {

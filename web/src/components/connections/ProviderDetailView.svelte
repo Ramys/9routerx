@@ -463,7 +463,9 @@
 
   // Proxy Pools
   let proxyPools = $state<ProxyPool[]>([])
-  let activeProxyPools = $derived(proxyPools.filter((p) => p.isActive))
+  // Pools the backend rotation will actually pick: active and not failed by
+  // the last probe (testStatus '' = never tested, still eligible).
+  let activeProxyPools = $derived(proxyPools.filter((p) => p.isActive && (p.testStatus ?? '') !== 'failed'))
 
   // Selection state
   let selectedConnIds = $state<string[]>([])

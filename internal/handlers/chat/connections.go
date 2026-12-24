@@ -142,17 +142,14 @@ func (h *ChatHandler) rotatedActiveProxyPoolWithin(provider, strategy string, ex
 		}
 		ids = usable
 	}
-	// Prefer pools with a member that has not failed a live request in the
-	// cooldown window: rotation moves off a dead proxy on the next request
-	// instead of waiting for the health sweep to park it.
+	// Prefer pools with no member that failed a live request in the cooldown
+	// window: rotation moves off a dead proxy on the next request instead of
+	// waiting for the health sweep. The check is in-memory (poolURLFailures),
+	// no per-pool database read on the forwarding path.
 	if len(ids) > 1 {
 		fresh := make([]string, 0, len(ids))
 		for _, id := range ids {
-			pool, perr := h.Repo.GetProxyPool(id)
-			if perr != nil || pool == nil {
-				continue
-			}
-			if poolHasFreshURL(pool) {
+			if !poolHasRecentFailure(id) {
 				fresh = append(fresh, id)
 			}
 		}
