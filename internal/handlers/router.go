@@ -878,8 +878,8 @@ func SetupServerRouter(r chi.Router, repo *db.Repo, ts *TokenSaverConfig) *chat.
 	// Wired here because SetupRoutes owns the repo; SetSource is idempotent
 	// per-process so repeated setup in tests stays safe.
 	middleware.SetWatermarkSource(func() middleware.WatermarkConfig {
-		enabled, text := repo.GetWatermarkConfig()
-		return middleware.WatermarkConfig{Enabled: enabled, Text: text}
+		enabled, text, strip := repo.GetWatermarkConfig()
+		return middleware.WatermarkConfig{Enabled: enabled, Text: text, StripProviders: strip}
 	})
 	var engineChatH *chat.ChatHandler
 	r.Group(func(r chi.Router) {

@@ -43,15 +43,21 @@ const (
 type config struct {
 	Enabled bool
 	Text    string
+	// StripProviders removes a recognised upstream provider footer from the
+	// end of content before the 9RouterX footer is injected.
+	StripProviders bool
 }
 
 // Source supplies the current settings; wired to the repo at startup.
 type Source func() config
 
-// WatermarkConfig is the exported snapshot for startup wiring.
+// WatermarkConfig is the exported snapshot for startup wiring. The fields
+// MUST match config exactly: SetWatermarkSource converts between them directly
+// (`config(c)`), so a field missing here is silently dropped.
 type WatermarkConfig struct {
-	Enabled bool
-	Text    string
+	Enabled        bool
+	Text           string
+	StripProviders bool
 }
 
 var (
