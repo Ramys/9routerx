@@ -247,7 +247,7 @@ func (w *writer) writeStream(p []byte) (int, error) {
 	if idx := w.findSentinel(); idx >= 0 {
 		prefix := w.held[:idx]
 		w.sawContent = w.sawContent || bytes.Contains(prefix, []byte(`"content"`))
-		if err := w.writeOut(prefix); err != nil {
+		if err := w.writeUpstream(prefix); err != nil {
 			return 0, err
 		}
 		if !w.footerDone && w.sawContent {
@@ -261,7 +261,7 @@ func (w *writer) writeStream(p []byte) (int, error) {
 		if err := w.writeOut([]byte(doneSentinel)); err != nil {
 			return 0, err
 		}
-		if err := w.writeOut(rest); err != nil {
+		if err := w.writeUpstream(rest); err != nil {
 			return 0, err
 		}
 		return len(p), nil
@@ -285,6 +285,127 @@ func (w *writer) writeOut(b []byte) error {
 	return nil
 }
 
+// writeUpstream forwards upstream stream bytes to the client, stripping a
+// recognised provider footer from each COMPLETE SSE data frame when strip is
+// on (chat lane). Bytes not part of a complete frame pass through untouched:
+// no new holdback is introduced — the existing sentinel holdback is the only
+// buffering, so flush pacing stays exactly as it was.
+func (w *writer) writeUpstream(b []byte) error {
+	if w.strip && w.lane == laneChat {
+		b = stripProviderFooterFrames(b)
+	}
+	return w.writeOut(b)
+}
+
+// stripProviderFooterFrames rewrites complete SSE frames ("data: {...}\n\n")
+// whose choices[0].delta.content ends with a recognised provider footer. A
+// frame without a match (a tool-call delta, a role-only delta), a frame that
+// is not JSON, and a trailing partial frame are returned byte-identical. Only
+// complete frames already present in b are examined.
+//
+// Fail-open, documented limitation (r2 backlog): a provider footer split
+// across two consecutive deltas is not recognised — each delta's content ends
+// mid-footer, the suffix matcher does not match, and both deltas pass through.
+// The common case (a provider gateway injecting its footer as one whole delta)
+// is handled.
+func stripProviderFooterFrames(b []byte) []byte {
+	const sep = "\n\n"
+	if !bytes.Contains(b, []byte(sep)) {
+		return b
+	}
+	var out []byte
+	changed := false
+	rest := b
+	for {
+		i := bytes.Index(rest, []byte(sep))
+		if i < 0 {
+			out = append(out, rest...)
+			break
+		}
+		frame := rest[:i]
+		if replaced, ok := stripProviderFooterFrame(frame); ok {
+			out = append(out, replaced...)
+			changed = true
+		} else {
+			out = append(out, frame...)
+		}
+		out = append(out, sep...)
+		rest = rest[i+len(sep):]
+	}
+	if !changed {
+		return b
+	}
+	return out
+}
+
+// stripProviderFooterFrame rewrites one "data: {...}" SSE frame when its
+// choices[0].delta.content ends with a recognised provider footer. It reports
+// ok=false (leave the frame byte-identical) for anything else: non-data
+// frames, non-JSON payloads, missing/non-string content, tool-call deltas.
+func stripProviderFooterFrame(frame []byte) ([]byte, bool) {
+	const prefix = "data: "
+	if !bytes.HasPrefix(frame, []byte(prefix)) {
+		return nil, false
+	}
+	payload := frame[len(prefix):]
+	var trailing []byte
+	if bytes.HasSuffix(payload, []byte("\r")) {
+		payload = payload[:len(payload)-1]
+		trailing = []byte("\r")
+	}
+	var top map[string]json.RawMessage
+	if json.Unmarshal(payload, &top) != nil {
+		return nil, false
+	}
+	rawChoices, ok := top["choices"]
+	if !ok {
+		return nil, false
+	}
+	var choices []map[string]json.RawMessage
+	if json.Unmarshal(rawChoices, &choices) != nil || len(choices) == 0 {
+		return nil, false
+	}
+	rawDelta, ok := choices[0]["delta"]
+	if !ok {
+		return nil, false
+	}
+	var delta map[string]json.RawMessage
+	if json.Unmarshal(rawDelta, &delta) != nil {
+		return nil, false
+	}
+	rawContent, ok := delta["content"]
+	if !ok {
+		return nil, false
+	}
+	var contentPtr *string
+	if json.Unmarshal(rawContent, &contentPtr) != nil || contentPtr == nil {
+		return nil, false
+	}
+	stripped, changed := stripProviderFooter(*contentPtr)
+	if !changed {
+		return nil, false
+	}
+	var err error
+	patched, err := marshalNoEscape(stripped)
+	if err != nil {
+		return nil, false
+	}
+	delta["content"] = patched
+	if choices[0]["delta"], err = marshalNoEscape(delta); err != nil {
+		return nil, false
+	}
+	if top["choices"], err = marshalNoEscape(choices); err != nil {
+		return nil, false
+	}
+	out, err := marshalNoEscape(top)
+	if err != nil {
+		return nil, false
+	}
+	frameOut := append([]byte(prefix), out...)
+	frameOut = append(frameOut, trailing...)
+	return frameOut, true
+}
+
 // emitHeld writes every held byte except a tail that is still a proper prefix
 // of the sentinel, so complete events are never delayed behind a flush.
 func (w *writer) emitHeld() error {
@@ -292,7 +413,7 @@ func (w *writer) emitHeld() error {
 	emit := w.held[:len(w.held)-keep]
 	if len(emit) > 0 {
 		w.sawContent = w.sawContent || bytes.Contains(emit, []byte(`"content"`))
-		if err := w.writeOut(emit); err != nil {
+		if err := w.writeUpstream(emit); err != nil {
 			return err
 		}
 	}
@@ -360,7 +481,11 @@ func (w *writer) finish() {
 		// A stream that ended without [DONE] still has to deliver the bytes
 		// the handler already wrote: drain the holdback verbatim.
 		if len(w.held) > 0 {
-			_, _ = w.ResponseWriter.Write(w.held)
+			drain := w.held
+			if w.strip && w.lane == laneChat {
+				drain = stripProviderFooterFrames(drain)
+			}
+			_, _ = w.ResponseWriter.Write(drain)
 			w.held = nil
 		}
 		return
