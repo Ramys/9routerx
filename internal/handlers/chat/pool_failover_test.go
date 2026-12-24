@@ -3,10 +3,13 @@ package chat
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"9routerx/proxy/internal/db"
 )
 
 type stubRoundTripper struct {
@@ -214,5 +217,82 @@ func TestPoolDispatchTransportSkipsFailedPool(t *testing.T) {
 	}
 	if got := alive.hits.Load(); got != 2 {
 		t.Fatalf("healthy pool hits = %d, want 2", got)
+	}
+}
+
+// A single-URL pool binding must use the recording failover client: the old
+// per-URL *http.Transport path never marked a dead URL, so provider rotation
+// kept picking the dead pool until the half-hourly sweeper noticed.
+func TestSingleURLPoolClientRecordsRuntimeFailure(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS proxyPools (
+		id TEXT PRIMARY KEY, isActive INTEGER DEFAULT 1, testStatus TEXT,
+		data TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+	);`); err != nil {
+		t.Fatalf("create proxyPools: %v", err)
+	}
+	repo := db.NewRepo(database)
+	pool, err := repo.InsertProxyPool(db.ProxyPoolData{Name: "dead", ProxyURL: "http://127.0.0.1:1", Type: "http"})
+	if err != nil {
+		t.Fatalf("insert pool: %v", err)
+	}
+	poolID := pool["id"].(string)
+	h := &ChatHandler{Client: &http.Client{}, Repo: repo}
+	client, err := h.GetClientForConnection(&ConnectionData{ProxyPoolID: poolID})
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	if client == h.Client {
+		t.Fatal("a single-URL pool binding fell back to the direct client")
+	}
+	if _, err := client.Get("http://upstream.test/probe"); err == nil {
+		t.Fatal("expected a transport error through the dead proxy")
+	}
+	if !poolURLRecentlyFailed(poolID, "http://127.0.0.1:1") {
+		t.Fatal("single-URL pool failure was not recorded in the runtime blacklist")
+	}
+	if !poolHasRecentFailure(poolID) {
+		t.Fatal("poolHasRecentFailure = false after the member failed")
+	}
+}
+
+// A pool typed socks5 (or https) used to fall through getClientForConnection's
+// "proxyType == http" branch and hand back the plain client — direct egress
+// while the dashboard showed the connection proxied.
+func TestGetClientForConnection_Socks5PoolIsNotDirect(t *testing.T) {
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS proxyPools (
+		id TEXT PRIMARY KEY, isActive INTEGER DEFAULT 1, testStatus TEXT,
+		data TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+	);`); err != nil {
+		t.Fatalf("create proxyPools: %v", err)
+	}
+	repo := db.NewRepo(database)
+	pool, err := repo.InsertProxyPool(db.ProxyPoolData{Name: "socks", ProxyURL: "socks5://127.0.0.1:1080", Type: "socks5"})
+	if err != nil {
+		t.Fatalf("insert pool: %v", err)
+	}
+	h := &ChatHandler{Client: &http.Client{}, Repo: repo}
+	client, err := h.GetClientForConnection(&ConnectionData{ProxyPoolID: pool["id"].(string)})
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
+	if client == h.Client {
+		t.Fatal("a socks5-typed pool fell back to the direct client")
+	}
+	resolver, ok := client.Transport.(interface {
+		Proxy(*http.Request) (*url.URL, error)
+	})
+	if !ok {
+		t.Fatalf("pool client transport %T does not resolve a proxy URL", client.Transport)
+	}
+	req, _ := http.NewRequest(http.MethodGet, "https://api.openai.com/v1/models", nil)
+	u, err := resolver.Proxy(req)
+	if err != nil || u == nil || u.String() != "socks5://127.0.0.1:1080" {
+		t.Fatalf("Proxy = (%v, %v), want socks5://127.0.0.1:1080", u, err)
 	}
 }

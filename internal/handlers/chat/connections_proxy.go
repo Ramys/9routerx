@@ -141,20 +141,18 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 			return h.relayClient(proxyURLStr), nil
 		}
 
-		// A multi-member pool gets a failover client: the starting member
-		// rotates per request and a dead one is replaced by the next member
-		// immediately instead of failing the turn or waiting for the next
-		// health sweep (the runtime blacklist keeps later requests off it for
-		// the cooldown window). A single-URL pool has nothing to fail over to
-		// and keeps the plain per-URL proxy client below.
-		if len(pool.UsableURLs()) > 1 {
-			return h.poolFailoverClient(pool, strictProxy), nil
-		}
-		proxyURLStr = pool.NextUsableURL()
-		if proxyURLStr == "" {
+		// Every pool-backed binding gets the failover client — including a
+		// pool with one URL and pools typed socks5/https, which the old
+		// per-URL client path silently dropped to the plain client (direct
+		// egress). RoundTrip rotates the member per request, records a
+		// transport failure in the runtime blacklist (so provider rotation
+		// stops picking a dead egress at once) and fails over to the next
+		// member when one exists.
+		if len(pool.UsableURLs()) == 0 {
 			log.Warn("proxy", "assigned pool has no url", "pool", connData.ProxyPoolID)
 			return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", connData.ProxyPoolID)
 		}
+		return h.poolFailoverClient(pool, strictProxy), nil
 	}
 
 	// 2. Fallback to legacy connection proxy
