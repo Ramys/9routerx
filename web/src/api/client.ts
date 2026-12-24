@@ -498,6 +498,8 @@ export interface Settings {
   /** Response watermark footer appended to the API-key completion lanes. */
   watermarkEnabled?: boolean
   watermarkText?: string
+  /** Strip a recognised upstream provider footer from the answer before the watermark footer is added. */
+  watermarkStripProviders?: boolean
   /** Per-provider-account admission bounds (0 = built-in default). */
   providerMaxConcurrency?: number
   providerMaxQueue?: number
