@@ -149,7 +149,7 @@ func Watermark(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, lineStart: true, lane: ln, sse: laneState{lastBlockIndex: -1}}
+		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, strip: cfg.StripProviders, lineStart: true, lane: ln, sse: laneState{lastBlockIndex: -1}}
 		next.ServeHTTP(ww, r)
 		ww.finish()
 	})
@@ -167,7 +167,11 @@ const (
 // sentinel intercepted, everything else is buffered until the handler returns.
 type writer struct {
 	http.ResponseWriter
-	footer     string
+	footer string
+	// strip removes one recognised upstream provider footer from the end of
+	// the content before the 9RouterX footer is injected (non-stream lane in
+	// this PR; the stream lane follows in the next one).
+	strip      bool
 	lane       lane
 	sse        laneState
 	mode       mode
@@ -378,7 +382,7 @@ func (w *writer) finish() {
 	case laneResponses:
 		out = injectResponsesFooter(body, w.footer)
 	default:
-		out = injectJSONFooter(body, w.footer)
+		out = injectJSONFooter(body, w.footer, w.strip)
 	}
 	_, _ = w.ResponseWriter.Write(out)
 }
@@ -386,7 +390,13 @@ func (w *writer) finish() {
 // injectJSONFooter appends footer to choices[0].message.content when that
 // content is a JSON string; anything else returns body unchanged. Splicing is
 // done per level with RawMessage so untouched fields keep their bytes.
-func injectJSONFooter(body []byte, footer string) []byte {
+//
+// When strip is set, a recognised upstream provider footer at the end of the
+// content is removed first (stripProviderFooter: allowlist, suffix-only), so
+// the response ends with the 9RouterX footer instead of stacking two
+// watermarks. Content without a recognised footer is byte-identical to the
+// unstripped output.
+func injectJSONFooter(body []byte, footer string, strip bool) []byte {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(body, &top) != nil {
 		return body
@@ -417,11 +427,30 @@ func injectJSONFooter(body []byte, footer string) []byte {
 	if json.Unmarshal(rawContent, &contentPtr) != nil || contentPtr == nil {
 		return body
 	}
-	content := *contentPtr
+	original := *contentPtr
+	content := original
+	strippedProviderFooter := false
+	if strip {
+		if stripped, ok := stripProviderFooter(content); ok {
+			content = stripped
+			strippedProviderFooter = true
+		}
+	}
 	if strings.HasSuffix(content, strings.TrimSpace(footer)) {
+		// The content already ends with our footer. Without a strip change the
+		// body stays byte-identical (old behaviour); when a provider footer was
+		// removed above, the stripped content still has to be written out — no
+		// second footer is appended.
+		if !strippedProviderFooter {
+			return body
+		}
+	} else {
+		content += footer
+	}
+	if content == original {
 		return body
 	}
-	patched, err := marshalNoEscape(content + footer)
+	patched, err := marshalNoEscape(content)
 	if err != nil {
 		return body
 	}
