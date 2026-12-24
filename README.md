@@ -286,7 +286,7 @@ Download `9routerx-linux-amd64`, `9routerx-linux-arm64`, `9routerx-darwin-amd64`
 | Windows | `%APPDATA%\9router` (opens `%APPDATA%\9router\db\data.sqlite`) |
 | Docker | mount `~/.9router:/data` and set `DATA_DIR=/data` |
 
-Never run 9Router and 9RouterX against the same SQLite file at once. Stop the old process or run `9routerx service take-over`, and back up `data.sqlite` first. Guide: [Migration](https://9routerx.yanstd.dev/migration.html). Runtime environment variables are listed in [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
+Never run 9Router and 9RouterX against the same SQLite file at once. Stop the old process or run `9routerx service take-over`, and back up `data.sqlite` first. That default directory is shared with **any** other application that uses the same `~/.9router` path (not only legacy 9Router): if a different tool — for example one with a different app version — already stores data there, point 9RouterX at its own directory with `DATA_DIR` (recommended) or open a specific database file with `DB_PATH`. A refusal reading `core schema: database schemaVersion ... is newer than this binary supports` usually means this path conflict with another application, not that the 9RouterX build is old. Guide: [Migration](https://9routerx.yanstd.dev/migration.html). Runtime environment variables are listed in [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
 
 ## Security and Privacy
 
