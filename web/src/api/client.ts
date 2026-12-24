@@ -815,6 +815,11 @@ export interface ProxyPool {
   latency?: number
   lastTestedAt?: string | null
   boundConnectionCount?: number
+  /** Who pins the pool: connections (name + provider) and provider strategies. */
+  usedBy?: {
+    connections?: Array<{ id: string; name?: string; provider?: string }>
+    providers?: string[]
+  }
   createdAt?: string
   updatedAt?: string
   [key: string]: unknown

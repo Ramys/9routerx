@@ -15,65 +15,140 @@ import (
 
 	"9routerx/proxy/internal/db"
 	"9routerx/proxy/internal/handlerutil"
-	"9routerx/proxy/internal/providers"
 )
 
-// countProxyPoolBindings counts, per pool, what still points at it. A pool is
-// in use by a connection that pins it, by a provider strategy that pins it, or
-// by any provider rotating across the active pools — the last case covers every
-// pool rotation would pick, so none of them can be deleted underneath it.
-func (h *DashboardHandler) countProxyPoolBindings() map[string]int {
-	boundCounts := make(map[string]int)
+// poolConnectionRef names one connection that pins a pool, so the delete
+// refusal can tell the operator WHICH connection to unbind instead of only how
+// many things point at the pool.
+type poolConnectionRef struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Provider string `json:"provider"`
+}
+
+// poolUsage is everything that pins a pool: a connection (single proxyPoolId or
+// the ordered proxyPoolIds binding) and a provider strategy that names the pool.
+//
+// Rotation across the active pools is deliberately NOT a pin: the operator can
+// delete any pool rotation draws from and the next request rotates over the
+// remaining ones. Counting every active pool as "in use" whenever a provider
+// rotated made failed pools undeletable, and the 409 named nobody.
+type poolUsage struct {
+	Connections []poolConnectionRef
+	Providers   []string
+}
+
+func (u *poolUsage) count() int {
+	if u == nil {
+		return 0
+	}
+	return len(u.Connections) + len(u.Providers)
+}
+
+func (u *poolUsage) addConn(ref poolConnectionRef) {
+	for _, existing := range u.Connections {
+		if existing.ID == ref.ID {
+			return
+		}
+	}
+	u.Connections = append(u.Connections, ref)
+}
+
+func (u *poolUsage) addProvider(provider string) {
+	for _, existing := range u.Providers {
+		if existing == provider {
+			return
+		}
+	}
+	u.Providers = append(u.Providers, provider)
+}
+
+// proxyPoolUsage builds the per-pool pin report: every connection that names
+// the pool (top-level proxyPoolId, providerSpecificData.proxyPoolId, or the
+// multi-pool proxyPoolIds list) and every provider strategy whose proxyPoolId
+// pins it.
+func (h *DashboardHandler) proxyPoolUsage() map[string]*poolUsage {
+	usage := make(map[string]*poolUsage)
+	get := func(id string) *poolUsage {
+		u := usage[id]
+		if u == nil {
+			u = &poolUsage{}
+			usage[id] = u
+		}
+		return u
+	}
 	conns, _ := h.Repo.GetProviderConnections("", false)
 	for _, c := range conns {
 		if c == nil {
 			continue
 		}
+		ref := poolConnectionRef{ID: c.ID, Provider: c.Provider}
+		if c.Name != nil {
+			ref.Name = *c.Name
+		}
 		var dataMap map[string]any
 		if c.Data != "" {
 			_ = json.Unmarshal([]byte(c.Data), &dataMap)
 		}
-		poolID := handlerutil.GetString(dataMap, "proxyPoolId")
-		if poolID == "" {
+		id := handlerutil.GetString(dataMap, "proxyPoolId")
+		if id == "" {
 			if psd, ok := dataMap["providerSpecificData"].(map[string]any); ok {
-				poolID = handlerutil.GetString(psd, "proxyPoolId")
+				id = handlerutil.GetString(psd, "proxyPoolId")
+				switch ids := psd["proxyPoolIds"].(type) {
+				case []any:
+					for _, raw := range ids {
+						if s, ok := raw.(string); ok && s != "" && s != "__none__" {
+							get(s).addConn(ref)
+						}
+					}
+				case []string:
+					for _, s := range ids {
+						if s != "" && s != "__none__" {
+							get(s).addConn(ref)
+						}
+					}
+				}
 			}
 		}
-		if poolID != "" {
-			boundCounts[poolID]++
+		if id != "" && id != "__none__" {
+			get(id).addConn(ref)
 		}
 	}
 	if h.Repo == nil {
-		return boundCounts
+		return usage
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil || settings == nil {
-		return boundCounts
+		return usage
 	}
-	rotating := false
 	for provider, strat := range settings.ProviderStrategies {
-		// Same gate the chat path applies: only a NoAuth provider's
-		// `rotateStrategy` means pool rotation, so counting rotation usage for
-		// a keyed provider would refuse deletion of pools nobody rotates over.
-		if db.IsProxyPoolRotation(strat.ProxyRotateStrategy) && providers.IsNoAuthProvider(provider) {
-			rotating = true
-		}
 		if strat.ProxyPoolID != "" && strat.ProxyPoolID != "__none__" {
-			boundCounts[strat.ProxyPoolID]++
+			get(strat.ProxyPoolID).addProvider(provider)
 		}
 	}
-	if rotating {
-		// Rotation draws from every active pool, so each one counts as in use —
-		// but only when nothing else already counts it. A pinned pool must not
-		// read as two bindings, and a provider rotating over the pool it also
-		// pins is still one binding.
-		for _, id := range h.Repo.ActivePoolIDs() {
-			if boundCounts[id] == 0 {
-				boundCounts[id] = 1
-			}
+	return usage
+}
+
+// poolInUseMessage renders the 409 message: which connections (with provider)
+// and which provider strategies still pin the pool. The old message named a
+// count only, so "in use" never told the operator what to unbind.
+func poolInUseMessage(u *poolUsage) string {
+	parts := make([]string, 0, len(u.Connections)+len(u.Providers))
+	for _, c := range u.Connections {
+		label := c.Name
+		if label == "" {
+			label = c.ID
+		}
+		if c.Provider != "" {
+			parts = append(parts, fmt.Sprintf("connection %q (%s)", label, c.Provider))
+		} else {
+			parts = append(parts, fmt.Sprintf("connection %q", label))
 		}
 	}
-	return boundCounts
+	for _, p := range u.Providers {
+		parts = append(parts, fmt.Sprintf("provider strategy %q", p))
+	}
+	return "Proxy pool is still used by " + strings.Join(parts, ", ") + ". Unbind it there first, then delete the pool."
 }
 
 // HandleGetProxyPools handles GET /api/proxy-pools.
@@ -86,11 +161,19 @@ func (h *DashboardHandler) HandleGetProxyPools(w http.ResponseWriter, r *http.Re
 	}
 
 	if includeUsage {
-		boundCounts := h.countProxyPoolBindings()
-
+		usage := h.proxyPoolUsage()
 		for _, p := range pools {
-			if id, ok := p["id"].(string); ok {
-				p["boundConnectionCount"] = boundCounts[id]
+			id, ok := p["id"].(string)
+			if !ok {
+				continue
+			}
+			u := usage[id]
+			p["boundConnectionCount"] = u.count()
+			if u != nil && u.count() > 0 {
+				p["usedBy"] = map[string]any{
+					"connections": u.Connections,
+					"providers":   u.Providers,
+				}
 			}
 		}
 	}
@@ -228,10 +311,14 @@ func (h *DashboardHandler) HandleDeleteProxyPool(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if bound := h.countProxyPoolBindings()[id]; bound > 0 {
+	if u := h.proxyPoolUsage()[id]; u != nil && u.count() > 0 {
 		handlerutil.WriteJSON(w, http.StatusConflict, map[string]any{
-			"error":                "Proxy pool is currently in use",
-			"boundConnectionCount": bound,
+			"error":                poolInUseMessage(u),
+			"boundConnectionCount": u.count(),
+			"usedBy": map[string]any{
+				"connections": u.Connections,
+				"providers":   u.Providers,
+			},
 		})
 		return
 	}
