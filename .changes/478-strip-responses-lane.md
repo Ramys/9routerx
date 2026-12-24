@@ -1,0 +1,3 @@
+## Added
+
+- Provider footer strip now works on the Responses lane (`/v1/responses`): non-stream responses strip a recognised provider footer from the last `output_text` part before the 9RouterX footer is appended; streaming responses strip each `response.output_text.delta` in place (frame count and `sequence_number` unchanged, `seqShift` untouched), and the full-text carriers (`response.output_text.done`, `content_part.done`, `output_item.done`, `response.completed`) strip the assembled provider footer before the 9RouterX footer is spliced so deltas and finished response agree. Fail-open on unparsable frames; the Chat Completions and Claude Messages lanes are untouched.
