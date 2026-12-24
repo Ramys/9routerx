@@ -1,17 +1,5 @@
 # Changelog
 
-## Unreleased
-
-## Added
-
-- Response watermark strip (`watermarkStripProviders`, default follows `watermarkEnabled`): a recognised upstream provider footer at the end of the answer is removed before the 9RouterX footer is injected on the Chat Completions lane (non-stream and stream), so the final answer ends with one watermark. Patterns are an allowlist (suffix-only, no regex; template `*Generated with ...*` plus documented TODO slots for verified provider footers, easy to extend). Streamed answers strip a footer only when it arrives as one whole delta — a footer split across deltas passes through unchanged (fail-open, backlog). Toggle lives in Settings → Response Watermark.
-
-## Verification
-
-- `go test ./internal/middleware/ -run 'TestStripProviderFooter|TestWatermark'`
-- `go test -tags integration ./internal/integration/ -run TestWatermark`
-
-
 ## [v1.12.0] - 2026-12-23
 
 ## Fixed
