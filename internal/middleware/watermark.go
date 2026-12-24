@@ -503,9 +503,9 @@ func (w *writer) finish() {
 	var out []byte
 	switch w.lane {
 	case laneClaude:
-		out = injectClaudeFooter(body, w.footer)
+		out = injectClaudeFooter(body, w.footer, w.strip)
 	case laneResponses:
-		out = injectResponsesFooter(body, w.footer)
+		out = injectResponsesFooter(body, w.footer, w.strip)
 	default:
 		out = injectJSONFooter(body, w.footer, w.strip)
 	}
