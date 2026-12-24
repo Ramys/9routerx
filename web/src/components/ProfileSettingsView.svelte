@@ -159,6 +159,8 @@
     'Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id'
   let watermarkEnabled = $state(true)
   let watermarkText = $state(DEFAULT_WATERMARK_TEXT)
+  // Strip follows the watermark by default (server default mirrors this).
+  let watermarkStripProviders = $state(true)
 
   // Routing behavior, admission, integrations and safety switches: backend
   // settings that had no dashboard control before (audit UI-gap batch).
@@ -430,6 +432,7 @@
       // Response watermark (absent on an older server: keep the defaults)
       if (typeof settings.watermarkEnabled === 'boolean') watermarkEnabled = settings.watermarkEnabled
       if (typeof settings.watermarkText === 'string') watermarkText = settings.watermarkText
+      if (typeof settings.watermarkStripProviders === 'boolean') watermarkStripProviders = settings.watermarkStripProviders
       applyOperatorSettings(settings)
 
       // SSO
@@ -474,6 +477,7 @@
         if (typeof s.systemPromptSuffix === 'string') systemPromptSuffix = s.systemPromptSuffix
         if (typeof s.watermarkEnabled === 'boolean') watermarkEnabled = s.watermarkEnabled
         if (typeof s.watermarkText === 'string') watermarkText = s.watermarkText
+        if (typeof s.watermarkStripProviders === 'boolean') watermarkStripProviders = s.watermarkStripProviders
         applyOperatorSettings(s)
 
         if (s.authMode === 'oidc' || s.authMode === 'saml') authMode = s.authMode
@@ -641,6 +645,7 @@
         systemPromptSuffix,
         watermarkEnabled,
         watermarkText,
+        watermarkStripProviders,
         providerMaxConcurrency,
         providerMaxQueue,
         quotaWaitEnabled,
@@ -1958,6 +1963,20 @@
         <p class="text-[11px] text-text-subtle">
           {t('Rendered after a blank line and a --- rule. Clear the text to disable the footer without flipping the switch.')}
         </p>
+        <div class="flex items-start justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+          <div class="space-y-1">
+            <span class="block font-semibold text-text-main">{t('Strip provider footers')}</span>
+            <p class="text-[11px] text-text-subtle leading-relaxed">
+              {t('Removes a recognised upstream provider footer from the end of the answer before this footer is added. Streamed answers strip a footer only when it arrives as one whole delta. Defaults to following the watermark switch.')}
+            </p>
+          </div>
+          <Toggle
+            checked={watermarkStripProviders}
+            size="sm"
+            label={t('Strip provider footers')}
+            onChange={(val: boolean) => (watermarkStripProviders = val)}
+          />
+        </div>
       </div>
     </Card>
     <!-- SECTION: Display. Unit abbreviation, the usage-detail default, an
