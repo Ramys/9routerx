@@ -1,3 +1,0 @@
-## Added
-
-- Provider footer strip now works on the Claude Messages lane (`/v1/messages`): non-stream responses strip a recognised provider footer from the last text content block before the 9RouterX footer is added (no double footer when the block already ends with it), and streaming responses strip each `content_block_delta` / `text_delta` in place — unchanged frames stay byte-identical, no new holdback, and a provider footer split across two deltas passes through (fail-open). The `strip` flag is plumbed through to the Responses injector for the follow-up lane PR; the Chat Completions lane is untouched.
