@@ -569,6 +569,14 @@ func (h *DashboardHandler) persistProbeOutcome(id string, ok bool, latencyMs int
 	}
 	if !ok {
 		updates["isActive"] = false
+		updates["autoDeactivated"] = true
+	} else if pool, perr := h.Repo.GetProxyPool(id); perr == nil && pool != nil && !pool.IsActive && pool.AutoDeactivated {
+		// A failed probe parks the pool out of rotation; a later passing probe
+		// brings it back automatically, so a recovered proxy rejoins the
+		// rotation instead of leaving the provider locked to the pools that
+		// happened to stay active. A pool the operator disabled by hand carries
+		// no autoDeactivated flag and is left disabled.
+		updates["isActive"] = true
 	}
 	_ = h.Repo.UpdateProxyPool(id, updates)
 	return status, errText

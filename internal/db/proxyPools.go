@@ -33,6 +33,10 @@ type ProxyPool struct {
 	// whose last probe failed. Rotation never picks a failed pool (a dead
 	// member must be replaced by the healthy ones, not retried forever).
 	TestStatus string `json:"testStatus,omitempty"`
+	// AutoDeactivated reports data.autoDeactivated: the pool was taken out of
+	// rotation by a failed probe (not by the operator). A passing probe later
+	// brings it back automatically; a manual disable never carries the flag.
+	AutoDeactivated bool `json:"-"`
 	// DisabledURLs is data.health's `disabled` flag per URL: the health
 	// sweeper keeps a manually managed URL in the pool but takes it out of
 	// rotation after repeated failures. Never persisted as a struct field.
@@ -176,11 +180,12 @@ func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
 	}
 
 	pool := &ProxyPool{
-		ID:         poolID,
-		IsActive:   isActive == 1,
-		TestStatus: testStatus,
-		Name:       handlerutil.GetString(raw, "name"),
-		Strategy:   handlerutil.GetString(raw, "strategy"),
+		ID:              poolID,
+		IsActive:        isActive == 1,
+		TestStatus:      testStatus,
+		AutoDeactivated: raw["autoDeactivated"] == true,
+		Name:            handlerutil.GetString(raw, "name"),
+		Strategy:        handlerutil.GetString(raw, "strategy"),
 	}
 
 	if urls, ok := raw["urls"].([]any); ok {
@@ -558,9 +563,18 @@ func (r *Repo) UpdateProxyPool(id string, updates map[string]any) error {
 			if b, ok := v.(bool); ok {
 				if b {
 					isActive = 1
+					// An explicit re-enable clears the auto-deactivation marker:
+					// the pool is the operator's again, not the probe's.
+					delete(existing, "autoDeactivated")
 				} else {
 					isActive = 0
 				}
+			}
+		} else if k == "autoDeactivated" {
+			if b, ok := v.(bool); ok && b {
+				existing["autoDeactivated"] = true
+			} else {
+				delete(existing, "autoDeactivated")
 			}
 		} else if k == "testStatus" {
 			if s, ok := v.(string); ok {

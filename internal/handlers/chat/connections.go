@@ -58,18 +58,19 @@ func (h *ChatHandler) ResolveProviderProxyPoolID(provider string, excludePools .
 	return id
 }
 
-// resolveProviderProxyPoolID is ResolveProviderProxyPoolID with the sentinel:
-// errNoUsablePool means the pool binding was dropped on purpose (direct
-// attempt), not that the provider is unusable.
-func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[string]bool) (string, error) {
+// providerPoolRotation returns the pool-rotation strategy configured for the
+// provider and the single pool it also pins (if any). Pool rotation is a
+// NoAuth-provider feature; the exception is an active exclusion set (after a
+// free-tier refusal the retry rotates egresses for any provider). rotate is ""
+// when no rotation applies.
+func (h *ChatHandler) providerPoolRotation(provider string, excluded map[string]bool) (rotate, singleID string) {
 	if h.Repo == nil {
-		return "", nil
+		return "", ""
 	}
 	settings, err := h.Repo.GetSettings()
 	if err != nil || settings == nil || settings.ProviderStrategies == nil {
-		return "", nil
+		return "", ""
 	}
-	var singleID, rotate string
 	for _, p := range providerStrategyKeys(provider) {
 		if strat, ok := settings.ProviderStrategies[p]; ok {
 			if singleID == "" && strat.ProxyPoolID != "" && strat.ProxyPoolID != "__none__" {
@@ -80,14 +81,18 @@ func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[s
 			}
 		}
 	}
-	// Pool rotation is a NoAuth-provider feature: the provider card offers it
-	// only inside its `isNoAuth` block, and there `rotateStrategy` holds a POOL
-	// rotation. On a keyed provider the same key holds ACCOUNT rotation, so
-	// honouring it by default would send that provider's egress through pools
-	// its operator never configured. The exception is a live exclusion set: the
-	// loop only fills it after an OpenCode free-tier refusal, and rotating to
-	// the next egress is exactly the fix for that refusal.
-	if rotate != "" && (providers.IsNoAuthProvider(provider) || len(excluded) > 0) {
+	if rotate != "" && len(excluded) == 0 && !providers.IsNoAuthProvider(provider) {
+		rotate = ""
+	}
+	return rotate, singleID
+}
+
+// resolveProviderProxyPoolID is ResolveProviderProxyPoolID with the sentinel:
+// errNoUsablePool means the pool binding was dropped on purpose (direct
+// attempt), not that the provider is unusable.
+func (h *ChatHandler) resolveProviderProxyPoolID(provider string, excluded map[string]bool) (string, error) {
+	rotate, singleID := h.providerPoolRotation(provider, excluded)
+	if rotate != "" {
 		id, rotErr := h.rotatedActiveProxyPoolWithin(provider, rotate, excluded)
 		if rotErr != nil {
 			return "", rotErr
@@ -621,16 +626,30 @@ func (h *ChatHandler) connectionModelBlocked(c *models.ProviderConnection, provi
 	return quotaCacheBlocked(provider, c.ID, model)
 }
 
-// applyProviderProxyPool binds a provider-level pool to a connection that has
-// none of its own. An explicit per-connection binding wins unless that pool is
-// in the turn's exclusion set: the bound egress just refused, so retrying it
-// would loop. With every pool excluded the binding is dropped and the attempt
-// goes direct (errNoUsablePool), which keeps the failover loop moving.
+// applyProviderProxyPool binds a provider-level pool to the connection.
+//
+// Provider-level pool rotation outranks a per-connection binding: when the
+// operator selects round-robin/random for the provider, every attempt must
+// rotate across the active pools — a leftover one-to-one pool (or the
+// multi-pool list) on the connection would silently lock the provider to one
+// proxy. Without rotation, an explicit per-connection binding wins unless that
+// pool is in the turn's exclusion set: the bound egress just refused, so
+// retrying it would loop. With every pool excluded the binding is dropped and
+// the attempt goes direct (errNoUsablePool), which keeps the failover loop
+// moving.
 func (h *ChatHandler) applyProviderProxyPool(connData *ConnectionData, provider string, excludePools ...map[string]bool) {
 	if connData == nil {
 		return
 	}
 	excluded := excludedFrom(excludePools)
+	if rotate, _ := h.providerPoolRotation(provider, excluded); rotate != "" {
+		if id, rotErr := h.rotatedActiveProxyPoolWithin(provider, rotate, excluded); rotErr == nil && id != "" {
+			connData.ProxyPoolID = id
+			connData.ProxyPoolIDs = nil
+			connData.ResolvedProxyPool = ""
+			return
+		}
+	}
 	if connData.ProxyPoolID != "" {
 		if !excluded[connData.ProxyPoolID] {
 			return
