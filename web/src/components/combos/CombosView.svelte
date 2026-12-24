@@ -665,8 +665,8 @@
     onAutoFree={handleAutoFree}
     onAutoFamily={handleAutoFamily}
     onOpenPresets={() => (showPresetsModal = true)}
-    {isAutoFreeBusy}
-    {isAutoFamilyBusy}
+    autoFreeBusy={isAutoFreeBusy}
+    autoFamilyBusy={isAutoFamilyBusy}
   />
   <div class="flex flex-wrap items-center justify-end gap-2">
     <div class="relative w-full sm:w-64">

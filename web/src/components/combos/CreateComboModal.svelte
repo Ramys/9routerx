@@ -791,10 +791,10 @@
                 </div>
               {/if}
               {#if caps.vision}
-                <Eye class="w-3 h-3 text-blue-500 shrink-0" title={t('Vision — Supports image input')} />
+                <span title={t('Vision — Supports image input')} class="inline-flex"><Eye class="w-3 h-3 text-blue-500 shrink-0" /></span>
               {/if}
               {#if caps.reasoning}
-                <Brain class="w-3 h-3 text-amber-500 shrink-0" title={t('Reasoning — Supports reasoning / thinking')} />
+                <span title={t('Reasoning — Supports reasoning / thinking')} class="inline-flex"><Brain class="w-3 h-3 text-amber-500 shrink-0" /></span>
               {/if}
               <div class="flex shrink-0 items-center gap-0.5">
                 <button
