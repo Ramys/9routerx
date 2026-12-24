@@ -258,24 +258,115 @@ func (t *poolFailoverTransport) Proxy(*http.Request) (*url.URL, error) {
 	return u, nil
 }
 
+// poolAttempt is one (pool, member URL) pair a failover transport may try.
+type poolAttempt struct {
+	pool *db.ProxyPool
+	url  string
+}
+
 func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	pool, err := t.repo.GetProxyPool(t.poolID)
-	if err != nil || pool == nil {
+	primary, err := t.repo.GetProxyPool(t.poolID)
+	if err != nil || primary == nil {
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
 	}
-	if !pool.IsActive {
+	if !primary.IsActive {
 		return nil, fmt.Errorf("proxy pool %q is assigned but inactive", t.poolID)
 	}
-	usable := pool.UsableURLs()
-	if len(usable) == 0 {
-		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", t.poolID)
+	first := primary.NextUsableURL()
+	primaryAttempts := make([]poolAttempt, 0, len(primary.UsableURLs()))
+	for _, u := range orderPoolCandidates(primary.ID, first, primary.UsableURLs()) {
+		primaryAttempts = append(primaryAttempts, poolAttempt{pool: primary, url: u})
 	}
-	first := pool.NextUsableURL()
-	logProxyOnce(pool.ID, first, pool.Type)
-	ordered := orderPoolCandidates(pool.ID, first, usable)
-	return roundTripWithPoolFailover(req, pool.ID, ordered, func(u string) http.RoundTripper {
-		return t.rtFor(pool, u)
-	})
+
+	var (
+		lastErr   error
+		strictErr error
+		tried     = make(map[string]bool)
+		attempts  int
+	)
+	// try sends one candidate. It returns (resp, true) on success; on a
+	// transport error it records the failure and returns false so the caller
+	// moves on. Replaying the body needs GetBody; a consumed stream stops the
+	// failover instead of sending half a body to another proxy.
+	try := func(c poolAttempt) (*http.Response, bool) {
+		key := c.pool.ID + "\x00" + c.url
+		if tried[key] || attempts >= maxPoolFailoverAttempts {
+			return nil, false
+		}
+		attemptReq := req
+		if attempts > 0 {
+			var ok bool
+			attemptReq, ok = replayRequest(req)
+			if !ok {
+				attempts = maxPoolFailoverAttempts
+				return nil, false
+			}
+		}
+		tried[key] = true
+		attempts++
+		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
+		resp, rerr := t.rtFor(c.pool, c.url).RoundTrip(attemptReq)
+		if rerr == nil {
+			notePoolURLSuccess(c.pool.ID, c.url)
+			return resp, true
+		}
+		markPoolURLFailed(c.pool.ID, c.url)
+		lastErr = rerr
+		if c.pool.StrictProxy && strictErr == nil {
+			strictErr = fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, c.pool.ID, rerr)
+		}
+		return nil, false
+	}
+
+	// 1. Fresh members of the bound pool first, in rotation order.
+	for _, c := range primaryAttempts {
+		if poolURLRecentlyFailed(primary.ID, c.url) {
+			continue
+		}
+		if resp, ok := try(c); ok {
+			return resp, nil
+		}
+	}
+
+	// 2. Dead-proxy replacement: any other active pool with a fresh member.
+	// This is what keeps a one-to-one binding (or a rotated turn that landed
+	// on a dead pool) working: the dead egress is replaced by a healthy active
+	// pool instead of failing the request.
+	for _, id := range t.repo.ActivePoolIDs() {
+		if id == primary.ID || poolHasRecentFailure(id) {
+			continue
+		}
+		pool, perr := t.repo.GetProxyPool(id)
+		if perr != nil || pool == nil || !pool.IsActive || strings.EqualFold(pool.TestStatus, "failed") {
+			continue
+		}
+		u := pool.NextUsableURL()
+		if u == "" {
+			continue
+		}
+		if resp, ok := try(poolAttempt{pool: pool, url: u}); ok {
+			return resp, nil
+		}
+	}
+
+	// 3. Last resort: the bound pool's recently failed members (a transient
+	// blip may have healed).
+	for _, c := range primaryAttempts {
+		if !poolURLRecentlyFailed(primary.ID, c.url) {
+			continue
+		}
+		if resp, ok := try(c); ok {
+			return resp, nil
+		}
+	}
+
+	if strictErr != nil {
+		return nil, strictErr
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("proxy pool %q carries no usable url", t.poolID)
 }
 
 // poolFailoverPrefix namespaces pool-failover clients in proxyClients: one
