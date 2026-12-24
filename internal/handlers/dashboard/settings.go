@@ -99,7 +99,7 @@ var scopedWriteSettingKeys = map[string]bool{
 	"enableObservability": true, "observabilityMode": true, "retentionDays": true,
 	"maxRequestRecords": true, "usageHistoryRetentionDays": true,
 	"displayCurrency": true, "navVisibility": true, "hiddenModels": true,
-	"watermarkEnabled": true, "watermarkText": true,
+	"watermarkEnabled": true, "watermarkText": true, "watermarkStripProviders": true,
 	"systemPromptEnabled": true, "systemPromptPrefix": true, "systemPromptSuffix": true,
 	"defaultRpm": true, "defaultTpm": true, "defaultConcurrency": true,
 	"rateWindowSeconds":      true,
@@ -294,6 +294,9 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		middleware.InvalidateWatermark()
 	}
 	if _, touched := updates["watermarkText"]; touched {
+		middleware.InvalidateWatermark()
+	}
+	if _, touched := updates["watermarkStripProviders"]; touched {
 		middleware.InvalidateWatermark()
 	}
 

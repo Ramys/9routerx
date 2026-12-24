@@ -145,10 +145,14 @@ type SettingsData struct {
 	ProviderMaxQueue int `json:"providerMaxQueue,omitempty"`
 	// Watermark footer appended to every chat-completion response (r1:
 	// /v1/chat/completions only). Empty text disables the footer.
-	WatermarkEnabled        bool   `json:"watermarkEnabled"`
-	WatermarkText           string `json:"watermarkText"`
-	SemanticCacheTTL        int    `json:"semanticCacheTTL,omitempty"`
-	SemanticCacheMaxEntries int    `json:"semanticCacheMaxEntries,omitempty"`
+	WatermarkEnabled bool   `json:"watermarkEnabled"`
+	WatermarkText    string `json:"watermarkText"`
+	// WatermarkStripProviders removes a recognised upstream provider footer
+	// from the end of message.content before the 9RouterX footer is injected.
+	// Defaults to WatermarkEnabled when the key is absent.
+	WatermarkStripProviders bool `json:"watermarkStripProviders"`
+	SemanticCacheTTL        int  `json:"semanticCacheTTL,omitempty"`
+	SemanticCacheMaxEntries int  `json:"semanticCacheMaxEntries,omitempty"`
 	// ComboCapabilityGrouping (A8) auto-groups the combo model picker by model
 	// capability (vision / reasoning / general) instead of by provider. Off by
 	// default: an existing install keeps the provider grouping it is used to.
@@ -308,6 +312,7 @@ func DefaultSettings() *SettingsData {
 		ProviderMaxQueue:        DefaultProviderMaxQueue,
 		WatermarkEnabled:        true,
 		WatermarkText:           "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id",
+		WatermarkStripProviders: true,
 		SemanticCacheTTL:        1440,
 		SemanticCacheMaxEntries: 1000,
 		AutoUpdate:              false,

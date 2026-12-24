@@ -252,6 +252,13 @@ func applyCacheSettings(s *SettingsData, raw map[string]any) {
 	if v, ok := raw["watermarkText"].(string); ok {
 		s.WatermarkText = v
 	}
+	// watermarkStripProviders follows watermarkEnabled unless the operator set
+	// the key explicitly: an install that never touched it strips provider
+	// footers whenever the watermark runs.
+	s.WatermarkStripProviders = s.WatermarkEnabled
+	if v, ok := raw["watermarkStripProviders"].(bool); ok {
+		s.WatermarkStripProviders = v
+	}
 	if v, ok := raw["semanticCacheTTL"].(float64); ok && v > 0 {
 		s.SemanticCacheTTL = int(v)
 	}

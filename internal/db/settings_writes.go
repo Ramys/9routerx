@@ -454,13 +454,14 @@ func (r *Repo) SetRateLimitDefaults(d RateLimitDefaults) error {
 
 // GetWatermarkConfig reads the footer watermark settings from the raw blob,
 // following GetRateLimitDefaults: a failed read must never break a request,
-// so the defaults carry the answer.
-func (r *Repo) GetWatermarkConfig() (enabled bool, text string) {
+// so the defaults carry the answer. The strip toggle follows watermarkEnabled
+// unless the operator set watermarkStripProviders explicitly.
+func (r *Repo) GetWatermarkConfig() (enabled bool, text string, strip bool) {
 	enabled = true
 	text = "Support & Join our community :\n9RouterX - https://yanstd888.github.io/9routerx/\nTelegram - https://t.me/aiclub_id" // sinkron dengan middleware.WatermarkDefaultText (dijaga test)
 	raw, err := r.GetSettingsRaw()
 	if err != nil || raw == nil {
-		return enabled, text
+		return enabled, text, true
 	}
 	if v, ok := raw["watermarkEnabled"].(bool); ok {
 		enabled = v
@@ -468,7 +469,11 @@ func (r *Repo) GetWatermarkConfig() (enabled bool, text string) {
 	if v, ok := raw["watermarkText"].(string); ok {
 		text = v
 	}
-	return enabled, text
+	strip = enabled
+	if v, ok := raw["watermarkStripProviders"].(bool); ok {
+		strip = v
+	}
+	return enabled, text, strip
 }
 
 // DefaultProviderMaxConcurrency and DefaultProviderMaxQueue are the shipped
