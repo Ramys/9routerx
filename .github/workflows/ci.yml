@@ -118,6 +118,19 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+      # gosec findings are pinned to .gosec-baseline: a PR may not add any,
+      # and dropping the count means lowering the baseline in the same PR.
+      # Pinned to the release the baseline was measured with (v2.31.0, commit
+      # 3e309094c05c469c5b2b2c6c07a8514f24a639f0) so an upstream release cannot
+      # move the count under the gate.
+      - name: Install gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: gosec ratchet
+        run: bash scripts/gosec-ratchet.sh
+
       # oxlint ran nowhere: `bun run build` answers to tsc and Vite, not to it,
       # so warnings accumulated silently. --deny-warnings turns the three that
       # had collected into the reason this step exists.
