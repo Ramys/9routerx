@@ -132,7 +132,10 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// their members. A pool whose members all failed recently is tried last, so
 	// a dead egress is replaced by a live one instead of failing the request
 	// under a round-robin that looks identical to a one-to-one binding.
-	start := int(t.counter.Add(1) - 1)
+	// The counter starts at 0 and adds 1 per request; it cannot approach
+	// MaxInt64 in any realistic lifetime, and the value is only consumed as
+	// start modulo len(pools) below.
+	start := int(t.counter.Add(1) - 1) //#nosec G115 -- monotonic per-request counter, far below MaxInt64; only used modulo len(pools)
 	type candidate struct {
 		pool *db.ProxyPool
 		url  string
