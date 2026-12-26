@@ -320,11 +320,7 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	if h.TokenSaver != nil {
-		if s, err := h.Repo.GetSettings(); err == nil && s != nil {
-			h.TokenSaver.UpdateFromSettings(s)
-		}
-	}
+	h.refreshTokenSaver()
 
 	updated, err := h.Repo.GetSettingsRaw()
 	if err != nil {
@@ -332,6 +328,18 @@ func (h *DashboardHandler) HandleUpdateSettings(w http.ResponseWriter, r *http.R
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, sanitizeSettings(updated))
+}
+
+// refreshTokenSaver republishes the stored token-saver policy (RTK mode and
+// intensity, Headroom settings) to the live config. Used after writes that
+// bypass the settings handler's own update: a history rollback.
+func (h *DashboardHandler) refreshTokenSaver() {
+	if h.TokenSaver == nil {
+		return
+	}
+	if s, err := h.Repo.GetSettings(); err == nil && s != nil {
+		h.TokenSaver.UpdateFromSettings(s)
+	}
 }
 
 // HandleExportDatabase handles GET /api/settings/database (backup download).

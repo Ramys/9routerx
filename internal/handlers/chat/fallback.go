@@ -1784,12 +1784,10 @@ func (h *ChatHandler) applyTokenSavers(ctx context.Context, body []byte, claudeN
 	// and a shared client would need a lock around every field read to stay
 	// correct. Compress itself fails open on every refusal, so the only cost of
 	// not caching is one struct allocation.
-	if h.TokenSaver.HeadroomEnabled() {
-		if url, timeoutMs := h.TokenSaver.HeadroomEndpoint(); url != "" {
-			client := headroom.NewClient(url, "", nil)
-			if next, did, err := client.Compress(ctx, out, "", timeoutMs); err == nil && did {
-				out = next
-			}
+	if enabled, url, timeoutMs, intensity := h.TokenSaver.HeadroomDispatch(); enabled && url != "" {
+		client := headroom.NewClient(url, "", nil)
+		if next, did, err := client.Compress(ctx, out, "", timeoutMs, intensity); err == nil && did {
+			out = next
 		}
 	}
 	// Global system prompt, last in the chain so the prefix stays the first

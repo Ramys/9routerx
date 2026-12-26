@@ -62,5 +62,8 @@ func (h *DashboardHandler) HandleRollbackSettingsKey(w http.ResponseWriter, r *h
 	// A rollback can restore providerMaxConcurrency/providerMaxQueue: push the
 	// stored bounds to the live controller, like HandleUpdateSettings does.
 	h.applyAdmissionSettings()
+	// It can also restore a token-saver key (RTK intensity, Headroom policy);
+	// republish those so the live config matches the restored value.
+	h.refreshTokenSaver()
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{"rolledBack": entryID})
 }
