@@ -257,7 +257,10 @@ func (h *MediaHandler) handleElevenLabsSTT(w http.ResponseWriter, r *http.Reques
 			if lastErr != nil {
 				return lastErr
 			}
-			return fmt.Errorf("no active connection for %s: %w", provider, err)
+			if err != nil {
+				return fmt.Errorf("no active connection for %s: %w", provider, err)
+			}
+			return fmt.Errorf("no active connection for %s", provider)
 		}
 		attemptErr := h.tryElevenLabsSTTConn(w, r, form, conn, connData)
 		if attemptErr == nil {

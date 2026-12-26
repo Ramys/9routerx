@@ -209,8 +209,8 @@ func (h *OAuthHandler) HandleTraeExchange(w http.ResponseWriter, r *http.Request
 		Code string `json:"code"`
 		Name string `json:"name"`
 	}
-	if raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20)); err == nil && len(raw) > 0 {
-		_ = json.Unmarshal(raw, &body)
+	if !readOptionalJSONBody(w, r, &body) {
+		return
 	}
 	trimmed := strings.TrimSpace(body.Code)
 	if trimmed == "" {
