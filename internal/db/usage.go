@@ -673,6 +673,17 @@ func (r *Repo) GetUsageHistoryWatermark() (string, error) {
 	return ts, nil
 }
 
+// GetUsageHistoryChangeToken returns a token that changes on every usageHistory
+// insert: the largest row id. Timestamps are second-precision, so two inserts in
+// the same second share a watermark but never share an id.
+func (r *Repo) GetUsageHistoryChangeToken() (int64, error) {
+	var id int64
+	if err := r.db.QueryRowContext(context.Background(), `SELECT COALESCE(MAX(id), 0) FROM usageHistory`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("read usageHistory change token: %w", err)
+	}
+	return id, nil
+}
+
 // GetUsageHistoryOldestTimestamp returns the timestamp of the oldest
 // usageHistory row ("" when the ledger is empty) — the mirror of the
 // watermark read. The all-time chart derives its window span from this

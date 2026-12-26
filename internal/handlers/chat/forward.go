@@ -408,12 +408,14 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 		// opening a new tool-call index without an id aborts strict
 		// OpenAI-compatible clients mid-turn (upstream 95c9d03e).
 		toolFill := internalproxy.NewStreamToolCallIDFill()
+		sawTerminator := false
 		err := internalproxy.ScanStream(upstream, func(payload []byte) {
 			if patched, changed := toolFill.Fill(payload); changed {
 				payload = patched
 			}
 			toolLoopAcc.Feed(payload)
 			if string(bytes.TrimSpace(payload)) == "[DONE]" {
+				sawTerminator = true
 				// The signature is only known once the deltas have settled, so a
 				// break lands as an error frame ahead of the terminator.
 				if toolLoopCheck(handlerutil.GetSessionID(ctx), toolLoopAcc.Signature()) == "break" {
@@ -462,7 +464,9 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 				}
 			}
 		}
-		storeStreamCache(ctx, h, metrics)
+		// A stream that hit EOF without its terminator is a prefix, not an
+		// answer: caching it would replay a truncated reply.
+		storeStreamCache(ctx, h, metrics, sawTerminator)
 		return nil
 	}
 
@@ -544,7 +548,9 @@ func (h *ChatHandler) handleStreamResponse(ctx context.Context, w http.ResponseW
 	if usage := translator.GetStreamUsage(sessionKey); usage != nil {
 		translator.SetUsage(ctx, usage)
 	}
-	storeStreamCache(ctx, h, metrics)
+	// Only a stream that ended cleanly AND reached its terminator is a complete
+	// payload; err or a missing [DONE] means the capture is a prefix.
+	storeStreamCache(ctx, h, metrics, finished && err == nil)
 	return err
 }
 
