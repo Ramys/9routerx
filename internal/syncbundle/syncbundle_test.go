@@ -490,3 +490,35 @@ func TestImportIgnoresBundleAuthSecrets(t *testing.T) {
 		t.Fatalf("import dropped a non-secret setting: %v", settings["autoUpdate"])
 	}
 }
+
+// A hand-edited bundle can repeat a team id. The second entry must update the
+// row the first entry created, not re-insert it and abort the import.
+func TestImportDuplicateTeamIDsKeepsCacheInSync(t *testing.T) {
+	repo := setupRepo(t)
+	bundle := Bundle{
+		Version: BundleVersion,
+		Gateway: Gateway,
+		Teams: []db.Team{
+			{ID: "dup-team", Name: "first"},
+			{ID: "dup-team", Name: "second"},
+		},
+	}
+	raw, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatalf("marshal bundle: %v", err)
+	}
+	report, err := Import(repo, raw)
+	if err != nil {
+		t.Fatalf("Import: %v", err)
+	}
+	if report.Teams.Created != 1 || report.Teams.Updated != 1 {
+		t.Fatalf("unexpected report: %s", report)
+	}
+	team, err := repo.GetTeam("dup-team")
+	if err != nil {
+		t.Fatalf("GetTeam: %v", err)
+	}
+	if team.Name != "second" {
+		t.Fatalf("team name = %q, want the last entry's %q", team.Name, "second")
+	}
+}

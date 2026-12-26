@@ -7,6 +7,7 @@ import (
 	json "encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -338,6 +339,75 @@ func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection,
 	}
 	r.hydrate(&conn)
 	return &conn, nil
+}
+
+// GetProviderConnectionsByIDs batch-loads provider connections by their IDs
+// in a single query, eliminating the per-item SELECT calls that dominated
+// import time for large bundles. Returns a map keyed by connection ID.
+// Missing IDs are simply absent from the map — not an error.
+func (r *Repo) GetProviderConnectionsByIDs(ids []string) (map[string]*models.ProviderConnection, error) {
+	if len(ids) == 0 {
+		return map[string]*models.ProviderConnection{}, nil
+	}
+	out := make(map[string]*models.ProviderConnection, len(ids))
+	sealed := r.sealingEnabled()
+	for _, chunk := range chunkIDs(ids) {
+		got, sealedNow, err := r.getProviderConnectionsByIDsChunk(chunk, sealed)
+		sealed = sealedNow
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, got)
+	}
+	return out, nil
+}
+
+// getProviderConnectionsByIDsChunk runs one bounded IN query and reports the
+// sealing state that served it: a schema without the vault columns downgrades
+// to unsealed and stays downgraded for the remaining chunks.
+func (r *Repo) getProviderConnectionsByIDsChunk(ids []string, sealed bool) (map[string]*models.ProviderConnection, bool, error) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	columns := providerConnectionColumns
+	if sealed {
+		columns += ", " + sealedColumns
+	}
+	//#nosec G202 -- only fixed "?" placeholders are concatenated; ids are bound args
+	query := `SELECT ` + columns + ` FROM providerConnections WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+	rows, err := r.db.QueryContext(context.Background(), query, args...)
+	if err != nil && sealed && r.missingVaultColumns(context.Background()) {
+		sealed = false
+		columns = providerConnectionColumns
+		//#nosec G202 -- only fixed "?" placeholders are concatenated; ids are bound args
+		query = `SELECT ` + columns + ` FROM providerConnections WHERE id IN (?` + strings.Repeat(",?", len(ids)-1) + `)`
+		rows, err = r.db.QueryContext(context.Background(), query, args...)
+	}
+	if err != nil {
+		return nil, sealed, fmt.Errorf("list provider connections by ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var slots *[6]sql.NullString
+	if sealed {
+		slots = new([6]sql.NullString)
+	}
+	out := make(map[string]*models.ProviderConnection, len(ids))
+	for rows.Next() {
+		var conn models.ProviderConnection
+		if err := scanConnection(rows.Scan, &conn, slots); err != nil {
+			return nil, sealed, fmt.Errorf("scan provider connection: %w", err)
+		}
+		if slots != nil {
+			conn.Data = r.openListedConnection(&conn, slots)
+		}
+		out[conn.ID] = &conn
+	}
+	if err := rows.Err(); err != nil {
+		return nil, sealed, fmt.Errorf("iterate provider connections: %w", err)
+	}
+	return out, sealed, nil
 }
 
 // ReplaceProviderConnectionPayload rewrites an existing connection's name and
