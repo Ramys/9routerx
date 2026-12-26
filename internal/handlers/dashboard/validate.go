@@ -146,6 +146,10 @@ var directProbeClient = &http.Client{
 	CheckRedirect: probeRedirectPolicy,
 }
 
+func proxyForbidsDirectProbe(client *http.Client) bool {
+	return proxy.ForbidsDirectReplay(client) || proxy.ProxiesViaAssignment(client)
+}
+
 func isProxyFailure(err error, resp *http.Response) bool {
 	if resp != nil && resp.StatusCode == http.StatusForbidden {
 		if resp.Header.Get("X-Proxy-Error") != "" || strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/plain") {
@@ -190,7 +194,7 @@ var validateProbeDo = func(ctx context.Context, method, rawURL string, headers m
 		client = c
 	}
 	resp, err := client.Do(req)
-	if isProxyFailure(err, resp) {
+	if isProxyFailure(err, resp) && !proxyForbidsDirectProbe(client) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}

@@ -119,7 +119,7 @@ var connectionProbeDo = func(ctx context.Context, client *http.Client, method, r
 		client = defaultProbeClient
 	}
 	resp, err := client.Do(req)
-	if isProxyFailure(err, resp) {
+	if isProxyFailure(err, resp) && !proxyForbidsDirectProbe(client) {
 		if resp != nil {
 			_ = resp.Body.Close()
 		}
@@ -388,7 +388,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 		poolID = psdStr(raw, "proxyPoolId")
 	}
 
-	var proxyURLStr string
+	var proxyURLStr, relaySecret string
 	edgeRelay := false
 	if poolID != "" {
 		if pool, err := h.Repo.GetProxyPool(poolID); err == nil && pool != nil && pool.IsActive {
@@ -397,6 +397,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 				return nil, "", fmt.Errorf("proxy pool %s has no usable url", poolID)
 			}
 			edgeRelay = pool.IsEdgeRelay()
+			relaySecret = pool.RelaySecret
 		}
 	}
 	if proxyURLStr == "" {
@@ -418,7 +419,7 @@ func (h *DashboardHandler) probeHTTPClient(data connectionProbeData, raw map[str
 		return nil, "", nil
 	}
 	if edgeRelay {
-		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw)), "", nil
+		return newProbeRelayClient(proxyURLStr, probeUpstreamURL(data, raw), relaySecret), "", nil
 	}
 
 	parsed, err := url.Parse(proxyURLStr)

@@ -286,6 +286,10 @@ func (h *DashboardHandler) HandleUpdateProxyPool(w http.ResponseWriter, r *http.
 		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	if _, ok := updates["relaySecret"]; ok {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "relaySecret is managed by relay deploy")
+		return
+	}
 
 	if rawURL, ok := updates["proxyUrl"].(string); ok {
 		if err := validateProxyURL(rawURL); err != nil {
@@ -480,7 +484,7 @@ func (h *DashboardHandler) probePoolURLs(ctx context.Context, pool *db.ProxyPool
 // through the pool's own proxy with the dual-target fallback.
 func (h *DashboardHandler) probePoolMember(ctx context.Context, pool *db.ProxyPool, rawURL string) (ok bool, latencyMs int64, errStr string) {
 	if pool.IsEdgeRelay() {
-		return probeRelayURL(ctx, rawURL)
+		return probeRelayURL(ctx, rawURL, pool.RelaySecret, pool.AllowedHosts)
 	}
 
 	proxyParsed, err := url.Parse(rawURL)
@@ -644,14 +648,23 @@ func (h *DashboardHandler) secondaryProbeURL() string {
 // the relay URL with x-relay-target and x-relay-path headers (mirrors
 // testVercelRelay in the Next.js dashboard). A relay answers HTTP requests, not
 // CONNECT tunnels, so it is never dialed through http.ProxyURL.
-func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int64, errStr string) {
+func probeRelayURL(ctx context.Context, relayURL, secret string, allowedHosts []string) (ok bool, latencyMs int64, errStr string) {
 	start := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, relayURL, nil)
 	if err != nil {
 		return false, 0, "invalid relay URL format"
 	}
-	req.Header.Set("x-relay-target", "https://httpbin.org")
-	req.Header.Set("x-relay-path", "/get")
+	targetHost := "httpbin.org"
+	relayPath := "/get"
+	if len(allowedHosts) > 0 {
+		targetHost = strings.TrimSpace(allowedHosts[0])
+		relayPath = "/"
+	}
+	req.Header.Set("x-relay-target", "https://"+targetHost)
+	req.Header.Set("x-relay-path", relayPath)
+	if secret != "" {
+		req.Header.Set("x-relay-secret", secret)
+	}
 	tr := &http.Transport{
 		DisableKeepAlives: true,
 	}
@@ -659,6 +672,9 @@ func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int
 	client := &http.Client{
 		Transport: tr,
 		Timeout:   10 * time.Second,
+		// A relay redirect is not this probe's destination. Refuse to follow
+		// so the allowlist is never bypassed by an intermediate hop.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -671,7 +687,16 @@ func probeRelayURL(ctx context.Context, relayURL string) (ok bool, latencyMs int
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 {
-		return false, 0, "relay test failed with status " + resp.Status
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		relayDenied := resp.Header.Get("x-relay-error") != "" ||
+			strings.Contains(string(body), "Unauthorized relay request") ||
+			strings.Contains(string(body), "Target host is not allowed by this relay")
+		// With an allowlist the probe targets a real provider host, whose own
+		// 401/404 still proves the relay forwarded the request. Without one the
+		// historical httpbin probe expects a 2xx.
+		if relayDenied || len(allowedHosts) == 0 {
+			return false, 0, "relay test failed with status " + resp.Status
+		}
 	}
 	return true, time.Since(start).Milliseconds(), ""
 }

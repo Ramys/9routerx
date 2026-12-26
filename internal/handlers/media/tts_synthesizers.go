@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/yanstd888/9routerx/internal/constants"
+	"github.com/yanstd888/9routerx/internal/log"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 var (
@@ -60,11 +62,14 @@ func doDirectOrClient(ctx context.Context, client *http.Client, req *http.Reques
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		// Transport-level failure only: retry once direct. A real upstream
-		// 403 (e.g. key rejected) must surface, not be retried against the
-		// same target where a sandbox mock could mask it as success.
 		if resp != nil {
 			_ = resp.Body.Close()
+		}
+		// A transport-level failure only: a real upstream 403 (e.g. key
+		// rejected) surfaces instead. The direct retry is allowed only when no
+		// proxy was assigned; see directReplayError.
+		if refusal := directReplayError(client, req, err); refusal != nil {
+			return nil, refusal
 		}
 		reqClone := req.Clone(ctx)
 		if bodyBytes != nil {
@@ -73,6 +78,27 @@ func doDirectOrClient(ctx context.Context, client *http.Client, req *http.Reques
 		return directHTTPClient.Do(reqClone)
 	}
 	return resp, nil
+}
+
+// directReplayError reports why a failed request must not be retried over the
+// direct client, or nil when the retry is allowed.
+//
+// A client the operator assigned (proxy pool, relay, strict connection) is the
+// stated egress path: retrying direct would answer from the host's real IP
+// while the dashboard still shows the request proxied, so it fails closed
+// instead. An ambient or sandbox proxy is noise to route around; that retry is
+// logged, never silent.
+func directReplayError(client *http.Client, req *http.Request, err error) error {
+	if client == nil {
+		return nil
+	}
+	if proxy.ForbidsDirectReplay(client) || proxy.ProxiesViaAssignment(client) {
+		return fmt.Errorf("assigned proxy failed, refusing direct egress (%w): %w", proxy.ErrStrictProxyRequired, err)
+	}
+	if client != directHTTPClient {
+		log.Warn("media", "request via proxy failed, retrying direct", "url", req.URL.Redacted(), "error", err)
+	}
+	return nil
 }
 
 func getBingToken(ctx context.Context, client *http.Client) (string, string, string, error) {
