@@ -401,6 +401,10 @@ func (h *ChatHandler) handleAccountFallback(
 			continue
 		}
 
+		if isClientCanceled(ctx, lastErr) {
+			return &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
+		}
+
 		var ue *upstreamError
 		if !errors.As(lastErr, &ue) {
 			if !isProbe {
@@ -518,6 +522,9 @@ func (h *ChatHandler) handleAccountFallback(
 	if lastErr != nil {
 		if isProbe && lastFailedID != "" {
 			handlerutil.ProbeConnectionRecorderFrom(ctx).Set(lastFailedID)
+		}
+		if isClientCanceled(ctx, lastErr) {
+			return &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
 		}
 		return opencodeClosureError(provider, model, lastErr)
 	}
