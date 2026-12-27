@@ -1,7 +1,11 @@
 // 9RouterX — all source code port and modification by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package providers
 
-import "strings"
+import (
+	"slices"
+	"strings"
+	"sync"
+)
 
 // CodexAutoPingModel is the model used to auto-ping the Codex 5h reset window.
 const CodexAutoPingModel = "gpt-5.6-terra"
@@ -724,7 +728,9 @@ var ProviderModelKinds = map[string]map[string]string{
 	"gemini": {
 		"embedding-001":    "embedding",
 		"gemini-2.0-flash": "stt",
+
 		"gemini-2.5-flash-native-audio-preview-09-17": "stt",
+
 		"gemini-2.5-flash":               "stt",
 		"gemini-2.5-flash-image":         "image",
 		"gemini-2.5-flash-lite":          "stt",
@@ -1046,4 +1052,39 @@ func GetProviderModels(aliasOrID string) []string {
 		}
 	}
 	return nil
+}
+
+// providerModelSet caches a provider's model id set for O(1) membership
+// checks. Static ProviderModels slices are assigned once at package init and
+// never mutated afterwards, so their cached set stays valid for the process
+// lifetime; the cache is lazily built on first use per provider. Providers
+// whose catalogue can change at runtime (the CommandCode Goat feed) bypass
+// the cache.
+var providerModelSetCache sync.Map // aliasOrID -> map[string]struct{}
+
+// ContainsProviderModel reports whether the provider (or alias) lists the
+// model id. Hot fallback-chain paths scan the model list per candidate
+// provider; the cached set turns the scan into one map lookup.
+func ContainsProviderModel(aliasOrID, model string) bool {
+	if model == "" {
+		return false
+	}
+	if isCommandCodeGoatProvider(aliasOrID) {
+		// The feed snapshot can be replaced at any time; a cached set would
+		// keep serving the previous catalogue.
+		return slices.Contains(GetProviderModels(aliasOrID), model)
+	}
+	if v, ok := providerModelSetCache.Load(aliasOrID); ok {
+		set, _ := v.(map[string]struct{})
+		_, found := set[model]
+		return found
+	}
+	models := GetProviderModels(aliasOrID)
+	set := make(map[string]struct{}, len(models))
+	for _, m := range models {
+		set[m] = struct{}{}
+	}
+	providerModelSetCache.Store(aliasOrID, set)
+	_, found := set[model]
+	return found
 }
