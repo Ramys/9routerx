@@ -174,6 +174,10 @@ func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, 
 	for {
 		conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), "nvidia", preferredConnID, excludeIDs, modelInfo.Model)
 		if err != nil || connData == nil {
+			if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+				handlerutil.WriteJSONError(w, http.StatusGatewayTimeout, "nvidia tts request timed out")
+				return
+			}
 			if lastMsg != "" {
 				handlerutil.WriteJSONError(w, lastStatus, lastMsg)
 				return
@@ -259,7 +263,7 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	client, clientErr := h.ChatH.GetClientForConnection(connData)
+	client, clientErr := h.ChatH.GetClientForConnectionContext(ctx, connData)
 	if clientErr != nil {
 		return http.StatusBadGateway, clientErr.Error(), false
 	}
@@ -287,11 +291,11 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 		}
 		log.Warn("media", "nvidia tts upstream error", "status", resp.StatusCode, "body", errText)
 		if h.Repo != nil {
-			backoff := h.Repo.GetConnectionBackoffLevel(conn.ID)
+			backoff := h.Repo.GetConnectionBackoffLevelContext(ctx, conn.ID)
 			if classification := providers.ClassifyError(resp.StatusCode, errText, backoff); classification.ShouldFallback {
 				cooldownSec := max(classification.CooldownMs/1000, 1)
 				if !handlerutil.IsProbeContext(r.Context()) {
-					_ = h.Repo.LockConnectionModel(conn.ID, modelInfo.Model, cooldownSec, classification.NewBackoffLevel)
+					_ = h.Repo.LockConnectionModelContext(ctx, conn.ID, modelInfo.Model, cooldownSec, classification.NewBackoffLevel)
 				}
 				return resp.StatusCode, errText, true
 			}
@@ -311,13 +315,13 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 	}
 
 	if h.Repo != nil {
-		_ = h.Repo.RecordConnectionSuccess(conn)
+		_ = h.Repo.RecordConnectionSuccessContext(ctx, conn)
 		// A probe must not clear production state: the lock belongs to a real
 		// failure, and one click of Test would erase the backoff the
 		// operator is relying on. RecordConnectionSuccess still runs — the
 		// probe really did reach the provider.
 		if !handlerutil.IsProbeContext(r.Context()) {
-			_ = h.Repo.UnlockConnectionModel(conn.ID, modelInfo.Model)
+			_ = h.Repo.UnlockConnectionModelContext(ctx, conn.ID, modelInfo.Model)
 		}
 	}
 	h.trackTTSUsage("nvidia", modelInfo.Model)

@@ -165,15 +165,21 @@ func (r *Repo) invalidateActivePoolIDs() {
 
 // GetProxyPool reads a proxy pool from the proxyPools table.
 func (r *Repo) GetProxyPool(poolID string) (*ProxyPool, error) {
+	return r.GetProxyPoolContext(context.Background(), poolID)
+}
+
+// GetProxyPoolContext is GetProxyPool bound to the caller's request context so
+// a cancelled request stops waiting on the lookup.
+func (r *Repo) GetProxyPoolContext(ctx context.Context, poolID string) (*ProxyPool, error) {
 	var data string
 	var isActive int
 	var testStatus string
-	err := r.db.QueryRowContext(context.Background(),
+	err := r.db.QueryRowContext(ctx,
 		`SELECT data, isActive, COALESCE(testStatus, '') FROM proxyPools WHERE id = ?`, poolID,
 	).Scan(&data, &isActive, &testStatus)
 	if err != nil && strings.Contains(err.Error(), "no such column") {
 		// A legacy database (or a fixture) predates the testStatus column.
-		err = r.db.QueryRowContext(context.Background(),
+		err = r.db.QueryRowContext(ctx,
 			`SELECT data, isActive FROM proxyPools WHERE id = ?`, poolID,
 		).Scan(&data, &isActive)
 		testStatus = ""

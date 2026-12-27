@@ -2,6 +2,7 @@
 package chat
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -33,7 +34,7 @@ var multiPoolCursors sync.Map // map[string]*atomic.Uint64
 // resolved per request, so a pool deleted or deactivated between requests
 // drops out of the rotation without rebuilding the client.
 type poolSource interface {
-	GetProxyPool(poolID string) (*db.ProxyPool, error)
+	GetProxyPoolContext(ctx context.Context, poolID string) (*db.ProxyPool, error)
 }
 
 // proxyPoolIDsFromPSD reads the ordered multi-pool binding out of a
@@ -96,13 +97,13 @@ type poolDispatchTransport struct {
 // usablePools resolves the binding now: a pool that was deleted, deactivated
 // or emptied since the client was cached simply drops out of this request's
 // rotation.
-func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
+func (t *poolDispatchTransport) usablePools(ctx context.Context) []*db.ProxyPool {
 	if t.source == nil {
 		return nil
 	}
 	pools := make([]*db.ProxyPool, 0, len(t.ids))
 	for _, id := range t.ids {
-		pool, err := t.source.GetProxyPool(id)
+		pool, err := t.source.GetProxyPoolContext(ctx, id)
 		if err != nil || pool == nil || !pool.IsActive {
 			continue
 		}
@@ -121,7 +122,18 @@ func (t *poolDispatchTransport) usablePools() []*db.ProxyPool {
 
 // RoundTrip selects a pool, then a URL inside it, and delegates.
 func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	pools := t.usablePools()
+	// Until a transport takes it, the request body is ours to close on every
+	// early return (the RoundTripper contract).
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
+	pools := t.usablePools(req.Context())
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if len(pools) == 0 {
 		// Never fall back to a direct dial: the binding exists to keep the
 		// request off the host's real IP, and a silent direct call would
@@ -180,6 +192,7 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 			}
 		}
 		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
+		bodyHandedOff = true
 		resp, err := t.transportFor(c.pool, c.url).RoundTrip(attempt)
 		if err == nil {
 			notePoolURLSuccess(c.pool.ID, c.url)
@@ -246,7 +259,7 @@ func (t *poolDispatchTransport) transportFor(pool *db.ProxyPool, proxyURLStr str
 // cached under the list's fingerprint. The client is marked no-direct-replay:
 // a multi-pool binding is an assigned egress exactly like a single pool, so a
 // proxy failure must surface instead of answering from the real IP.
-func (h *ChatHandler) multiPoolClient(connData *ConnectionData, strictProxy bool) (*http.Client, error) {
+func (h *ChatHandler) multiPoolClient(ctx context.Context, connData *ConnectionData, strictProxy bool) (*http.Client, error) {
 	ids := connData.ProxyPoolIDs
 	key := multiPoolCachePrefix + strings.Join(ids, "\x00")
 	if strictProxy {
@@ -284,7 +297,10 @@ func (h *ChatHandler) multiPoolClient(connData *ConnectionData, strictProxy bool
 		base:       base,
 		transports: make(map[string]http.RoundTripper),
 	}
-	if len(tr.usablePools()) == 0 {
+	if len(tr.usablePools(ctx)) == 0 {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pools assigned (%d) but none usable", len(ids))
 	}
 	if len(proxyClients) >= maxProxyClients {

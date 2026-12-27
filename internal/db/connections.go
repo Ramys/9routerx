@@ -343,7 +343,9 @@ func (r *Repo) GetProviderConnectionByIDContext(ctx context.Context, id string) 
 	if err != nil {
 		return nil, err
 	}
-	r.hydrate(&conn)
+	if err := r.hydrateContext(ctx, &conn); err != nil {
+		return nil, err
+	}
 	return &conn, nil
 }
 

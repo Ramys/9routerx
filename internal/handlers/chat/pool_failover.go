@@ -161,6 +161,12 @@ func replayRequest(req *http.Request) (*http.Request, bool) {
 // response, even an error status, is the upstream's answer and is returned; a
 // body that cannot be replayed stops after the first attempt.
 func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []string, rtFor func(url string) http.RoundTripper) (*http.Response, error) {
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
 	var lastErr error
 	for i, u := range ordered {
 		if i >= maxPoolFailoverAttempts {
@@ -178,6 +184,7 @@ func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []strin
 				break
 			}
 		}
+		bodyHandedOff = true
 		resp, err := rtFor(u).RoundTrip(attempt)
 		if err == nil {
 			notePoolURLSuccess(poolID, u)
@@ -252,9 +259,12 @@ func (t *poolFailoverTransport) rtFor(pool *db.ProxyPool, u string) http.RoundTr
 // transport the same shape an *http.Transport exposes for callers (and tests)
 // that ask which egress a pool client dials. It does not advance the rotation
 // cursor: RoundTrip picks the member.
-func (t *poolFailoverTransport) Proxy(*http.Request) (*url.URL, error) {
-	pool, err := t.repo.GetProxyPool(t.poolID)
+func (t *poolFailoverTransport) Proxy(req *http.Request) (*url.URL, error) {
+	pool, err := t.repo.GetProxyPoolContext(req.Context(), t.poolID)
 	if err != nil || pool == nil {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
 	}
 	usable := pool.UsableURLs()
@@ -275,8 +285,14 @@ type poolAttempt struct {
 }
 
 func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	primary, err := t.repo.GetProxyPool(t.poolID)
+	primary, err := t.repo.GetProxyPoolContext(req.Context(), t.poolID)
 	if err != nil || primary == nil {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			if req.Body != nil {
+				_ = req.Body.Close()
+			}
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
 	}
 	if !primary.IsActive {
@@ -300,7 +316,14 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// failover instead of sending half a body to another proxy.
 	try := func(c poolAttempt) (*http.Response, bool) {
 		key := c.pool.ID + "\x00" + c.url
-		if tried[key] || attempts >= maxPoolFailoverAttempts || req.Context().Err() != nil {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			if attempts == 0 && req.Body != nil {
+				_ = req.Body.Close()
+			}
+			return nil, false
+		}
+		if tried[key] || attempts >= maxPoolFailoverAttempts {
 			return nil, false
 		}
 		attemptReq := req
@@ -350,7 +373,7 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		if id == primary.ID || poolHasRecentFailure(id) {
 			continue
 		}
-		pool, perr := t.repo.GetProxyPool(id)
+		pool, perr := t.repo.GetProxyPoolContext(req.Context(), id)
 		if perr != nil || pool == nil || !pool.IsActive || strings.EqualFold(pool.TestStatus, "failed") {
 			continue
 		}

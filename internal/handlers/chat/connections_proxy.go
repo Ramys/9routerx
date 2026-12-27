@@ -2,6 +2,7 @@
 package chat
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -123,7 +124,17 @@ func (h *ChatHandler) GetClientForConnection(connData *ConnectionData) (*http.Cl
 	return h.getClientForConnection(connData)
 }
 
+// GetClientForConnectionContext is GetClientForConnection bound to the
+// request context, so proxy-pool lookups stop when the request is cancelled.
+func (h *ChatHandler) GetClientForConnectionContext(ctx context.Context, connData *ConnectionData) (*http.Client, error) {
+	return h.getClientForConnectionContext(ctx, connData)
+}
+
 func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Client, error) {
+	return h.getClientForConnectionContext(context.Background(), connData)
+}
+
+func (h *ChatHandler) getClientForConnectionContext(ctx context.Context, connData *ConnectionData) (*http.Client, error) {
 	if connData == nil {
 		return h.Client, nil
 	}
@@ -147,7 +158,7 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 	// 0. An ordered multi-pool binding wins over the single id: the dashboard
 	// wrote a richer binding, and a stale single id must not narrow it.
 	if len(connData.ProxyPoolIDs) > 0 {
-		return h.multiPoolClient(connData, strictProxy)
+		return h.multiPoolClient(ctx, connData, strictProxy)
 	}
 
 	// 1. Resolve from ProxyPool. A pool that cannot serve traffic (deleted,
@@ -156,9 +167,12 @@ func (h *ChatHandler) getClientForConnection(connData *ConnectionData) (*http.Cl
 	// proxy was assigned to prevent, and the dashboard would keep showing the
 	// connection as proxied.
 	if connData.ProxyPoolID != "" {
-		pool, err := h.Repo.GetProxyPool(connData.ProxyPoolID)
+		pool, err := h.Repo.GetProxyPoolContext(ctx, connData.ProxyPoolID)
 		switch {
 		case err != nil || pool == nil:
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
 			log.Warn("proxy", "assigned pool not found", "pool", connData.ProxyPoolID)
 			return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", connData.ProxyPoolID)
 		case !pool.IsActive:

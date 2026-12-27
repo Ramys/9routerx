@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
@@ -121,5 +122,19 @@ func TestForwardNvidiaTTS_ErrorBodyDeadlineReturns504(t *testing.T) {
 
 	if rec.Code != http.StatusGatewayTimeout {
 		t.Fatalf("expected 504 when the error body outlives the deadline, got %d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestForwardNvidiaTTS_ConnectionSelectionDeadlineReturns504(t *testing.T) {
+	h, _, modelInfo, _, req := setupNvidiaTTS(t)
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req = req.WithContext(ctx)
+	rec := httptest.NewRecorder()
+	h.forwardNvidiaTTS(rec, req, []byte(`{}`), modelInfo, "hello", "alloy", "json")
+
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expected 504 when connection selection exceeds the deadline, got %d body=%q", rec.Code, rec.Body.String())
 	}
 }

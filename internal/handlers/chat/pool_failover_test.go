@@ -47,6 +47,13 @@ func newProbeRequest(t *testing.T) *http.Request {
 	return req
 }
 
+// trackingBody records whether its owner closed it. A RoundTripper that
+// returns before handing the request to a real transport must close it itself.
+type trackingBody struct{ closed bool }
+
+func (b *trackingBody) Read([]byte) (int, error) { return 0, io.EOF }
+func (b *trackingBody) Close() error             { b.closed = true; return nil }
+
 // A pool member that refuses the connection must fail over to the next member
 // instead of failing the request; the dead URL is remembered so the next
 // request starts on a live member.
@@ -90,7 +97,8 @@ func TestRoundTripWithPoolFailoverDoesNotMarkCancelledRequest(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.invalid/probe", nil)
+	body := &trackingBody{}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.invalid/probe", body)
 	if err != nil {
 		t.Fatalf("request: %v", err)
 	}
@@ -100,6 +108,9 @@ func TestRoundTripWithPoolFailoverDoesNotMarkCancelledRequest(t *testing.T) {
 	})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !body.closed {
+		t.Fatal("request body was not closed when the request was cancelled before any attempt")
 	}
 	if calls != 0 {
 		t.Fatalf("transport attempts = %d, want 0 for an already-cancelled request", calls)
@@ -325,5 +336,43 @@ func TestGetClientForConnection_Socks5PoolIsNotDirect(t *testing.T) {
 	u, err := resolver.Proxy(req)
 	if err != nil || u == nil || u.String() != "socks5://127.0.0.1:1080" {
 		t.Fatalf("Proxy = (%v, %v), want socks5://127.0.0.1:1080", u, err)
+	}
+}
+
+// A request cancelled while the pool transport is choosing a member must keep
+// the cancellation as the final error, not be replaced by "no usable url".
+func TestPoolFailoverTransportKeepsCancellationError(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+	database, cleanup := setupChatTestDB(t)
+	defer cleanup()
+	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS proxyPools (
+		id TEXT PRIMARY KEY, isActive INTEGER DEFAULT 1, testStatus TEXT,
+		data TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+	);`); err != nil {
+		t.Fatalf("create proxyPools: %v", err)
+	}
+	repo := db.NewRepo(database)
+	pool, err := repo.InsertProxyPool(db.ProxyPoolData{Name: "cancel", ProxyURL: "http://127.0.0.1:1", Type: "http"})
+	if err != nil {
+		t.Fatalf("insert pool: %v", err)
+	}
+	tr := &poolFailoverTransport{
+		poolID: pool["id"].(string),
+		repo:   repo,
+		base:   http.DefaultTransport,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	body := &trackingBody{}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.test/", body)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := tr.RoundTrip(req); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !body.closed {
+		t.Fatal("request body was not closed when the request was cancelled before any attempt")
 	}
 }

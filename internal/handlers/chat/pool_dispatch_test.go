@@ -18,7 +18,10 @@ import (
 
 type fakePoolSource map[string]*db.ProxyPool
 
-func (f fakePoolSource) GetProxyPool(id string) (*db.ProxyPool, error) {
+func (f fakePoolSource) GetProxyPoolContext(ctx context.Context, id string) (*db.ProxyPool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if p, ok := f[id]; ok {
 		return p, nil
 	}
@@ -287,5 +290,48 @@ func TestPoolDispatchTransport_DoesNotMarkMemberFailedAfterDeadline(t *testing.T
 	}
 	if poolURLRecentlyFailed("pool-deadline", proxyURL) {
 		t.Fatal("proxy member was marked failed after the request deadline expired")
+	}
+}
+
+// A request cancelled before the first attempt still has an open body; the
+// RoundTripper contract requires closing it instead of leaking it.
+func TestPoolDispatchTransport_ClosesBodyWhenCanceledBeforeAttempt(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	body := &trackingBody{}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://upstream.test/", body)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-cancel"},
+		source:     fakePoolSource{"pool-cancel": {ID: "pool-cancel", IsActive: true, Type: "http", URLs: []string{"http://proxy.invalid:9"}}},
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{},
+	}
+	if _, err := tr.RoundTrip(req); !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if !body.closed {
+		t.Fatal("request body was not closed when the request was cancelled before any attempt")
+	}
+}
+
+func TestGetClientForConnectionContextHonorsCancellation(t *testing.T) {
+	h := NewChatHandler(poolRotationDB(t, `{}`))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, connData := range map[string]*ConnectionData{
+		"single pool": {ProxyPoolID: "pool-cancel"},
+		"multi pool":  {ProxyPoolIDs: []string{"pool-cancel"}},
+	} {
+		if _, err := h.getClientForConnectionContext(ctx, connData); !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: error = %v, want context.Canceled", name, err)
+		}
 	}
 }
