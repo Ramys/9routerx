@@ -277,7 +277,10 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		errBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		errBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if readErr != nil && (errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(readErr, context.DeadlineExceeded)) {
+			return http.StatusGatewayTimeout, "nvidia tts request timed out", true
+		}
 		errText := strings.TrimSpace(string(errBytes))
 		if errText == "" {
 			errText = resp.Status

@@ -96,3 +96,30 @@ func TestForwardNvidiaTTS_UpstreamSlowHitsDeadline(t *testing.T) {
 		t.Fatalf("request waited %v; deadline was not enforced", elapsed)
 	}
 }
+
+func TestForwardNvidiaTTS_ErrorBodyDeadlineReturns504(t *testing.T) {
+	t.Setenv("NVIDIA_TTS_TIMEOUT", "1")
+	h, repo, modelInfo, _, req := setupNvidiaTTS(t)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer upstream.Close()
+
+	data, err := json.Marshal(map[string]any{"apiKey": "test-nv-key", "baseUrl": upstream.URL})
+	if err != nil {
+		t.Fatalf("marshal connection data: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(`UPDATE providerConnections SET data = ? WHERE id = 'conn-nv'`, string(data)); err != nil {
+		t.Fatalf("point connection at stalled-error upstream: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	h.forwardNvidiaTTS(rec, req, []byte(`{}`), modelInfo, "hello", "alloy", "json")
+
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expected 504 when the error body outlives the deadline, got %d body=%q", rec.Code, rec.Body.String())
+	}
+}
