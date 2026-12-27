@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -77,6 +79,35 @@ func TestRoundTripWithPoolFailoverUsesNextMember(t *testing.T) {
 	ordered := orderPoolCandidates("pool-1", dead, []string{dead, alive})
 	if len(ordered) == 0 || ordered[0] != alive {
 		t.Fatalf("candidates = %v, want %s first (dead member skipped)", ordered, alive)
+	}
+}
+
+// A cancelled or expired request must not poison the pool runtime blacklist:
+// every member would otherwise be marked failed for the whole cooldown window.
+func TestRoundTripWithPoolFailoverDoesNotMarkCancelledRequest(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.invalid/probe", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	calls := 0
+	_, err = roundTripWithPoolFailover(req, "pool-cancel", []string{"http://a", "http://b"}, func(string) http.RoundTripper {
+		return &stubRoundTripper{ok: false, calls: &calls}
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if calls != 0 {
+		t.Fatalf("transport attempts = %d, want 0 for an already-cancelled request", calls)
+	}
+	for _, u := range []string{"http://a", "http://b"} {
+		if poolURLRecentlyFailed("pool-cancel", u) {
+			t.Fatalf("member %s was marked failed after a cancelled request", u)
+		}
 	}
 }
 

@@ -89,8 +89,8 @@ func TestForwardNvidiaTTS_UpstreamSlowHitsDeadline(t *testing.T) {
 	h.forwardNvidiaTTS(rec, req, []byte(`{}`), modelInfo, "hello", "alloy", "json")
 	elapsed := time.Since(start)
 
-	if rec.Code != http.StatusGatewayTimeout && rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected 504/503 for timed out upstream, got %d body=%q", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("expected 504 for timed out upstream, got %d body=%q", rec.Code, rec.Body.String())
 	}
 	if elapsed > 3*time.Second {
 		t.Fatalf("request waited %v; deadline was not enforced", elapsed)

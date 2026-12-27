@@ -166,6 +166,10 @@ func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []strin
 		if i >= maxPoolFailoverAttempts {
 			break
 		}
+		if err := req.Context().Err(); err != nil {
+			lastErr = err
+			break
+		}
 		attempt := req
 		if i > 0 {
 			var ok bool
@@ -180,6 +184,10 @@ func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []strin
 			return resp, nil
 		}
 		lastErr = err
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			break
+		}
 		markPoolURLFailed(poolID, u)
 	}
 	if lastErr == nil {
@@ -292,7 +300,7 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// failover instead of sending half a body to another proxy.
 	try := func(c poolAttempt) (*http.Response, bool) {
 		key := c.pool.ID + "\x00" + c.url
-		if tried[key] || attempts >= maxPoolFailoverAttempts {
+		if tried[key] || attempts >= maxPoolFailoverAttempts || req.Context().Err() != nil {
 			return nil, false
 		}
 		attemptReq := req
@@ -311,6 +319,10 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		if rerr == nil {
 			notePoolURLSuccess(c.pool.ID, c.url)
 			return resp, true
+		}
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			return nil, false
 		}
 		markPoolURLFailed(c.pool.ID, c.url)
 		lastErr = rerr
