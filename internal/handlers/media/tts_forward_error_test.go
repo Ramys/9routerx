@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestForwardNvidiaTTS_TerminalFailureWritesError(t *testing.T) {
@@ -36,5 +37,62 @@ func TestForwardNvidiaTTS_TerminalFailureWritesError(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "secret-upstream-detail") {
 		t.Fatalf("client response leaked raw upstream diagnostics: %q", rec.Body.String())
+	}
+}
+
+func TestNvidiaTTSTimeoutEnv(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want time.Duration
+	}{
+		{"", 120 * time.Second},
+		{"1", time.Second},
+		{" 7 ", 7 * time.Second},
+		{"0", 120 * time.Second},
+		{"-5", 120 * time.Second},
+		{"not-a-number", 120 * time.Second},
+	}
+	for _, tc := range cases {
+		t.Run(tc.raw, func(t *testing.T) {
+			t.Setenv("NVIDIA_TTS_TIMEOUT", tc.raw)
+			if got := nvidiaTTSTimeout(); got != tc.want {
+				t.Fatalf("nvidiaTTSTimeout() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestForwardNvidiaTTS_UpstreamSlowHitsDeadline(t *testing.T) {
+	t.Setenv("NVIDIA_TTS_TIMEOUT", "1")
+	h, repo, modelInfo, _, req := setupNvidiaTTS(t)
+
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	defer upstream.Close()
+	defer close(release)
+
+	data, err := json.Marshal(map[string]any{"apiKey": "test-nv-key", "baseUrl": upstream.URL})
+	if err != nil {
+		t.Fatalf("marshal connection data: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(`UPDATE providerConnections SET data = ? WHERE id = 'conn-nv'`, string(data)); err != nil {
+		t.Fatalf("point connection at slow upstream: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	h.forwardNvidiaTTS(rec, req, []byte(`{}`), modelInfo, "hello", "alloy", "json")
+	elapsed := time.Since(start)
+
+	if rec.Code != http.StatusGatewayTimeout && rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 504/503 for timed out upstream, got %d body=%q", rec.Code, rec.Body.String())
+	}
+	if elapsed > 3*time.Second {
+		t.Fatalf("request waited %v; deadline was not enforced", elapsed)
 	}
 }
