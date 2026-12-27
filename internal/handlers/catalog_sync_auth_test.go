@@ -38,6 +38,14 @@ func TestSetupServerRouter_CatalogSyncIsAdminOnly(t *testing.T) {
 		t.Fatalf("client API key catalog-sync status = %d, want 403: %s", keyRec.Code, keyRec.Body.String())
 	}
 
+	keyPost := httptest.NewRequest(http.MethodPost, "/api/models/catalog-sync", nil)
+	keyPost.Header.Set("Authorization", "Bearer catalog-test-key")
+	keyPostRec := httptest.NewRecorder()
+	r.ServeHTTP(keyPostRec, keyPost)
+	if keyPostRec.Code != http.StatusForbidden {
+		t.Fatalf("client API key catalog-sync trigger = %d, want 403: %s", keyPostRec.Code, keyPostRec.Body.String())
+	}
+
 	token, err := auth.Sign("router-test-secret", time.Now())
 	if err != nil {
 		t.Fatalf("sign session token: %v", err)

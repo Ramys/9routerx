@@ -183,7 +183,7 @@ func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, 
 				return
 			}
 			if lastMsg != "" {
-				handlerutil.WriteJSONError(w, lastStatus, lastMsg)
+				h.writeNvidiaTTSTerminalError(w, r, lastStatus, lastMsg)
 				return
 			}
 			handlerutil.WriteJSONError(w, http.StatusNotFound, "no active connections for provider: nvidia")
@@ -191,36 +191,43 @@ func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, 
 		}
 		status, msg, done := h.tryNvidiaTTSConn(w, r, body, modelInfo, input, voice, respFmt, conn, connData)
 		if done {
-			// Only a successful synthesis has already written its response.
-			// Every terminal failure still needs an explicit response so the
-			// client never hangs waiting for a status/body.
-			if status != 0 {
-				clientStatus := status
-				clientMsg := msg
-				if !handlerutil.IsProbeContext(r.Context()) {
-					log.Warn("media", "nvidia tts terminal failure", "status", status, "error", msg)
-					if clientStatus != chat.StatusClientClosedRequest && clientStatus < 500 {
-						clientStatus = http.StatusBadGateway
-					}
-					clientMsg = http.StatusText(clientStatus)
-					if clientMsg == "" {
-						clientMsg = "request failed"
-					}
-					clientMsg = "nvidia tts: " + clientMsg
-				}
-				handlerutil.WriteJSONError(w, clientStatus, clientMsg)
-			}
+			h.writeNvidiaTTSTerminalError(w, r, status, msg)
 			return
 		}
 		if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
 			lastStatus, lastMsg = status, msg
 		}
 		if usePinned {
-			handlerutil.WriteJSONError(w, status, msg)
+			h.writeNvidiaTTSTerminalError(w, r, status, msg)
 			return
 		}
 		excludeIDs = append(excludeIDs, conn.ID)
 	}
+}
+
+// writeNvidiaTTSTerminalError returns the final answer for a failed synthesis.
+// Only a successful synthesis writes its own response (status 0). Every
+// terminal failure still needs an explicit response so the client never hangs
+// waiting for a status/body; non-probe callers get generic text and the detail
+// stays in the log.
+func (h *MediaHandler) writeNvidiaTTSTerminalError(w http.ResponseWriter, r *http.Request, status int, msg string) {
+	if status == 0 {
+		return
+	}
+	clientStatus := status
+	clientMsg := msg
+	if !handlerutil.IsProbeContext(r.Context()) {
+		log.Warn("media", "nvidia tts terminal failure", "status", status, "error", msg)
+		if clientStatus != chat.StatusClientClosedRequest && clientStatus < 500 {
+			clientStatus = http.StatusBadGateway
+		}
+		clientMsg = http.StatusText(clientStatus)
+		if clientMsg == "" {
+			clientMsg = "request failed"
+		}
+		clientMsg = "nvidia tts: " + clientMsg
+	}
+	handlerutil.WriteJSONError(w, clientStatus, clientMsg)
 }
 
 func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, body []byte, modelInfo *chat.ModelInfo, input, voice, respFmt string, conn *models.ProviderConnection, connData *chat.ConnectionData) (int, string, bool) {
@@ -307,7 +314,7 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 				if !handlerutil.IsProbeContext(r.Context()) {
 					_ = h.Repo.LockConnectionModelContext(ctx, conn.ID, modelInfo.Model, cooldownSec, classification.NewBackoffLevel)
 				}
-				return resp.StatusCode, errText, true
+				return resp.StatusCode, errText, false
 			}
 		}
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {

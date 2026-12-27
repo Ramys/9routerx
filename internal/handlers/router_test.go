@@ -256,6 +256,29 @@ func TestSetupServerRouter_VersionPublic(t *testing.T) {
 	}
 }
 
+func TestSetupServerRouter_VersionAdminRoutesRejectClientKeys(t *testing.T) {
+	t.Setenv("JWT_SECRET", "router-test-secret")
+
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := db.NewRepo(database)
+	r := chi.NewRouter()
+	SetupServerRouter(r, repo, nil)
+
+	if _, err := database.Exec(`INSERT INTO apiKeys (id, key, name, isActive, createdAt) VALUES ('version-test', 'version-test-key', 'test', 1, '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed key: %v", err)
+	}
+	for _, path := range []string{"/api/version/update", "/api/version/auto-update"} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"enabled":false}`))
+		req.Header.Set("Authorization", "Bearer version-test-key")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("client API key POST %s = %d, want 403: %s", path, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestSetupServerRouter_SPARoutes(t *testing.T) {
 	database, cleanup := setupTestDB(t)
 	defer cleanup()

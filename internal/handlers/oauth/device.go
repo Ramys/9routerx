@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/yanstd888/9routerx/internal/handlerutil"
+	"github.com/yanstd888/9routerx/internal/log"
 	"github.com/yanstd888/9routerx/internal/providers"
 	"github.com/yanstd888/9routerx/internal/proxy"
 	proxyoauth "github.com/yanstd888/9routerx/internal/proxy/oauth"
@@ -566,7 +567,8 @@ func (h *OAuthHandler) HandleDevicePoll(w http.ResponseWriter, r *http.Request) 
 		// The token is only durable once the row is written: answering
 		// "authorized" after a failed save burned the one-shot token with
 		// nothing stored, so the client retries instead.
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, fmt.Sprintf("failed to save connection: %v", err))
+		log.Error("oauth", "save device connection failed", "provider", body.Provider, "error", err)
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to save OAuth connection")
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
