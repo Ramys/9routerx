@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -819,7 +820,9 @@ func TestGLMResetCardsErrorsAreRedacted(t *testing.T) {
 		if err := repo.CreateProviderConnectionFull(connID, "glm", "api_key", "GLM", nil, `{"apiKey":"k"}`); err != nil {
 			t.Fatalf("create connection: %v", err)
 		}
+		var listCalled atomic.Bool
 		mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			listCalled.Store(true)
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(upstreamSecret))
 		}))
@@ -833,7 +836,13 @@ func TestGLMResetCardsErrorsAreRedacted(t *testing.T) {
 		if w.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want 502: %s", w.Code, w.Body.String())
 		}
-		if strings.Contains(w.Body.String(), upstreamSecret) {
+		if !listCalled.Load() {
+			t.Fatal("upstream list endpoint was not reached")
+		}
+		if !strings.Contains(w.Body.String(), "GLM reset cards could not be loaded") {
+			t.Errorf("body = %q, want the generic load error", w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), upstreamSecret) || strings.Contains(w.Body.String(), "GLM reset cards API error") {
 			t.Errorf("body leaked the upstream error: %q", w.Body.String())
 		}
 	})
@@ -847,15 +856,17 @@ func TestGLMResetCardsErrorsAreRedacted(t *testing.T) {
 			t.Fatalf("create connection: %v", err)
 		}
 		future := time.Now().Add(24 * time.Hour).Format(time.RFC3339)
+		var useCalled atomic.Bool
 		mockServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			switch r.URL.Path {
-			case "/list":
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/list"):
 				_ = json.NewEncoder(w).Encode(wrapZaiResponse(map[string]any{
 					"fiveHourResets": []any{
 						map[string]any{"recordId": "card-1", "available": true, "expireTime": future},
 					},
 				}))
-			case "/use":
+			case strings.HasSuffix(r.URL.Path, "/use"):
+				useCalled.Store(true)
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(upstreamSecret))
 			default:
@@ -878,6 +889,9 @@ func TestGLMResetCardsErrorsAreRedacted(t *testing.T) {
 		router.ServeHTTP(w, req)
 		if w.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want 502: %s", w.Code, w.Body.String())
+		}
+		if !useCalled.Load() {
+			t.Fatal("upstream use endpoint was not reached")
 		}
 		if strings.Contains(w.Body.String(), upstreamSecret) {
 			t.Errorf("body leaked the upstream error: %q", w.Body.String())
