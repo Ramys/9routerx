@@ -459,6 +459,9 @@ func writeHermesConfig(home hermesHome, yaml string) error {
 // writeHermesEnv upserts only OPENAI_API_KEY. A profile .env also carries bot
 // tokens and messaging-channel credentials that must stay untouched.
 func writeHermesEnv(home hermesHome, apiKey string) error {
+	if strings.ContainsAny(apiKey, "\r\n") {
+		return errors.New("writeHermesEnv: apiKey must not contain newline characters")
+	}
 	if strings.TrimSpace(apiKey) == "" {
 		return nil
 	}

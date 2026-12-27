@@ -99,6 +99,31 @@ func TestHermesGet_RedactsLiteralAPIKey(t *testing.T) {
 	}
 }
 
+func TestWriteHermesEnv_RejectsNewlines(t *testing.T) {
+	dir := t.TempDir()
+	home := hermesHome{Name: "default", Dir: dir, IsDefault: true, EnvPath: filepath.Join(dir, ".env")}
+	if err := writeHermesEnv(home, "sk-original"); err != nil {
+		t.Fatalf("seed env: %v", err)
+	}
+	want := "OPENAI_API_KEY=sk-original\n"
+	if got := readFileString(t, home.EnvPath); got != want {
+		t.Fatalf("seeded env = %q, want %q", got, want)
+	}
+
+	for _, apiKey := range []string{
+		"sk-bad\nTELEGRAM_BOT_TOKEN=evil",
+		"sk-bad\rTELEGRAM_BOT_TOKEN=evil",
+		"\n",
+	} {
+		if err := writeHermesEnv(home, apiKey); err == nil {
+			t.Fatalf("writeHermesEnv(%q) should have been rejected", apiKey)
+		}
+		if got := readFileString(t, home.EnvPath); got != want {
+			t.Fatalf("env changed after rejected value %q: got %q, want %q", apiKey, got, want)
+		}
+	}
+}
+
 func TestHermesPost_ApplyIsScopedToOneProfile(t *testing.T) {
 	root := hermesTestHome(t)
 	workDir := writeProfile(t, root, "work", "")
