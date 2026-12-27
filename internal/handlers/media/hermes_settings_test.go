@@ -124,6 +124,49 @@ func TestWriteHermesEnv_RejectsNewlines(t *testing.T) {
 	}
 }
 
+func TestHermesPost_RejectsNewlineAPIKeyBeforeWrites(t *testing.T) {
+	root := hermesTestHome(t)
+	workDir := writeProfile(t, root, "work", "model:\n  default: \"deepseek/chat\"\n  provider: \"custom\"\n  base_url: \"https://old.example.com/v1\"\n")
+	freshDir := writeProfile(t, root, "fresh", "telemetry: false\n")
+	workConfig := readFileString(t, filepath.Join(workDir, "config.yaml"))
+	freshConfig := readFileString(t, filepath.Join(freshDir, "config.yaml"))
+
+	h := NewHermesHandler()
+	for name, body := range map[string]map[string]any{
+		"single": {
+			"profile": "work",
+			"baseUrl": "http://127.0.0.1:20130",
+			"apiKey":  "sk-bad\nTELEGRAM_BOT_TOKEN=evil",
+			"model":   "deepseek/chat",
+		},
+		"applyToAll": {
+			"applyToAll": true,
+			"baseUrl":    "http://127.0.0.1:20130",
+			"apiKey":     "sk-bad\rTELEGRAM_BOT_TOKEN=evil",
+			"model":      "deepseek/chat",
+		},
+	} {
+		rec := postSettings(t, h, body)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status = %d, want 400 (body %q)", name, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "apiKey must not contain newline characters") {
+			t.Errorf("%s: body = %q, want validation reason", name, rec.Body.String())
+		}
+		if got := readFileString(t, filepath.Join(workDir, "config.yaml")); got != workConfig {
+			t.Errorf("%s: work config changed: %q", name, got)
+		}
+		if got := readFileString(t, filepath.Join(freshDir, "config.yaml")); got != freshConfig {
+			t.Errorf("%s: fresh config changed: %q", name, got)
+		}
+		for _, dir := range []string{workDir, freshDir} {
+			if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+				t.Errorf("%s: %s/.env was created (err=%v)", name, dir, err)
+			}
+		}
+	}
+}
+
 func TestHermesPost_ApplyIsScopedToOneProfile(t *testing.T) {
 	root := hermesTestHome(t)
 	workDir := writeProfile(t, root, "work", "")
