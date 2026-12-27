@@ -2,6 +2,8 @@
 package chat
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -243,5 +245,47 @@ func TestPoolDispatchTransport_ConcurrentSelectionIsUnique(t *testing.T) {
 	wg.Wait()
 	if total := proxyA.hits.Load() + proxyB.hits.Load(); total != 8 {
 		t.Fatalf("total hits = %d, want 8", total)
+	}
+}
+
+// deadlineRoundTripper waits for the request context to expire, then reports
+// its error the way a real transport does on a deadline.
+type deadlineRoundTripper struct{ calls int }
+
+func (d *deadlineRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	d.calls++
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+// An expired request must not put a healthy proxy member into the failure
+// cooldown just because the attempt observed the deadline.
+func TestPoolDispatchTransport_DoesNotMarkMemberFailedAfterDeadline(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+
+	const proxyURL = "http://proxy.invalid:9"
+	rt := &deadlineRoundTripper{}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-deadline"},
+		source:     fakePoolSource{"pool-deadline": {ID: "pool-deadline", IsActive: true, Type: "http", URLs: []string{proxyURL}}},
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{proxyURL: rt},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://upstream.test/", nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if _, err := tr.RoundTrip(req); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("error = %v, want context.DeadlineExceeded", err)
+	}
+	if rt.calls != 1 {
+		t.Fatalf("transport attempts = %d, want 1", rt.calls)
+	}
+	if poolURLRecentlyFailed("pool-deadline", proxyURL) {
+		t.Fatal("proxy member was marked failed after the request deadline expired")
 	}
 }

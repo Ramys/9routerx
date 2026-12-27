@@ -167,6 +167,10 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 	var lastErr error
 	var strictErr error
 	for i, c := range candidates {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			break
+		}
 		attempt := req
 		if i > 0 {
 			var ok bool
@@ -181,8 +185,14 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 			notePoolURLSuccess(c.pool.ID, c.url)
 			return resp, nil
 		}
-		markPoolURLFailed(c.pool.ID, c.url)
-		lastErr = err
+		if err != nil {
+			if ctxErr := req.Context().Err(); ctxErr != nil {
+				lastErr = ctxErr
+				break
+			}
+			markPoolURLFailed(c.pool.ID, c.url)
+			lastErr = err
+		}
 		if c.pool.StrictProxy && strictErr == nil {
 			// In a mixed binding the strict decision follows the pool this
 			// request tried: a lax member may fail open, a strict one never may.

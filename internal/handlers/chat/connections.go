@@ -295,7 +295,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	}
 
 	if connectionID != "" {
-		conn, err = h.Repo.GetProviderConnectionByID(connectionID)
+		conn, err = h.Repo.GetProviderConnectionByIDContext(ctx, connectionID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to fetch connection %s: %w", connectionID, err)
 		}
@@ -330,13 +330,13 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 	}
 
 	if conn == nil {
-		connections, queryErr := h.Repo.GetProviderConnections(provider, true)
+		connections, queryErr := h.Repo.GetProviderConnectionsContext(ctx, provider, true)
 		if queryErr != nil {
 			return nil, nil, fmt.Errorf("failed to query connections for %s: %w", provider, queryErr)
 		}
 		if len(connections) == 0 {
 			if fallbackProvider, ok := CredentialFallbacks[provider]; ok {
-				fallbackConns, fallbackErr := h.Repo.GetProviderConnections(fallbackProvider, true)
+				fallbackConns, fallbackErr := h.Repo.GetProviderConnectionsContext(ctx, fallbackProvider, true)
 				if fallbackErr == nil && len(fallbackConns) > 0 {
 					connections = fallbackConns
 				}
@@ -362,7 +362,7 @@ func (h *ChatHandler) getBestConnectionWithContext(ctx context.Context, provider
 			return nil, nil, selectionError(fmt.Errorf("no active connections for provider: %s", provider))
 		}
 
-		settings, settingsErr := h.Repo.GetSettings()
+		settings, settingsErr := h.Repo.GetSettingsContext(ctx)
 		connections = filterConnectionsForModel(provider, connections, model, settings)
 
 		if len(connections) == 0 {
