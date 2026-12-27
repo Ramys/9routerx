@@ -1246,7 +1246,7 @@ func (h *ChatHandler) applyProviderOverrides(provider string, cfg *providers.Pro
 		}
 	}
 	merged := *cfg
-	merged.StaticHeaders = providers.MergeHeaderOverrides(cfg.StaticHeaders, storedHeaders)
+	merged.StaticHeaders = providers.ApplyHeaderOverrides(cfg.StaticHeaders, storedHeaders)
 	merged.HeaderOverrides = storedHeaders
 	return &merged
 }
