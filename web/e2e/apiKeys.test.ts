@@ -27,7 +27,7 @@ beforeAll(async () => {
 }, SLOW)
 afterAll(async () => {
   await app.stop()
-})
+}, SLOW)
 
 describe('api key row menu', () => {
   beforeAll(async () => {

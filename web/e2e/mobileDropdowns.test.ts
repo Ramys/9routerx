@@ -29,7 +29,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app.stop()
-})
+}, SLOW)
 
 /**
  * Opens a picker and returns the panel's own box relative to the viewport.
