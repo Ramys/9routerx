@@ -174,7 +174,11 @@ func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, 
 	for {
 		conn, connData, err := h.ChatH.GetBestConnectionWithContext(r.Context(), "nvidia", preferredConnID, excludeIDs, modelInfo.Model)
 		if err != nil || connData == nil {
-			if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+			if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
+				handlerutil.WriteJSONError(w, chat.StatusClientClosedRequest, "client closed request")
+				return
+			}
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(r.Context().Err(), context.DeadlineExceeded) {
 				handlerutil.WriteJSONError(w, http.StatusGatewayTimeout, "nvidia tts request timed out")
 				return
 			}
@@ -195,7 +199,7 @@ func (h *MediaHandler) forwardNvidiaTTS(w http.ResponseWriter, r *http.Request, 
 				clientMsg := msg
 				if !handlerutil.IsProbeContext(r.Context()) {
 					log.Warn("media", "nvidia tts terminal failure", "status", status, "error", msg)
-					if clientStatus < 500 {
+					if clientStatus != chat.StatusClientClosedRequest && clientStatus < 500 {
 						clientStatus = http.StatusBadGateway
 					}
 					clientMsg = http.StatusText(clientStatus)
@@ -265,6 +269,12 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 
 	client, clientErr := h.ChatH.GetClientForConnectionContext(ctx, connData)
 	if clientErr != nil {
+		if errors.Is(clientErr, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return http.StatusGatewayTimeout, "nvidia tts request timed out", true
+		}
+		if errors.Is(clientErr, context.Canceled) || errors.Is(ctx.Err(), context.Canceled) {
+			return chat.StatusClientClosedRequest, "client closed request", true
+		}
 		return http.StatusBadGateway, clientErr.Error(), false
 	}
 	resp, err := client.Do(req)
@@ -299,6 +309,12 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 				}
 				return resp.StatusCode, errText, true
 			}
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return http.StatusGatewayTimeout, "nvidia tts request timed out", true
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return chat.StatusClientClosedRequest, "client closed request", true
 		}
 		return resp.StatusCode, errText, false
 	}

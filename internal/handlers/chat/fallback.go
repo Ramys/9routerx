@@ -1181,17 +1181,21 @@ func (h *ChatHandler) tryForwardWithConnection(f forwardRequestParams) error {
 	// escape from the real IP while the error only shows on the next attempt.
 	httpClient, clientErr := h.getClientForConnectionContext(ctx, connData)
 	if clientErr != nil {
-		// Marshalled, not concatenated: the pool name is user-supplied and a
-		// quote in it produced a body that no longer parsed as JSON, so both
-		// the client and the diagnostics reader saw "request failed" instead
-		// of why the egress refused the request.
-		errBody, mErr := json.Marshal(map[string]any{
-			"error": map[string]string{"type": "proxy_error", "message": clientErr.Error()},
-		})
-		if mErr != nil {
-			errBody = []byte(`{"error":{"type":"proxy_error","message":"proxy pool unavailable"}}`)
+		if errors.Is(clientErr, context.Canceled) {
+			fwdErr = &upstreamError{StatusCode: StatusClientClosedRequest, Body: []byte(clientClosedBody)}
+		} else {
+			// Marshalled, not concatenated: the pool name is user-supplied and a
+			// quote in it produced a body that no longer parsed as JSON, so both
+			// the client and the diagnostics reader saw "request failed" instead
+			// of why the egress refused the request.
+			errBody, mErr := json.Marshal(map[string]any{
+				"error": map[string]string{"type": "proxy_error", "message": clientErr.Error()},
+			})
+			if mErr != nil {
+				errBody = []byte(`{"error":{"type":"proxy_error","message":"proxy pool unavailable"}}`)
+			}
+			fwdErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: errBody}
 		}
-		fwdErr = &upstreamError{StatusCode: http.StatusBadGateway, Body: errBody}
 		// Failing closed on an unusable pool is a failed upstream attempt, and
 		// upstream records it: the same condition throws out of proxyFetch.js
 		// ("Proxy required but failed"), inside executor.execute, so chatCore.js

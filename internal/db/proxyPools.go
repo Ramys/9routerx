@@ -454,12 +454,21 @@ func (r *Repo) ListProxyPools() ([]map[string]any, error) {
 // to one database: two Repos over different handles would otherwise read each
 // other's pools.
 func (r *Repo) ActivePoolIDs() []string {
+	return r.ActivePoolIDsContext(context.Background())
+}
+
+// ActivePoolIDsContext is ActivePoolIDs bound to the caller's context so a
+// cancelled request stops waiting on the candidate lookup.
+func (r *Repo) ActivePoolIDsContext(ctx context.Context) []string {
+	if err := ctx.Err(); err != nil {
+		return nil
+	}
 	// A cached-but-nil pointer means invalidated: dereferencing it would panic,
 	// so both the empty list and the miss fall through to a fresh read.
 	if cached, ok := r.activePoolIDs.Load().(*[]string); ok && cached != nil {
 		return *cached
 	}
-	ids, ok := r.queryActivePoolIDs()
+	ids, ok := r.queryActivePoolIDsContext(ctx)
 	if !ok {
 		// Jangan cache kegagalan: satu error iterasi transient tidak boleh
 		// mengunci daftar pool kosong sampai ada invalidasi.
@@ -469,18 +478,18 @@ func (r *Repo) ActivePoolIDs() []string {
 	return ids
 }
 
-// queryActivePoolIDs reads the candidate list straight from the table. The
+// queryActivePoolIDsContext reads the candidate list straight from the table. The
 // filter runs in SQL and the payload decodes into a typed struct, so a database
 // holding many pools does not pay for rows rotation can never pick.
-func (r *Repo) queryActivePoolIDs() ([]string, bool) {
+func (r *Repo) queryActivePoolIDsContext(ctx context.Context) ([]string, bool) {
 	// A pool whose last probe failed is not a rotation candidate: the dead
 	// member must be skipped so the healthy pools take over (a failed pool that
 	// is pinned by a connection is still used by that connection and reports
 	// its own error).
-	rows, err := r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 AND COALESCE(testStatus, '') <> 'failed' ORDER BY createdAt`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id, data FROM proxyPools WHERE isActive = 1 AND COALESCE(testStatus, '') <> 'failed' ORDER BY createdAt`)
 	if err != nil && strings.Contains(err.Error(), "no such column") {
 		// Legacy table without testStatus: fall back to the active filter only.
-		rows, err = r.db.QueryContext(context.Background(), `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
+		rows, err = r.db.QueryContext(ctx, `SELECT id, data FROM proxyPools WHERE isActive = 1 ORDER BY createdAt`)
 	}
 	if err != nil {
 		return nil, false

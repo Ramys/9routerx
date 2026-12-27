@@ -30,4 +30,10 @@ func TestContextBoundPoolAndAccountWritesRespectCancellation(t *testing.T) {
 	if err := repo.LockConnectionModelContext(ctx, "conn-1", "model-x", 60, 1); !errors.Is(err, context.Canceled) {
 		t.Fatalf("LockConnectionModelContext with cancelled context = %v, want context.Canceled", err)
 	}
+	if ids := repo.ActivePoolIDsContext(ctx); len(ids) != 0 {
+		t.Fatalf("ActivePoolIDsContext with cancelled context = %v, want no pools", ids)
+	}
+	if ids, ok := repo.queryActivePoolIDsContext(ctx); ok || len(ids) != 0 {
+		t.Fatalf("queryActivePoolIDsContext with cancelled context = (%v, %v), want (nil, false)", ids, ok)
+	}
 }

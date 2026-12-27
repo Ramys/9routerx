@@ -285,12 +285,15 @@ type poolAttempt struct {
 }
 
 func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
 	primary, err := t.repo.GetProxyPoolContext(req.Context(), t.poolID)
 	if err != nil || primary == nil {
 		if ctxErr := req.Context().Err(); ctxErr != nil {
-			if req.Body != nil {
-				_ = req.Body.Close()
-			}
 			return nil, ctxErr
 		}
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
@@ -318,9 +321,6 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		key := c.pool.ID + "\x00" + c.url
 		if ctxErr := req.Context().Err(); ctxErr != nil {
 			lastErr = ctxErr
-			if attempts == 0 && req.Body != nil {
-				_ = req.Body.Close()
-			}
 			return nil, false
 		}
 		if tried[key] || attempts >= maxPoolFailoverAttempts {
@@ -337,6 +337,7 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		}
 		tried[key] = true
 		attempts++
+		bodyHandedOff = true
 		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
 		resp, rerr := t.rtFor(c.pool, c.url).RoundTrip(attemptReq)
 		if rerr == nil {
@@ -369,7 +370,13 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// This is what keeps a one-to-one binding (or a rotated turn that landed
 	// on a dead pool) working: the dead egress is replaced by a healthy active
 	// pool instead of failing the request.
-	for _, id := range t.repo.ActivePoolIDs() {
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	for _, id := range t.repo.ActivePoolIDsContext(req.Context()) {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if id == primary.ID || poolHasRecentFailure(id) {
 			continue
 		}
@@ -388,6 +395,9 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 
 	// 3. Last resort: the bound pool's recently failed members (a transient
 	// blip may have healed).
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	for _, c := range primaryAttempts {
 		if !poolURLRecentlyFailed(primary.ID, c.url) {
 			continue
@@ -397,6 +407,9 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		}
 	}
 
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if strictErr != nil {
 		return nil, strictErr
 	}
