@@ -597,6 +597,8 @@ func TestCompleteBodyRejectsSemanticErrors(t *testing.T) {
 		want   bool
 	}{
 		{"json-error-envelope", false, `{"error":{"message":"boom"}}`, false},
+		{"json-error-mistyped-choices", false, `{"error":{"message":"boom"},"choices":"oops"}`, false},
+		{"json-error-mistyped-type", false, `{"type":1,"error":{"message":"boom"}}`, false},
 		{"json-error-event", false, `{"type":"error","error":{"message":"boom"}}`, false},
 		{"json-responses-failed", false, `{"type":"response.failed","response":{"status":"failed"}}`, false},
 		{"json-null-error", false, `{"error":null,"choices":[{"message":{"content":"Hi"}}]}`, true},
@@ -607,6 +609,7 @@ func TestCompleteBodyRejectsSemanticErrors(t *testing.T) {
 		{"sse-error-then-done", true, "data: {\"type\":\"error\",\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
 		{"sse-error-envelope-then-done", true, "data: {\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
 		{"sse-error-label-then-done", true, "event: error\ndata: {\"message\":\"boom\"}\n\ndata: [DONE]\n\n", false},
+		{"sse-error-mistyped-choices-then-done", true, "data: {\"error\":{\"message\":\"boom\"},\"choices\":\"oops\"}\n\ndata: [DONE]\n\n", false},
 		{"sse-failed-then-completed", true, "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n", false},
 		{"sse-text-then-done", true, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n", true},
 		{"sse-message-stop", true, "data: {\"type\":\"message_stop\"}\n\n", true},

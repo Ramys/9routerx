@@ -101,8 +101,7 @@ const (
 // eventProbe reads the fields that carry content across the three wire shapes
 // the gateway serves: Chat Completions, Claude Messages and Responses.
 type eventProbe struct {
-	Type  string          `json:"type"`
-	Error json.RawMessage `json:"error"`
+	Type string `json:"type"`
 	// OpenAI chat
 	Choices []struct {
 		Text  string `json:"text"` // legacy completions
@@ -138,16 +137,20 @@ func classifyEvent(payload []byte) eventKind {
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("[DONE]")) {
 		return evNone
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &raw); err != nil {
+		return evNone
+	}
+	if rawJSONHasValue(raw["error"]) {
+		return evError
+	}
+	var typ string
+	if err := json.Unmarshal(raw["type"], &typ); err == nil && (typ == "error" || typ == "response.failed") {
+		return evError
+	}
 	var ev eventProbe
 	if err := json.Unmarshal(trimmed, &ev); err != nil {
 		return evNone
-	}
-	switch ev.Type {
-	case "error", "response.failed":
-		return evError
-	}
-	if rawJSONHasValue(ev.Error) {
-		return evError
 	}
 
 	if len(ev.Choices) > 0 {
