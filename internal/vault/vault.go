@@ -26,6 +26,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -174,12 +175,18 @@ func (v *Vault) Open(wrappedDEK, ciphertext string) (string, error) {
 // previous slot, so a DEK wrapped under the old key stays openable. Callers
 // must re-wrap the stored DEKs separately; see Vault.Rewrap and
 // db.Repo.RewrapConnectionDEKs.
+//
+// Rotating to the key that is already current is a no-op: a retried rotation
+// must not push the still-needed old key out of the previous slot.
 func (v *Vault) Rotate(newMasterKey []byte) error {
 	if !v.Enabled() {
 		return ErrDisabled
 	}
 	if len(newMasterKey) != KeySize {
 		return fmt.Errorf("vault.Rotate: master key must be %d bytes, got %d", KeySize, len(newMasterKey))
+	}
+	if bytes.Equal(v.current, newMasterKey) {
+		return nil
 	}
 	key := make([]byte, KeySize)
 	copy(key, newMasterKey)

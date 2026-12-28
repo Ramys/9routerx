@@ -71,16 +71,21 @@ func (h *DashboardHandler) HandleRotateVault(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Rotate first: the old key moves to the previous slot, so every row stays
+	// readable under one of the two keys at every point. Rewrapping first would
+	// write rows under newKey while the vault still held only the old key, and
+	// an error or crash before the rotate would lose them for good.
+	if err := v.Rotate(newKey); err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
 	rewrapped, failures, err := h.Repo.RewrapConnectionDEKs(v, newKey)
 	if err != nil {
 		if errors.Is(err, vault.ErrDisabled) {
 			handlerutil.WriteJSONError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if err := v.Rotate(newKey); err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

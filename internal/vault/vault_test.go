@@ -179,6 +179,30 @@ func TestRotateKeepsOldCiphertextReadable(t *testing.T) {
 	}
 }
 
+// A retried rotation with the same key must not retire the old key again: the
+// handler rotates before rewrapping, so a retry after a partial pass has to
+// keep rows that still sit under the old key readable.
+func TestRotateToCurrentKeyIsNoOp(t *testing.T) {
+	v := newTestVault(t)
+	wrapped, ciphertext, err := v.Seal("secret")
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("retried Rotate: %v", err)
+	}
+	got, err := v.Open(wrapped, ciphertext)
+	if err != nil {
+		t.Fatalf("the retry retired the old key: %v", err)
+	}
+	if got != "secret" {
+		t.Fatalf("Open = %q, want secret", got)
+	}
+}
+
 func TestRewrapOnlyTouchesTheDEK(t *testing.T) {
 	v := newTestVault(t)
 	wrapped, ciphertext, err := v.Seal("secret")
