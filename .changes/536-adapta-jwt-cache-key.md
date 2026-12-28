@@ -7,4 +7,5 @@
 
 ## Verification
 - `TestAdaptaSessionJWTCacheKeysWholeToken` (fails on the truncated key),
-  `TestAdaptaSessionJWTCacheIsBounded`.
+  `TestAdaptaSessionJWTCacheIsBounded`,
+  `TestAdaptaSessionJWTCacheEvictsExpiredBelowCapacity`.

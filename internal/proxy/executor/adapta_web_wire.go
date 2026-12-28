@@ -199,15 +199,19 @@ func adaptaJWTCacheStore(key string, value adaptaJWT, now time.Time) {
 			delete(adaptaJWTs, k)
 		}
 	}
-	for len(adaptaJWTs) >= adaptaJWTCacheMax {
-		var oldestKey string
-		var oldestExpiry time.Time
-		for k, v := range adaptaJWTs {
-			if oldestKey == "" || v.expiry.Before(oldestExpiry) {
-				oldestKey, oldestExpiry = k, v.expiry
+	// Replacing an existing key adds no entry: a concurrent refresh that lost
+	// the race must not evict an unrelated client while overwriting its own slot.
+	if _, exists := adaptaJWTs[key]; !exists {
+		for len(adaptaJWTs) >= adaptaJWTCacheMax {
+			var oldestKey string
+			var oldestExpiry time.Time
+			for k, v := range adaptaJWTs {
+				if oldestKey == "" || v.expiry.Before(oldestExpiry) {
+					oldestKey, oldestExpiry = k, v.expiry
+				}
 			}
+			delete(adaptaJWTs, oldestKey)
 		}
-		delete(adaptaJWTs, oldestKey)
 	}
 	adaptaJWTs[key] = value
 }

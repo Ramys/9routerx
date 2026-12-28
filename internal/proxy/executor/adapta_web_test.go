@@ -179,8 +179,9 @@ func TestAdaptaSessionJWTCacheIsBounded(t *testing.T) {
 		adaptaJWTMu.Unlock()
 	}()
 	now := time.Now()
+	const overflow = 25
 	adaptaJWTs["expired"] = adaptaJWT{token: "old", expiry: now.Add(-time.Minute)}
-	for i := 0; i < adaptaJWTCacheMax+25; i++ {
+	for i := 0; i < adaptaJWTCacheMax+overflow; i++ {
 		adaptaJWTCacheStore(
 			"key-"+strconv.Itoa(i),
 			adaptaJWT{token: "tok", expiry: now.Add(time.Duration(i+1) * time.Minute)},
@@ -196,7 +197,40 @@ func TestAdaptaSessionJWTCacheIsBounded(t *testing.T) {
 	if _, ok := adaptaJWTs["key-0"]; ok {
 		t.Fatal("soonest-expiring entry was not evicted")
 	}
-	if _, ok := adaptaJWTs["key-"+strconv.Itoa(adaptaJWTCacheMax+24)]; !ok {
+	if _, ok := adaptaJWTs["key-"+strconv.Itoa(overflow)]; !ok {
+		t.Fatal("oldest retained entry missing from cache")
+	}
+	if _, ok := adaptaJWTs["key-"+strconv.Itoa(adaptaJWTCacheMax+overflow-1)]; !ok {
 		t.Fatal("newest entry missing from cache")
+	}
+	// Replacing an existing key in a full cache must not evict another entry.
+	oldestKept := "key-" + strconv.Itoa(overflow)
+	nextKept := "key-" + strconv.Itoa(overflow+1)
+	adaptaJWTCacheStore(oldestKept, adaptaJWT{token: "updated", expiry: now.Add(time.Hour)}, now)
+	if adaptaJWTs[oldestKept].token != "updated" {
+		t.Fatal("existing entry was not replaced")
+	}
+	if _, ok := adaptaJWTs[nextKept]; !ok || len(adaptaJWTs) != adaptaJWTCacheMax {
+		t.Fatalf("replacing an entry changed the cache size: %d", len(adaptaJWTs))
+	}
+}
+
+// Expired-entry cleanup must work on its own, without capacity eviction masking it.
+func TestAdaptaSessionJWTCacheEvictsExpiredBelowCapacity(t *testing.T) {
+	adaptaJWTMu.Lock()
+	saved := adaptaJWTs
+	adaptaJWTs = map[string]adaptaJWT{}
+	defer func() {
+		adaptaJWTs = saved
+		adaptaJWTMu.Unlock()
+	}()
+	now := time.Now()
+	adaptaJWTs["expired"] = adaptaJWT{token: "old", expiry: now.Add(-time.Minute)}
+	adaptaJWTCacheStore("live", adaptaJWT{token: "tok", expiry: now.Add(time.Hour)}, now)
+	if _, ok := adaptaJWTs["expired"]; ok {
+		t.Fatal("expired entry survived while the cache was below capacity")
+	}
+	if len(adaptaJWTs) != 1 {
+		t.Fatalf("cache size = %d, want 1", len(adaptaJWTs))
 	}
 }
