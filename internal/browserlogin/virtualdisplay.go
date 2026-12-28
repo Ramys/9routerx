@@ -72,10 +72,8 @@ type virtualDisplay struct {
 }
 
 var (
-	virtualDisplayMu     sync.Mutex
-	virtualDisplaySingle sync.Once
-	virtualDisplayErr    error
-	virtualDisplayCur    *virtualDisplay
+	virtualDisplayMu sync.Mutex
+	virtualDisplayCur *virtualDisplay
 	// virtualDisplayStarter is the seam tests stand in for; production runs
 	// startXvfbProcess.
 	virtualDisplayStarter = startXvfbProcess
@@ -151,31 +149,35 @@ func ensureVirtualDisplay(ctx context.Context) (display string, stop func(), err
 	}
 	virtualDisplayMu.Lock()
 	defer virtualDisplayMu.Unlock()
+	cur, err := acquireVirtualDisplayLocked()
+	if err != nil {
+		return "", nil, err
+	}
+	return cur.display, stopVirtualDisplay, nil
+}
+
+// acquireVirtualDisplayLocked returns the running display, starting one when
+// none is running. A stopped display is restarted: there is deliberately no
+// permanent "already tried" latch, so a transient start failure stays
+// retryable. The caller must hold virtualDisplayMu.
+func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 	if virtualDisplayCur != nil {
-		return virtualDisplayCur.display, stopVirtualDisplay, nil
+		return virtualDisplayCur, nil
 	}
-	started := false
-	virtualDisplaySingle.Do(func() {
-		cur, err2 := virtualDisplayStarter()
-		if err2 != nil {
-			virtualDisplayErr = err2
-			return
-		}
-		virtualDisplayCur = cur
-		started = true
-	})
-	if virtualDisplayCur == nil {
-		return "", nil, virtualDisplayErr
+	cur, err := virtualDisplayStarter()
+	if err != nil {
+		return nil, err
 	}
-	_ = started
-	return virtualDisplayCur.display, stopVirtualDisplay, nil
+	virtualDisplayCur = cur
+	return cur, nil
 }
 
 func stopVirtualDisplay() {
 	virtualDisplayMu.Lock()
 	defer virtualDisplayMu.Unlock()
-	if virtualDisplayCur != nil && virtualDisplayCur.cmd.Process != nil {
+	if virtualDisplayCur != nil && virtualDisplayCur.cmd != nil && virtualDisplayCur.cmd.Process != nil {
 		_ = virtualDisplayCur.cmd.Process.Kill()
+		_, _ = virtualDisplayCur.cmd.Process.Wait()
 	}
 	virtualDisplayCur = nil
 }
