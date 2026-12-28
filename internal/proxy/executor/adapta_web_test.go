@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,5 +165,38 @@ func TestForwardAdaptaWebHonorsWebExecutorGate(t *testing.T) {
 	}
 	if hits != 0 {
 		t.Fatalf("upstream touched %d times while disabled", hits)
+	}
+}
+
+// The cache is bounded and drops expired entries, so distinct client tokens
+// cannot grow it forever.
+func TestAdaptaSessionJWTCacheIsBounded(t *testing.T) {
+	adaptaJWTMu.Lock()
+	saved := adaptaJWTs
+	adaptaJWTs = map[string]adaptaJWT{}
+	defer func() {
+		adaptaJWTs = saved
+		adaptaJWTMu.Unlock()
+	}()
+	now := time.Now()
+	adaptaJWTs["expired"] = adaptaJWT{token: "old", expiry: now.Add(-time.Minute)}
+	for i := 0; i < adaptaJWTCacheMax+25; i++ {
+		adaptaJWTCacheStore(
+			"key-"+strconv.Itoa(i),
+			adaptaJWT{token: "tok", expiry: now.Add(time.Duration(i+1) * time.Minute)},
+			now,
+		)
+	}
+	if _, ok := adaptaJWTs["expired"]; ok {
+		t.Fatal("expired cache entry survived insertion")
+	}
+	if len(adaptaJWTs) != adaptaJWTCacheMax {
+		t.Fatalf("cache size = %d, want %d", len(adaptaJWTs), adaptaJWTCacheMax)
+	}
+	if _, ok := adaptaJWTs["key-0"]; ok {
+		t.Fatal("soonest-expiring entry was not evicted")
+	}
+	if _, ok := adaptaJWTs["key-"+strconv.Itoa(adaptaJWTCacheMax+24)]; !ok {
+		t.Fatal("newest entry missing from cache")
 	}
 }

@@ -130,9 +130,12 @@ func adaptaSessionJWT(ctx context.Context, req *Request) (string, error) {
 	// prefix reuse each other's session.
 	key := clientJWT
 	adaptaJWTMu.Lock()
-	if cached, ok := adaptaJWTs[key]; ok && time.Until(cached.expiry) > 30*time.Second {
-		adaptaJWTMu.Unlock()
-		return cached.token, nil
+	if cached, ok := adaptaJWTs[key]; ok {
+		if time.Until(cached.expiry) > 30*time.Second {
+			adaptaJWTMu.Unlock()
+			return cached.token, nil
+		}
+		delete(adaptaJWTs, key)
 	}
 	adaptaJWTMu.Unlock()
 
@@ -179,9 +182,34 @@ func adaptaSessionJWT(ctx context.Context, req *Request) (string, error) {
 	}
 	expiry := adaptaExpiry(parsed.JWT)
 	adaptaJWTMu.Lock()
-	adaptaJWTs[key] = adaptaJWT{token: parsed.JWT, expiry: expiry}
+	adaptaJWTCacheStore(key, adaptaJWT{token: parsed.JWT, expiry: expiry}, time.Now())
 	adaptaJWTMu.Unlock()
 	return parsed.JWT, nil
+}
+
+// adaptaJWTCacheMax bounds the session cache now that its key space is the full
+// client token. The caller holds adaptaJWTMu.
+const adaptaJWTCacheMax = 256
+
+// adaptaJWTCacheStore inserts one session after evicting expired entries and,
+// if still full, the entry that expires soonest. The caller holds adaptaJWTMu.
+func adaptaJWTCacheStore(key string, value adaptaJWT, now time.Time) {
+	for k, v := range adaptaJWTs {
+		if !v.expiry.After(now) {
+			delete(adaptaJWTs, k)
+		}
+	}
+	for len(adaptaJWTs) >= adaptaJWTCacheMax {
+		var oldestKey string
+		var oldestExpiry time.Time
+		for k, v := range adaptaJWTs {
+			if oldestKey == "" || v.expiry.Before(oldestExpiry) {
+				oldestKey, oldestExpiry = k, v.expiry
+			}
+		}
+		delete(adaptaJWTs, oldestKey)
+	}
+	adaptaJWTs[key] = value
 }
 
 func adaptaSessionID(ctx context.Context, client *http.Client, clerkURL, clientJWT string) (string, error) {
