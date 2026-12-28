@@ -266,9 +266,13 @@ func (c *Client) dispatch(line []byte) {
 		select {
 		case c.notifyCh <- n:
 		case <-c.done:
-			// The transport is shutting down and the consumer is not
-			// reading; drop the notification instead of blocking the
-			// reader forever.
+			// Done and a free queue slot can be ready together, and Go
+			// picks randomly; give delivery one last non-blocking try
+			// before dropping during shutdown.
+			select {
+			case c.notifyCh <- n:
+			default:
+			}
 		}
 		return
 	}
@@ -332,15 +336,25 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 
 	select {
 	case resp := <-ch:
-		if resp.Error != nil {
-			return nil, resp.Error
-		}
-		return resp.Result, nil
+		return rpcResponse(resp)
 	case <-c.done:
+		// A response and Done can be ready together; prefer the response.
+		select {
+		case resp := <-ch:
+			return rpcResponse(resp)
+		default:
+		}
 		return nil, c.ProcessError()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func rpcResponse(resp RPCMessage) (json.RawMessage, error) {
+	if resp.Error != nil {
+		return nil, resp.Error
+	}
+	return resp.Result, nil
 }
 
 // Respond writes a response to a server-initiated request.

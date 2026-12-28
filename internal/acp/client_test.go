@@ -56,6 +56,14 @@ func TestACPHelperProcess(t *testing.T) {
 		_ = os.Stdout.Close()
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
+	case "respond-close-stdout":
+		// Wait for the request, answer it, then close stdout but keep
+		// running: Call must prefer the buffered response over Done.
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		_, _ = os.Stdout.WriteString(`{"jsonrpc":"2.0","id":1,"result":"pong"}` + "\n")
+		_ = os.Stdout.Close()
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
 	default:
 		os.Exit(12)
 	}
@@ -115,6 +123,25 @@ func TestClientReleasesOnCleanStdoutEOF(t *testing.T) {
 	case <-c.Done():
 	case <-time.After(10 * time.Second):
 		t.Fatal("Done not closed after clean stdout EOF")
+	}
+}
+
+// A response already read from stdout must win over Done, even when both are
+// ready in Call's select.
+func TestClientCallPrefersResponseOverDone(t *testing.T) {
+	for i := 0; i < 10; i++ {
+		c, err := Start(helperCommand(t, "respond-close-stdout"))
+		if err != nil {
+			t.Fatalf("iteration %d: Start: %v", i, err)
+		}
+		res, err := c.Call(context.Background(), "ping", nil)
+		c.Close()
+		if err != nil {
+			t.Fatalf("iteration %d: Call: %v", i, err)
+		}
+		if string(res) != `"pong"` {
+			t.Fatalf("iteration %d: result = %s, want %q", i, res, "pong")
+		}
 	}
 }
 
