@@ -4,6 +4,8 @@ package auth
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -348,4 +350,24 @@ func TestTunnelLoginBlockedCanonicalHost(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A later config reload that yields no secret (for example a blanked
+// jwt-secret file) must not break sessions signed with the startup secret.
+func TestSecretKeepsLastValidValue(t *testing.T) {
+	lastKnownSecret.Store(nil)
+	t.Setenv("JWT_SECRET", "session-test-secret")
+	if got := Secret(); got != "session-test-secret" {
+		t.Fatalf("Secret() = %q, want the configured secret", got)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "jwt-secret"), []byte("  \n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("DATA_DIR", dir)
+	if got := Secret(); got != "session-test-secret" {
+		t.Fatalf("Secret() = %q after the secret disappeared; want the last valid secret", got)
+	}
+	lastKnownSecret.Store(nil)
 }

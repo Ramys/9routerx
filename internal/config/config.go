@@ -512,34 +512,52 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	}
 	generated := hex.EncodeToString(bytes)
 
-	// O_EXCL makes creation the arbitration point: when two processes boot at
-	// once, one writes the key and the other adopts the same committed key
-	// instead of signing with a key the file does not hold.
-	f, err := os.OpenFile(secretFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, constants.FilePermKey)
+	// Write to a private temp file, sync it, then publish it with a hard link.
+	// link is atomic and refuses an existing target, so a concurrent boot either
+	// adopts the fully written key or fails closed: it can never read a partial
+	// file or sign with a key the final path does not hold.
+	tmp, err := os.CreateTemp(dataDir, ".jwt-secret-*")
 	if err != nil {
+		log.Error("config", "create JWT secret failed; refusing to use an unpersisted key", "dir", dataDir, "error", err)
+		return ""
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.WriteString(generated); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "write JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "sync JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Close(); err != nil {
+		log.Error("config", "close JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := os.Link(tmpName, secretFile); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			if data, readErr := os.ReadFile(secretFile); readErr == nil && strings.TrimSpace(string(data)) != "" {
 				return string(data)
 			}
 		}
-		log.Error("config", "create JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		log.Error("config", "publish JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
 		return ""
 	}
-	if _, err := f.WriteString(generated); err != nil {
-		_ = f.Close()
-		_ = os.Remove(secretFile)
-		log.Error("config", "write JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
-		return ""
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(secretFile)
-		log.Error("config", "sync JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
-		return ""
-	}
-	if err := f.Close(); err != nil {
-		log.Error("config", "close JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
-		return ""
+	// The file fsync above does not persist the new directory entry. Windows
+	// cannot sync a directory handle; a lost entry only means the next boot
+	// generates a different key (existing sessions expire), not a bad key.
+	if runtime.GOOS != "windows" {
+		if dir, err := os.Open(dataDir); err != nil {
+			log.Warn("config", "open data dir to sync JWT secret failed", "dir", dataDir, "error", err)
+		} else {
+			if err := dir.Sync(); err != nil {
+				log.Warn("config", "sync data dir for JWT secret failed", "dir", dataDir, "error", err)
+			}
+			_ = dir.Close()
+		}
 	}
 	return generated
 }

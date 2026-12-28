@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -110,5 +111,31 @@ func TestLoadJWTSecret_ReusesFileVerbatim(t *testing.T) {
 	}
 	if got := loadJWTSecret(nil, dir); got != pinned {
 		t.Fatalf("file secret identity changed: got %q, want %q", got, pinned)
+	}
+}
+
+// Concurrent first boots must agree on one key: the loser of the publish race
+// adopts the committed file instead of signing with its own unpersisted key.
+func TestLoadJWTSecret_ConcurrentBootsAgree(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	dir := t.TempDir()
+	const n = 8
+	results := make([]string, n)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			results[i] = loadJWTSecret(nil, dir)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i, got := range results {
+		if got == "" || got != results[0] {
+			t.Fatalf("boot %d got %q, want the same non-empty key as boot 0 (%q)", i, got, results[0])
+		}
 	}
 }
