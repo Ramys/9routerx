@@ -67,6 +67,34 @@ func TestIsRateLimitStatus(t *testing.T) {
 	}
 }
 
+func TestBreakerSuccessResetsFailureStreak(t *testing.T) {
+	ResetAllBreakers()
+	b := BreakerFor("test-success-reset", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+
+	for range 4 {
+		b.RecordFailure()
+	}
+	if got := b.State(); got != StateDegraded {
+		t.Fatalf("after 4/5 failures state = %s, want DEGRADED", got)
+	}
+	b.RecordSuccess()
+	if got := b.failureCount; got != 0 {
+		t.Fatalf("failureCount after success = %d, want 0", got)
+	}
+	// One failure after a success must not open the breaker: the threshold is
+	// a consecutive-failure streak, not a lifetime count.
+	b.RecordFailure()
+	if got := b.State(); got == StateOpen {
+		t.Fatalf("breaker opened after one failure following a success (state = %s)", got)
+	}
+	for range 4 {
+		b.RecordFailure()
+	}
+	if got := b.State(); got != StateOpen {
+		t.Fatalf("state after 5 consecutive failures = %s, want OPEN", got)
+	}
+}
+
 func TestBreakerOpensAfterThreshold(t *testing.T) {
 	ResetAllBreakers()
 	b := BreakerFor("test-open", BreakerOptions{FailureThreshold: 3, ResetTimeout: time.Second})

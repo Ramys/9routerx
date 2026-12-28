@@ -180,12 +180,21 @@ func (b *Breaker) RecordSuccess() {
 	defer b.mu.Unlock()
 	b.successCount++
 	switch b.state {
+	case StateOpen:
+		// A straggler admitted before the breaker opened must not alter its
+		// state or failure streak; recovery goes through the probe.
+		return
 	case StateHalfOpen:
 		b.transition(StateClosed)
 	case StateDegraded:
+		// A success breaks the failure streak, so the next OPEN still needs a
+		// full FailureThreshold of consecutive failures.
+		b.failureCount = 0
 		if b.successCount >= b.opts.FailureThreshold {
 			b.transition(StateClosed)
 		}
+	case StateClosed:
+		b.failureCount = 0
 	}
 }
 
