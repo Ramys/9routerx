@@ -436,6 +436,7 @@
    it also wins on <html> itself. */
 .glyph-light {
   color-scheme: light;
+  color: var(--app-text-main);
   --9x-bg: #f6f6f3;
   --9x-ink: #16181d;
   --9x-btn: #eceef2;
@@ -486,6 +487,42 @@
   --app-warning: #84560c;
   --app-info: #2f5bd3;
   --app-modal-scrim: rgba(22, 24, 29, 0.35);
+
+  /* Alias tokens are computed where they are declared, so a `.glyph-light`
+     descendant of `.dark` must redeclare them: overriding only the tokens they
+     point at would leave the inherited dark computed values in place. */
+  --9x-field-line: var(--app-text-muted);
+  --background: var(--9x-bg);
+  --foreground: var(--9x-ink);
+  --card: var(--app-surface);
+  --card-foreground: var(--9x-ink);
+  --popover: var(--9x-glass-strong);
+  --popover-foreground: var(--9x-ink);
+  --primary: var(--9x-accent);
+  --primary-foreground: var(--9x-accent-ink);
+  --secondary: var(--9x-btn);
+  --secondary-foreground: var(--9x-btn-ink);
+  --muted: var(--app-surface-2);
+  --muted-foreground: var(--app-text-muted);
+  --accent: var(--9x-btn-hover);
+  --accent-foreground: var(--9x-ink);
+  --destructive: var(--9x-err);
+  --border: var(--9x-line);
+  --input: var(--9x-line);
+  --ring: var(--9x-accent);
+  --chart-1: var(--9x-chart-1);
+  --chart-2: var(--9x-chart-2);
+  --chart-3: var(--9x-chart-3);
+  --chart-4: var(--9x-chart-4);
+  --chart-5: var(--9x-chart-5);
+  --sidebar: var(--app-sidebar);
+  --sidebar-foreground: var(--9x-ink);
+  --sidebar-primary: var(--9x-accent);
+  --sidebar-primary-foreground: var(--9x-accent-ink);
+  --sidebar-accent: var(--9x-btn-hover);
+  --sidebar-accent-foreground: var(--9x-ink);
+  --sidebar-border: var(--9x-line);
+  --sidebar-ring: var(--9x-accent);
 
   --9x-chart-1: #2f5bd3;
   --9x-chart-2: #256743;

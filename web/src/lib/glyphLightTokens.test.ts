@@ -4,39 +4,80 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const TOKENS = fileURLToPath(new URL('../index.css', import.meta.url))
-const css = readFileSync(TOKENS, 'utf8')
+const css = readFileSync(TOKENS, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 
-/** First top-level block for `selector`, with its balanced closing brace. */
-function block(selector: string): string {
-  const start = css.indexOf(`${selector} {`)
-  if (start < 0) throw new Error(`missing ${selector} block in index.css`)
-  let depth = 0
-  for (let i = css.indexOf('{', start); i < css.length; i++) {
-    if (css[i] === '{') depth++
-    else if (css[i] === '}' && --depth === 0) return css.slice(start, i + 1)
+/** Every top-level block for `selector`, with its balanced closing brace. */
+function blocks(selector: string): string[] {
+  const found: string[] = []
+  const re = new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{`, 'gm')
+  for (const match of css.matchAll(re)) {
+    const start = match.index ?? 0
+    let depth = 0
+    for (let i = css.indexOf('{', start); i < css.length; i++) {
+      if (css[i] === '{') depth++
+      else if (css[i] === '}' && --depth === 0) {
+        found.push(css.slice(start, i + 1))
+        break
+      }
+    }
   }
-  throw new Error(`unclosed ${selector} block in index.css`)
+  return found
 }
 
-function customProperties(source: string): Set<string> {
-  return new Set(source.match(/--[\w-]+(?=\s*:)/g) ?? [])
+function declarations(source: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const [, name, value] of source.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    out.set(name, value.replace(/\s+/g, ' ').trim())
+  }
+  return out
 }
 
-// `.glyph-light` is an island that can sit inside `.dark`, so every themed
-// token `.dark` rebinds must also be rebound there; otherwise body text,
-// shadcn card/sidebar surfaces, topology FX and chart series keep dark values.
+/** Declarations merged across every block for `selector` (last one wins). */
+function merged(selector: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const source of blocks(selector)) {
+    for (const [name, value] of declarations(source)) out.set(name, value)
+  }
+  return out
+}
+
 describe('glyph-light island tokens', () => {
-  const dark = customProperties(block('.dark'))
-  const light = customProperties(block('.glyph-light'))
-  const themed = [...dark].filter(
+  // `.glyph-light` is an island that can sit inside `.dark`: every themed token
+  // `.dark` rebinds must be rebound to the light value there too, and alias
+  // tokens (declared as var(...)) must be redeclared because they are computed
+  // where they are declared, not where they are used.
+  const dark = merged('.dark')
+  const root = merged(':root')
+  const light = merged('.glyph-light')
+  const themed = [...dark.keys()].filter(
     (token) => token.startsWith('--app-') || token.startsWith('--topo-') || token.startsWith('--9x-chart-'),
   )
+  const aliases = [...dark].filter(([, value]) => value.startsWith('var(')).map(([token]) => token)
 
-  it('has a non-empty themed token set to compare', () => {
+  it('has themed tokens and aliases to compare', () => {
     expect(themed.length).toBeGreaterThan(0)
+    expect(aliases.length).toBeGreaterThan(0)
   })
 
   it('rebinds every themed token that .dark rebinds', () => {
     expect(themed.filter((token) => !light.has(token))).toEqual([])
+  })
+
+  it('uses the light :root value for every themed token', () => {
+    const mismatched = themed
+      .filter((token) => light.has(token) && light.get(token) !== root.get(token))
+      .map((token) => `${token}: ${light.get(token)} !== ${root.get(token)}`)
+    expect(mismatched).toEqual([])
+  })
+
+  it('redeclares every var() alias with the light :root value', () => {
+    const missingOrWrong = aliases
+      .filter((token) => light.get(token) !== root.get(token))
+      .map((token) => `${token}: ${light.get(token) ?? 'missing'} !== ${root.get(token)}`)
+    expect(missingOrWrong).toEqual([])
+  })
+
+  it('sets its own text color so inherited body text does not stay dark', () => {
+    expect(blocks('.glyph-light').join('\n')).toMatch(/\bcolor:\s*var\(--app-text-main\)/)
   })
 })
