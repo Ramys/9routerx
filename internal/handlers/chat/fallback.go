@@ -507,6 +507,14 @@ func (h *ChatHandler) handleAccountFallback(
 				if lockErr := h.Repo.LockConnectionRateLimit(connObj.ID, until, classification.NewBackoffLevel, ue.StatusCode, errorText); lockErr != nil {
 					log.Warn("fallback", "rate limit lock failed", "conn", connObj.ID, "error", lockErr)
 				}
+				// A 429 on an account-scoped attempt means the credential's
+				// quota is exhausted. Disable the row so later requests stop
+				// selecting it; the operator re-enables it after the reset.
+				if ue.StatusCode == http.StatusTooManyRequests {
+					if disableErr := h.Repo.SetConnectionStatus(connObj.ID, false); disableErr != nil {
+						log.Warn("fallback", "disable quota-exhausted connection failed", "conn", connObj.ID, "error", disableErr)
+					}
+				}
 				h.autoPruneConnection(connObj.ID, ue, errorText)
 				h.getSessionAffinity().EvictConnection(connObj.ID)
 			}

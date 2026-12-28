@@ -98,6 +98,10 @@ type probeOutcome struct {
 	message   string
 	refreshed bool
 	tokens    *oauth.TokenResult
+	// status is the upstream HTTP status when the probe received one. It lets
+	// persistProbeResult distinguish a quota 429 from an auth failure without
+	// parsing provider-specific error prose.
+	status int
 }
 
 // connectionProbeDo performs the outbound request of a connection test.
@@ -573,8 +577,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 		if err != nil {
 			return probeOutcome{message: err.Error()}
 		}
+		if status == http.StatusTooManyRequests {
+			return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+		}
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return probeOutcome{message: "Invalid API key or base URL"}
+			return probeOutcome{status: status, message: "Invalid API key or base URL"}
 		}
 		return probeOutcome{valid: true}
 	}
@@ -598,8 +605,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 		if err != nil {
 			return probeOutcome{message: err.Error()}
 		}
+		if status == http.StatusTooManyRequests {
+			return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+		}
 		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return probeOutcome{message: "Invalid API key or base URL"}
+			return probeOutcome{status: status, message: "Invalid API key or base URL"}
 		}
 		return probeOutcome{valid: true}
 	}
@@ -609,8 +619,11 @@ func (h *DashboardHandler) probeCompatibleConnection(ctx context.Context, conn *
 	if err != nil {
 		return probeOutcome{message: err.Error()}
 	}
+	if status == http.StatusTooManyRequests {
+		return probeOutcome{status: status, message: "Quota Exhausted (429)"}
+	}
 	if status < 200 || status >= 300 {
-		return probeOutcome{message: "Invalid API key or base URL"}
+		return probeOutcome{status: status, message: "Invalid API key or base URL"}
 	}
 	return probeOutcome{valid: true}
 }
@@ -1062,6 +1075,9 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 		raw["testStatus"] = "error"
 		raw["lastError"] = out.message
 		raw["lastErrorAt"] = time.Now().UTC().Format(time.RFC3339)
+		if out.status > 0 {
+			raw["errorCode"] = out.status
+		}
 	}
 
 	if out.refreshed && out.tokens != nil {
@@ -1091,4 +1107,10 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 		return
 	}
 	_ = h.Repo.UpdateConnectionData(conn.ID, string(encoded))
+	// A 429 is a quota verdict on the credential, not a transient transport
+	// blip: disable the row so the selector stops spending requests on it.
+	// The operator re-enables it after the quota resets.
+	if !out.valid && out.status == http.StatusTooManyRequests {
+		_ = h.Repo.SetConnectionStatus(conn.ID, false)
+	}
 }
