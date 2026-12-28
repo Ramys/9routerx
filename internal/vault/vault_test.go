@@ -293,3 +293,54 @@ func TestOpenRejectsMalformedBase64(t *testing.T) {
 		t.Error("Open accepted a ciphertext that is not base64")
 	}
 }
+
+// A distinct rotation must not discard the previous key while rows may still
+// need it. Retiring it is an explicit step after a complete rewrap.
+func TestRotateRefusesToDiscardPreviousKey(t *testing.T) {
+	v := newTestVault(t)
+	if err := v.Rotate(testKey(2)); err != nil {
+		t.Fatalf("first Rotate: %v", err)
+	}
+	if err := v.Rotate(testKey(3)); !errors.Is(err, ErrPreviousKeyPending) {
+		t.Fatalf("second Rotate = %v, want ErrPreviousKeyPending", err)
+	}
+	if !v.HasPrevious() {
+		t.Fatal("a refused rotation dropped the previous key")
+	}
+	v.DropPrevious()
+	if v.HasPrevious() {
+		t.Fatal("DropPrevious left a previous key")
+	}
+	if err := v.Rotate(testKey(3)); err != nil {
+		t.Fatalf("Rotate after DropPrevious: %v", err)
+	}
+}
+
+// Rotating while other goroutines seal and open must not race on the key slots.
+func TestVaultConcurrentUseDuringRotate(t *testing.T) {
+	v := newTestVault(t)
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if wrapped, ciphertext, err := v.Seal("payload"); err == nil {
+				_, _ = v.Open(wrapped, ciphertext)
+			}
+			_ = v.Enabled()
+		}
+	}()
+	for i := 0; i < 50; i++ {
+		if err := v.Rotate(testKey(byte(2 + i%5))); err != nil && !errors.Is(err, ErrPreviousKeyPending) {
+			t.Fatalf("Rotate: %v", err)
+		}
+		v.DropPrevious()
+	}
+	close(stop)
+	<-done
+}

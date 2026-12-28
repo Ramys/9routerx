@@ -242,7 +242,7 @@
       rotateKey = ''
       isRotateConfirmOpen = false
       if (res.failures?.length) {
-        error = `${res.rewrapped} re-wrapped, ${res.failures.length} failed: ${res.failures.join(', ')}`
+        error = `${res.rewrapped} re-wrapped, ${res.failures.length} failed: ${res.failures.join(', ')}. The new master key is already active: persist it as ROUTER_MASTER_KEY before restarting.`
       } else {
         notice = `${res.rewrapped} data key(s) re-wrapped under the new master key`
       }
