@@ -225,15 +225,23 @@ func geminiWebSessionFor(req *Request) *geminiWebSession {
 	}
 	stealth, err := newGeminiWebStealthClient(req.Client, endpoints.origin, credential)
 	if err != nil {
-		// The client is built per session and can only fail on a bad option, so a
-		// failure here is a programming error rather than an upstream problem.
-		// Falling back to no client at all would turn it into a nil dereference on
-		// the next call, which is worse than reporting it now.
+		// A half-built session is not cached: the next turn retries the build,
+		// and do() reports the missing client instead of dereferencing nil.
 		log.Error("gemini-web", "could not build TLS client", "error", err)
+		return &geminiWebSession{endpoints: endpoints, cookie: credential}
 	}
 	session := &geminiWebSession{endpoints: endpoints, stealth: stealth, cookie: credential}
 	geminiWebSessions[key] = session
 	return session
+}
+
+// doStealth issues one request through the session's stealth stack, or reports
+// the client as unavailable when it could not be built.
+func (s *geminiWebSession) doStealth(request *fhttp.Request) (*fhttp.Response, error) {
+	if s.stealth == nil {
+		return nil, fmt.Errorf("gemini-web: TLS client unavailable")
+	}
+	return s.stealth.do(request)
 }
 
 // geminiWebEvictSession drops the session a credential owns.
@@ -301,7 +309,7 @@ func (s *geminiWebSession) refreshTokens(ctx context.Context) (geminiWebTokens, 
 	}
 	geminiWebSetOrdered(request.Header, geminiWebNavigationOrder,
 		geminiWebNavigationValues(s.endpoints.origin, s.cookie))
-	response, err := s.stealth.do(request)
+	response, err := s.doStealth(request)
 	if err != nil {
 		return geminiWebTokens{}, fmt.Errorf("gemini-web: fetch %s: %w", s.endpoints.app, err)
 	}
@@ -364,7 +372,7 @@ func (s *geminiWebSession) do(ctx context.Context, method, target string, body i
 	// would send the name twice — see geminiWebStealthClient.do.
 	geminiWebSetOrdered(request.Header, geminiWebCORSOrder, values)
 	request.Header[fhttp.PHeaderOrderKey] = geminiWebPseudoHeaderOrder
-	return s.stealth.do(request)
+	return s.doStealth(request)
 }
 
 // shareCredentialTo copies the session's cookies to the host a request is

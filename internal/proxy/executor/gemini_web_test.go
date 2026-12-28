@@ -1435,3 +1435,15 @@ func TestGeminiWebArgonCarriesItsThinkingLevel(t *testing.T) {
 		})
 	}
 }
+
+// A session whose TLS client could not be built must report that instead of
+// dereferencing nil.
+func TestGeminiWebSessionWithoutStealthReportsError(t *testing.T) {
+	request, err := fhttp.NewRequest(http.MethodGet, "https://example.com/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&geminiWebSession{}).doStealth(request); err == nil {
+		t.Fatal("do() with no stealth client returned no error")
+	}
+}
