@@ -57,3 +57,37 @@ func TestAcquireVirtualDisplayRestartsAfterStopAndError(t *testing.T) {
 	}
 	stopVirtualDisplay()
 }
+
+// If Xvfb exits while its handle is still cached, the next acquire must not
+// reuse the dead display: it drops it and starts a fresh one.
+func TestAcquireVirtualDisplayRestartsAfterExit(t *testing.T) {
+	calls := 0
+	oldStarter, oldCur := virtualDisplayStarter, virtualDisplayCur
+	t.Cleanup(func() {
+		virtualDisplayStarter, virtualDisplayCur = oldStarter, oldCur
+	})
+	virtualDisplayStarter = func() (*virtualDisplay, error) {
+		calls++
+		return &virtualDisplay{display: ":99", done: make(chan struct{})}, nil
+	}
+
+	virtualDisplayMu.Lock()
+	virtualDisplayCur = nil
+	first, err := acquireVirtualDisplayLocked()
+	virtualDisplayMu.Unlock()
+	if err != nil || first == nil {
+		t.Fatalf("first acquire = %v, %v", first, err)
+	}
+
+	// Xvfb dies on its own; the cached handle is stale.
+	close(first.done)
+
+	virtualDisplayMu.Lock()
+	second, err := acquireVirtualDisplayLocked()
+	virtualDisplayMu.Unlock()
+	if err != nil || second == first || second.display != ":99" || calls != 2 {
+		t.Fatalf("after exit: acquire = %v, %v, calls = %d; want a fresh start", second, err, calls)
+	}
+	close(second.done)
+	stopVirtualDisplay()
+}

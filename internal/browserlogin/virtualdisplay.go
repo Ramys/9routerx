@@ -69,6 +69,25 @@ func isDigits(s string) bool {
 type virtualDisplay struct {
 	cmd     *exec.Cmd
 	display string
+	// done is closed once the Xvfb process has exited and been reaped.
+	done chan struct{}
+}
+
+// running reports whether the Xvfb process started for this display is still
+// alive. A display built without a done channel (unit tests) is assumed alive.
+func (d *virtualDisplay) running() bool {
+	if d == nil {
+		return false
+	}
+	if d.done == nil {
+		return true
+	}
+	select {
+	case <-d.done:
+		return false
+	default:
+		return true
+	}
 }
 
 var (
@@ -124,7 +143,12 @@ func startXvfbProcess() (*virtualDisplay, error) {
 
 	select {
 	case display := <-displayCh:
-		return &virtualDisplay{cmd: cmd, display: display}, nil
+		done := make(chan struct{})
+		go func() {
+			_ = cmd.Wait()
+			close(done)
+		}()
+		return &virtualDisplay{cmd: cmd, display: display, done: done}, nil
 	case err := <-errCh:
 		_ = cmd.Process.Kill()
 		_, _ = cmd.Process.Wait()
@@ -162,7 +186,11 @@ func ensureVirtualDisplay(ctx context.Context) (display string, stop func(), err
 // retryable. The caller must hold virtualDisplayMu.
 func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 	if virtualDisplayCur != nil {
-		return virtualDisplayCur, nil
+		if virtualDisplayCur.running() {
+			return virtualDisplayCur, nil
+		}
+		// Xvfb exited on its own: drop the stale handle and start a new one.
+		virtualDisplayCur = nil
 	}
 	cur, err := virtualDisplayStarter()
 	if err != nil {
@@ -175,9 +203,18 @@ func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 func stopVirtualDisplay() {
 	virtualDisplayMu.Lock()
 	defer virtualDisplayMu.Unlock()
-	if virtualDisplayCur != nil && virtualDisplayCur.cmd != nil && virtualDisplayCur.cmd.Process != nil {
-		_ = virtualDisplayCur.cmd.Process.Kill()
-		_, _ = virtualDisplayCur.cmd.Process.Wait()
+	cur := virtualDisplayCur
+	if cur == nil {
+		return
+	}
+	if cur.cmd != nil && cur.cmd.Process != nil {
+		_ = cur.cmd.Process.Kill()
+	}
+	if cur.done != nil {
+		select {
+		case <-cur.done:
+		case <-time.After(time.Second):
+		}
 	}
 	virtualDisplayCur = nil
 }
