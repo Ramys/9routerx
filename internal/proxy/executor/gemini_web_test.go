@@ -18,6 +18,7 @@ import (
 	json "encoding/json/v2"
 
 	fhttp "github.com/bogdanfinn/fhttp"
+	tls_client "github.com/bogdanfinn/tls-client"
 
 	"github.com/yanstd888/9routerx/internal/providers"
 )
@@ -574,7 +575,7 @@ func TestGeminiWebUsesChromePseudoHeaderOrder(t *testing.T) {
 // TestGeminiWebUsesTheStealthTLSStack proves the provider dials with the uTLS
 // client rather than net/http, which is the whole point of the dependency.
 func TestGeminiWebUsesTheStealthTLSStack(t *testing.T) {
-	client, err := newGeminiWebStealthClient(nil, geminiWebOrigin, "")
+	client, err := newGeminiWebStealthClient(nil, geminiWebOrigin, "", tls_client.NewCookieJar())
 	if err != nil {
 		t.Fatalf("newGeminiWebStealthClient() error = %v", err)
 	}
@@ -1476,4 +1477,56 @@ func TestGeminiWebSessionsAreScopedByEgress(t *testing.T) {
 	if again := geminiWebSessionFor(proxied); again != proxiedSession {
 		t.Fatal("the same proxy assignment did not reuse its session")
 	}
+}
+
+// geminiWebPoolStubTransport is the shape a rotating pool hands the executor.
+type geminiWebPoolStubTransport struct{}
+
+func (geminiWebPoolStubTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, nil }
+
+func (geminiWebPoolStubTransport) Proxy(*http.Request) (*url.URL, error) {
+	return url.Parse("http://pool.example:8080")
+}
+
+func TestGeminiWebRefusesARotatingPoolClient(t *testing.T) {
+	if _, ok := geminiWebEgress(&http.Client{Transport: geminiWebPoolStubTransport{}}); ok {
+		t.Fatal("a rotating pool has no single egress a cached TLS stack could honor")
+	}
+}
+
+// The TLS stacks are per egress, but the cookies are one state: a timestamp the
+// site rotated in the proxied session must be visible to the direct one.
+func TestGeminiWebSessionsShareCookiesAcrossEgress(t *testing.T) {
+	credential := "SID=shared-jar-test"
+	defer geminiWebEvictSession(credential)
+
+	proxyURL, err := url.Parse("http://proxy.example:8080")
+	if err != nil {
+		t.Fatalf("parse proxy url: %v", err)
+	}
+	proxied := geminiWebSessionFor(&Request{
+		APIKey: credential,
+		Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}},
+	})
+	direct := geminiWebSessionFor(&Request{APIKey: credential, Client: &http.Client{}})
+	if proxied == direct {
+		t.Fatal("different egress assignments shared one TLS stack")
+	}
+
+	site, err := url.Parse(geminiWebOrigin)
+	if err != nil {
+		t.Fatalf("parse origin: %v", err)
+	}
+	proxied.stealth.client.SetCookies(site, []*fhttp.Cookie{{
+		Name: "__Secure-1PSIDTS", Value: "rotated", Path: "/",
+	}})
+	for _, cookie := range direct.stealth.client.GetCookies(site) {
+		if cookie.Name == "__Secure-1PSIDTS" {
+			if cookie.Value != "rotated" {
+				t.Fatalf("direct session saw %q, want the rotated timestamp", cookie.Value)
+			}
+			return
+		}
+	}
+	t.Fatal("direct session did not share the rotated cookie")
 }
