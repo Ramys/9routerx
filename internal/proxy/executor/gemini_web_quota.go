@@ -386,7 +386,9 @@ func geminiWebNormalizeTimestamp(value string) string {
 func geminiWebSessionForCredential(credential string) *geminiWebSession {
 	credential = strings.TrimSpace(credential)
 	endpoints := geminiWebEndpointsFor(nil)
-	key := credential + "\x00" + endpoints.origin
+	// This path has no request, so it can only build a direct client. Keep it
+	// out of any proxied chat session's slot.
+	key := geminiWebSessionKey(credential, endpoints.origin, "")
 	geminiWebSessionMu.Lock()
 	defer geminiWebSessionMu.Unlock()
 	if session, ok := geminiWebSessions[key]; ok {

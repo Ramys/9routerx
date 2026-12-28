@@ -1447,3 +1447,33 @@ func TestGeminiWebSessionWithoutStealthReportsError(t *testing.T) {
 		t.Fatal("do() with no stealth client returned no error")
 	}
 }
+
+// A credential used both by a proxied chat turn and by the direct quota path
+// must not share one cached TLS stack: whichever built first would decide the
+// other's egress.
+func TestGeminiWebSessionsAreScopedByEgress(t *testing.T) {
+	credential := "SID=egress-scope-test"
+	defer geminiWebEvictSession(credential)
+
+	proxyURL, err := url.Parse("http://proxy.example:8080")
+	if err != nil {
+		t.Fatalf("parse proxy url: %v", err)
+	}
+	proxied := &Request{
+		APIKey: credential,
+		Client: &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}},
+	}
+	direct := &Request{APIKey: credential, Client: &http.Client{}}
+
+	proxiedSession := geminiWebSessionFor(proxied)
+	directSession := geminiWebSessionFor(direct)
+	if proxiedSession == directSession {
+		t.Fatal("a proxied and a direct caller shared one gemini-web session")
+	}
+	if quotaSession := geminiWebSessionForCredential(credential); quotaSession != directSession {
+		t.Fatal("the direct quota path did not reuse the direct session")
+	}
+	if again := geminiWebSessionFor(proxied); again != proxiedSession {
+		t.Fatal("the same proxy assignment did not reuse its session")
+	}
+}

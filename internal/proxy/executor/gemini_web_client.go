@@ -214,10 +214,20 @@ type geminiWebSession struct {
 // Sessions are keyed by credential so one connection's cookies can never be
 // presented for another's turn. The anonymous credential is its own key, which
 // is also what makes an unconfigured connection work.
+// geminiWebSessionKey scopes a session to its credential, origin and egress.
+//
+// The session caches the TLS stack that dials the site, so two callers that
+// share a credential but not a proxy assignment must never share it: the
+// dashboard quota path builds a direct session, and a chat turn on a proxy
+// pool must not adopt that egress just because the credential matches.
+func geminiWebSessionKey(credential, origin, proxyURL string) string {
+	return credential + "\x00" + origin + "\x00" + proxyURL
+}
+
 func geminiWebSessionFor(req *Request) *geminiWebSession {
 	credential := geminiWebCookieHeader(req)
 	endpoints := geminiWebEndpointsFor(req.Config)
-	key := credential + "\x00" + endpoints.origin
+	key := geminiWebSessionKey(credential, endpoints.origin, geminiWebProxyFrom(req.Client))
 	geminiWebSessionMu.Lock()
 	defer geminiWebSessionMu.Unlock()
 	if session, ok := geminiWebSessions[key]; ok {
