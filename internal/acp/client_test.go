@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -48,6 +49,12 @@ func TestACPHelperProcess(t *testing.T) {
 		os.Exit(0)
 	case "block":
 		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
+	case "close-stdout":
+		// Close stdout but keep running: the client must release callers on
+		// clean EOF instead of waiting for this process to exit.
+		_ = os.Stdout.Close()
+		time.Sleep(30 * time.Second)
 		os.Exit(0)
 	default:
 		os.Exit(12)
@@ -93,6 +100,73 @@ func TestClientKeepsFinalOutputBeforeDone(t *testing.T) {
 			t.Fatalf("iteration %d: stderr tail = %q", i, tail)
 		}
 		c.Close()
+	}
+}
+
+// Stdout EOF is transport termination even when the child keeps running;
+// callers must not wait for process exit.
+func TestClientReleasesOnCleanStdoutEOF(t *testing.T) {
+	c, err := Start(helperCommand(t, "close-stdout"))
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer c.Close()
+	select {
+	case <-c.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("Done not closed after clean stdout EOF")
+	}
+}
+
+// blockingReadCloser blocks in Read until Close, like a pipe whose write end
+// is still held by a descendant.
+type blockingReadCloser struct {
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (b *blockingReadCloser) Read([]byte) (int, error) {
+	<-b.closed
+	return 0, io.EOF
+}
+
+func (b *blockingReadCloser) Close() error {
+	b.once.Do(func() { close(b.closed) })
+	return nil
+}
+
+// A descendant can keep the pipe write ends open after the child exits;
+// drainReaders must not wait forever.
+func TestDrainReadersBoundsBlockedOutput(t *testing.T) {
+	out := &blockingReadCloser{closed: make(chan struct{})}
+	errOut := &blockingReadCloser{closed: make(chan struct{})}
+	c := &Client{
+		stdout:       out,
+		stderr:       errOut,
+		done:         make(chan struct{}),
+		drainTimeout: 20 * time.Millisecond,
+	}
+	c.readers.Add(2)
+	go func() {
+		defer c.readers.Done()
+		_, _ = c.stdout.Read(make([]byte, 1))
+	}()
+	go func() {
+		defer c.readers.Done()
+		_, _ = c.stderr.Read(make([]byte, 1))
+	}()
+
+	start := time.Now()
+	c.drainReaders()
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("drainReaders took %s, want bounded by drainTimeout", elapsed)
+	}
+	for name, closer := range map[string]*blockingReadCloser{"stdout": out, "stderr": errOut} {
+		select {
+		case <-closer.closed:
+		default:
+			t.Fatalf("%s read end not closed", name)
+		}
 	}
 }
 

@@ -18,9 +18,15 @@ import (
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const maxLineBytes = 16 << 20
+
+// defaultOutputDrainTimeout bounds how long waitLoop waits for the stdout and
+// stderr readers after the child exits. A descendant can keep the pipe write
+// ends open, so an unbounded wait would keep Done open forever.
+const defaultOutputDrainTimeout = 5 * time.Second
 
 // RPCMessage is the envelope exchanged with an ACP subprocess.
 type RPCMessage struct {
@@ -77,6 +83,8 @@ type Client struct {
 	waitDone chan struct{}
 	readers  sync.WaitGroup
 
+	drainTimeout time.Duration
+
 	handlerMu sync.RWMutex
 	handler   RequestHandler
 
@@ -130,6 +138,8 @@ func Start(cmd *exec.Cmd) (*Client, error) {
 		notifyCh: make(chan Notification, 256),
 		done:     make(chan struct{}),
 		waitDone: make(chan struct{}),
+
+		drainTimeout: defaultOutputDrainTimeout,
 	}
 	c.readers.Add(2)
 	go c.readLoop()
@@ -181,14 +191,37 @@ func (c *Client) waitLoop() {
 	c.errMu.Lock()
 	c.exitErr = err
 	c.errMu.Unlock()
-	close(c.waitDone)
 	// cmd.Wait releases the descriptors exec created, so the stdout reader
 	// and the stderr drainer must have seen EOF first or the process's final
 	// output is dropped. The pipes belong to the client (see Start), so Wait
-	// cannot close them here; readers reach EOF once the process is gone,
-	// and a canceled context or Close kills the process to unblock them.
-	c.readers.Wait()
+	// cannot close them here; readers reach EOF once the process is gone.
+	// A descendant can inherit the write ends and outlive the child, so the
+	// drain is bounded and the client-owned read ends are closed on timeout.
+	c.drainReaders()
 	c.closeDone()
+	close(c.waitDone)
+}
+
+// drainReaders waits for the stdout and stderr readers, closing the
+// client-owned read ends if they are still blocked after drainTimeout.
+func (c *Client) drainReaders() {
+	drained := make(chan struct{})
+	go func() {
+		c.readers.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(c.drainTimeout):
+		// Unblock a reader stuck on a full notification queue or on a pipe
+		// held open by a descendant, then let it finish.
+		c.closeDone()
+		_ = c.stdout.Close()
+		_ = c.stderr.Close()
+		<-drained
+	}
+	_ = c.stdout.Close()
+	_ = c.stderr.Close()
 }
 
 func (c *Client) closeDone() {
@@ -203,17 +236,15 @@ func (c *Client) closeDone() {
 
 func (c *Client) readLoop() {
 	defer c.readers.Done()
+	defer c.closeDone()
 	scanner := bufio.NewScanner(c.stdout)
 	scanner.Buffer(make([]byte, 64*1024), maxLineBytes)
 	for scanner.Scan() {
 		c.dispatch(scanner.Bytes())
 	}
-	if err := scanner.Err(); err != nil {
-		// A broken stdout pipe means no further responses can arrive;
-		// release callers instead of waiting for a process that may keep
-		// running.
-		c.closeDone()
-	}
+	// Any stdout termination, clean EOF included, means no further
+	// responses can arrive; release callers instead of waiting for a process
+	// that may keep running. Lines already scanned were dispatched above.
 }
 
 func (c *Client) dispatch(line []byte) {
@@ -235,9 +266,9 @@ func (c *Client) dispatch(line []byte) {
 		select {
 		case c.notifyCh <- n:
 		case <-c.done:
-		case <-c.waitDone:
-			// Process is gone and the consumer stopped reading; drop the
-			// notification instead of blocking the reader forever.
+			// The transport is shutting down and the consumer is not
+			// reading; drop the notification instead of blocking the
+			// reader forever.
 		}
 		return
 	}
@@ -335,8 +366,9 @@ func (c *Client) Respond(id json.RawMessage, result any, rpcErr *RPCError) error
 // silently dropping stream text.
 func (c *Client) Notifications() <-chan Notification { return c.notifyCh }
 
-// Done is closed when the subprocess has exited and its output has been
-// drained.
+// Done is closed when the stdout transport ends, the subprocess has exited,
+// or Close is called. It does not drain notifications already queued on
+// Notifications; a consumer that returns on Done can drop them.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
 // ProcessError describes why the subprocess is gone.
