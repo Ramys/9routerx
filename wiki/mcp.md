@@ -66,8 +66,20 @@ Generic `mcpServers` block for Claude Code, Cursor or another MCP client
 }
 ```
 
-For stdio transport, point the client at the `9routerx` binary with
-`ROUTERX_MCP_TOKEN` in its environment and let the client manage the process.
+For stdio transport, run the dedicated subcommand — it serves MCP only and
+does not start the HTTP gateway:
+
+```json
+{
+  "mcpServers": {
+    "9routerx": {
+      "command": "npx",
+      "args": ["-y", "9routerx", "mcp"],
+      "env": { "ROUTERX_MCP_TOKEN": "<your-token>" }
+    }
+  }
+}
+```
 
 ## JSON-RPC examples
 List tools (no server call to localhost needed to read this page):
