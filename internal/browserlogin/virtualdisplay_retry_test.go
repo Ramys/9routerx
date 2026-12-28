@@ -91,3 +91,52 @@ func TestAcquireVirtualDisplayRestartsAfterExit(t *testing.T) {
 	close(second.done)
 	stopVirtualDisplay()
 }
+
+// A login's cleanup callback must not stop a replacement display that another
+// login started after the first one exited.
+func TestStopVirtualDisplayForKeepsReplacement(t *testing.T) {
+	calls := 0
+	oldStarter, oldCur := virtualDisplayStarter, virtualDisplayCur
+	t.Cleanup(func() {
+		virtualDisplayStarter, virtualDisplayCur = oldStarter, oldCur
+	})
+	virtualDisplayStarter = func() (*virtualDisplay, error) {
+		calls++
+		return &virtualDisplay{display: ":99", done: make(chan struct{})}, nil
+	}
+
+	virtualDisplayMu.Lock()
+	virtualDisplayCur = nil
+	first, err := acquireVirtualDisplayLocked()
+	virtualDisplayMu.Unlock()
+	if err != nil {
+		t.Fatalf("first acquire: %v", err)
+	}
+	stopFirst := stopFuncForDisplay(first)
+
+	// The first display exits and a second login starts a replacement.
+	close(first.done)
+	virtualDisplayMu.Lock()
+	second, err := acquireVirtualDisplayLocked()
+	virtualDisplayMu.Unlock()
+	if err != nil || second == first {
+		t.Fatalf("second acquire = %v, %v; want a replacement", second, err)
+	}
+
+	stopFirst()
+
+	virtualDisplayMu.Lock()
+	current := virtualDisplayCur
+	virtualDisplayMu.Unlock()
+	if current != second || !second.running() {
+		t.Fatal("stale cleanup stopped the replacement display")
+	}
+	close(second.done)
+	stopFuncForDisplay(second)()
+	virtualDisplayMu.Lock()
+	current = virtualDisplayCur
+	virtualDisplayMu.Unlock()
+	if current != nil {
+		t.Fatal("cleanup for the current display did not clear it")
+	}
+}

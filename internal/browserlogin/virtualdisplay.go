@@ -177,7 +177,7 @@ func ensureVirtualDisplay(ctx context.Context) (display string, stop func(), err
 	if err != nil {
 		return "", nil, err
 	}
-	return cur.display, stopVirtualDisplay, nil
+	return cur.display, stopFuncForDisplay(cur), nil
 }
 
 // acquireVirtualDisplayLocked returns the running display, starting one when
@@ -200,10 +200,33 @@ func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 	return cur, nil
 }
 
+// stopFuncForDisplay returns the cleanup callback for one acquired display.
+// It only stops the display it was handed, so a login whose display exited
+// cannot stop the replacement another login started in the meantime.
+func stopFuncForDisplay(cur *virtualDisplay) func() {
+	return func() {
+		stopVirtualDisplayFor(cur)
+	}
+}
+
 func stopVirtualDisplay() {
 	virtualDisplayMu.Lock()
 	defer virtualDisplayMu.Unlock()
-	cur := virtualDisplayCur
+	stopVirtualDisplayLocked(virtualDisplayCur)
+	virtualDisplayCur = nil
+}
+
+func stopVirtualDisplayFor(cur *virtualDisplay) {
+	virtualDisplayMu.Lock()
+	defer virtualDisplayMu.Unlock()
+	if cur == nil || virtualDisplayCur != cur {
+		return
+	}
+	stopVirtualDisplayLocked(cur)
+	virtualDisplayCur = nil
+}
+
+func stopVirtualDisplayLocked(cur *virtualDisplay) {
 	if cur == nil {
 		return
 	}
@@ -216,7 +239,6 @@ func stopVirtualDisplay() {
 		case <-time.After(time.Second):
 		}
 	}
-	virtualDisplayCur = nil
 }
 
 // hasDisplayEnv reports whether the process environment names a usable
