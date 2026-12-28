@@ -72,7 +72,7 @@ type virtualDisplay struct {
 }
 
 var (
-	virtualDisplayMu sync.Mutex
+	virtualDisplayMu  sync.Mutex
 	virtualDisplayCur *virtualDisplay
 	// virtualDisplayStarter is the seam tests stand in for; production runs
 	// startXvfbProcess.
