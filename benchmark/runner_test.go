@@ -606,6 +606,7 @@ func TestCompleteBodyRejectsSemanticErrors(t *testing.T) {
 
 		{"sse-error-then-done", true, "data: {\"type\":\"error\",\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
 		{"sse-error-envelope-then-done", true, "data: {\"error\":{\"message\":\"boom\"}}\n\ndata: [DONE]\n\n", false},
+		{"sse-error-label-then-done", true, "event: error\ndata: {\"message\":\"boom\"}\n\ndata: [DONE]\n\n", false},
 		{"sse-failed-then-completed", true, "data: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n", false},
 		{"sse-text-then-done", true, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: [DONE]\n\n", true},
 		{"sse-message-stop", true, "data: {\"type\":\"message_stop\"}\n\n", true},

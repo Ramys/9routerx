@@ -358,10 +358,12 @@ func completeBody(stream bool, body []byte) bool {
 		return classifyEvent(body) != evError
 	}
 	errored := false
-	_ = proxy.ScanStream(bytes.NewReader(body), func(payload []byte) {
-		if classifyEvent(payload) == evError {
+	_ = proxy.ScanStreamEvents(bytes.NewReader(body), func(ev proxy.SSEEvent) bool {
+		if ev.Event == "error" || classifyEvent(ev.Data) == evError {
 			errored = true
+			return false
 		}
+		return true
 	})
 	if errored {
 		return false
