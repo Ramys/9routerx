@@ -17,7 +17,7 @@ func TestUpdateSettingsWaitsForOtherProcessWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenDatabase: %v", err)
 	}
-	defer database.Close()
+	defer func() { _ = database.Close() }()
 	if _, err := database.Exec(`CREATE TABLE settings (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)`); err != nil {
 		t.Fatalf("create settings: %v", err)
 	}
@@ -31,13 +31,13 @@ func TestUpdateSettingsWaitsForOtherProcessWrite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenDatabase (other process): %v", err)
 	}
-	defer other.Close()
+	defer func() { _ = other.Close() }()
 	ctx := context.Background()
 	conn, err := other.Conn(ctx)
 	if err != nil {
 		t.Fatalf("Conn: %v", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		t.Fatalf("BEGIN IMMEDIATE: %v", err)
 	}

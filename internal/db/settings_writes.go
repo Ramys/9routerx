@@ -60,7 +60,7 @@ func (r *Repo) updateSettings(merge func(existing map[string]any) error) error {
 	if err != nil {
 		return fmt.Errorf("update settings: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return fmt.Errorf("begin settings write: %w", err)
