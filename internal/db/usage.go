@@ -724,7 +724,13 @@ func (r *Repo) GetUsageHistoryBetween(since, until string) ([]UsageHistoryRow, e
 
 // GetRecentUsageHistory returns the latest N usage history records.
 func (r *Repo) GetRecentUsageHistory(limit int) ([]UsageHistoryRow, error) {
-	rows, err := r.db.QueryContext(context.Background(), usageHistoryRecentQuery, limit)
+	return r.GetRecentUsageHistoryContext(context.Background(), limit)
+}
+
+// GetRecentUsageHistoryContext is GetRecentUsageHistory bound to the caller's
+// context: a cancelled request must not wait on the ring seed query.
+func (r *Repo) GetRecentUsageHistoryContext(ctx context.Context, limit int) ([]UsageHistoryRow, error) {
+	rows, err := r.db.QueryContext(ctx, usageHistoryRecentQuery, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query recent usageHistory: %w", err)
 	}

@@ -326,8 +326,14 @@ func (r *Repo) GetProviderConnectionByName(provider, authType, name string) (*mo
 // GetProviderConnectionByID retrieves a single provider connection by primary
 // key. Returns nil, nil when no row matches.
 func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection, error) {
+	return r.GetProviderConnectionByIDContext(context.Background(), id)
+}
+
+// GetProviderConnectionByIDContext is the deadline-aware variant of
+// GetProviderConnectionByID.
+func (r *Repo) GetProviderConnectionByIDContext(ctx context.Context, id string) (*models.ProviderConnection, error) {
 	var conn models.ProviderConnection
-	err := scanConnection(r.db.QueryRowContext(context.Background(),
+	err := scanConnection(r.db.QueryRowContext(ctx,
 		`SELECT `+providerConnectionColumns+` FROM providerConnections WHERE id = ? LIMIT 1`,
 		id,
 	).Scan, &conn, nil)
@@ -337,7 +343,9 @@ func (r *Repo) GetProviderConnectionByID(id string) (*models.ProviderConnection,
 	if err != nil {
 		return nil, err
 	}
-	r.hydrate(&conn)
+	if err := r.hydrateContext(ctx, &conn); err != nil {
+		return nil, err
+	}
 	return &conn, nil
 }
 
@@ -501,10 +509,16 @@ func (r *Repo) GetConnectedProviders(ctx context.Context) (map[string]struct{}, 
 
 // GetProviderConnections retrieves provider connections. If activeOnly is true, only returns active ones.
 func (r *Repo) GetProviderConnections(provider string, activeOnly bool) ([]*models.ProviderConnection, error) {
+	return r.GetProviderConnectionsContext(context.Background(), provider, activeOnly)
+}
+
+// GetProviderConnectionsContext is the deadline-aware variant of
+// GetProviderConnections.
+func (r *Repo) GetProviderConnectionsContext(ctx context.Context, provider string, activeOnly bool) ([]*models.ProviderConnection, error) {
 	if provider == "" {
-		return r.ListProviderConnections(context.Background(), nil, activeOnly)
+		return r.ListProviderConnections(ctx, nil, activeOnly)
 	}
-	return r.ListProviderConnections(context.Background(), []string{provider}, activeOnly)
+	return r.ListProviderConnections(ctx, []string{provider}, activeOnly)
 }
 
 func providerConnectionListQuery(count int, activeOnly, sealed bool) string {

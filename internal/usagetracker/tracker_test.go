@@ -2,6 +2,7 @@
 package usagetracker
 
 import (
+	"context"
 	json "encoding/json/v2"
 	"path/filepath"
 	"strings"
@@ -117,6 +118,52 @@ func TestTracker_RingSeededFromHistoryOnce(t *testing.T) {
 	}
 	if state.RecentRequests[0].Model != "claude-sonnet-4-6" {
 		t.Fatalf("expected live push at head, got %+v", state.RecentRequests[0])
+	}
+}
+
+func TestTracker_CancelledSeedStaysRetryable(t *testing.T) {
+	database, err := db.OpenDatabase(filepath.Join(t.TempDir(), "seed-cancel.sqlite"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer database.Close()
+	if err := dbtest.CreateTables(database); err != nil {
+		t.Fatalf("create tables: %v", err)
+	}
+	repo := db.NewRepo(database)
+	if err := repo.InsertUsageHistory(
+		"openai", "gpt-4o", "conn_1", "key_1", "/v1/chat/completions",
+		100, 50, 0.01, "success", 0, "{}", `{"cached_tokens":7}`,
+	); err != nil {
+		t.Fatalf("insert history: %v", err)
+	}
+
+	tracker := NewTracker()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	tracker.PushRecentContext(ctx, RecentRequest{
+		Timestamp:        time.Now().UTC().Format(time.RFC3339),
+		Model:            "live",
+		Provider:         "openai",
+		PromptTokens:     11,
+		CompletionTokens: 22,
+		Status:           "ok",
+	}, repo)
+
+	state := tracker.GetActiveState(nil)
+	if len(state.RecentRequests) != 1 || state.RecentRequests[0].Model != "live" {
+		t.Fatalf("cancelled seed must not add history rows: %+v", state.RecentRequests)
+	}
+	tracker.mu.RLock()
+	initialized := tracker.ringInitialized
+	tracker.mu.RUnlock()
+	if initialized {
+		t.Fatal("cancelled seed must leave the ring uninitialized for a retry")
+	}
+
+	state = tracker.GetActiveState(repo)
+	if len(state.RecentRequests) != 2 {
+		t.Fatalf("expected live push plus 1 seeded history row, got %d", len(state.RecentRequests))
 	}
 }
 

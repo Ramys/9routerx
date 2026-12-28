@@ -526,10 +526,21 @@ func decodeObject(raw string) (map[string]any, bool) {
 // on a database built by an older fixture, which is why a failed query
 // degrades to "no sealed credentials" instead of failing the read.
 func (r *Repo) hydrate(conn *models.ProviderConnection) {
+	_ = r.hydrateContext(context.Background(), conn)
+}
+
+// hydrateContext is hydrate with the caller's deadline: a cancelled request
+// must not keep waiting on the extra sealed-credential read.
+func (r *Repo) hydrateContext(ctx context.Context, conn *models.ProviderConnection) error {
 	if conn == nil || !r.sealingEnabled() {
-		return
+		return nil
 	}
-	conn.Data = r.openConnectionData(conn.ID, conn.Data, r.sealedPairFor(conn.ID))
+	sealed, err := readSealedPairContext(ctx, r.db, conn.ID)
+	if err != nil {
+		return err
+	}
+	conn.Data = r.openConnectionData(conn.ID, conn.Data, sealed)
+	return nil
 }
 
 // sealedPairFor reads all three sealed column pairs for one row.
@@ -540,11 +551,23 @@ func (r *Repo) sealedPairFor(id string) (sealed [6]string) {
 // readSealedPair reads the sealed column pairs through a caller-chosen target,
 // so a transaction sees its own uncommitted seal writes.
 func readSealedPair(q rowQuerier, id string) (sealed [6]string) {
-	row := q.QueryRowContext(context.Background(), `SELECT `+sealedColumns+` FROM providerConnections WHERE id = ? LIMIT 1`, id)
-	if err := row.Scan(&sealed[0], &sealed[1], &sealed[2], &sealed[3], &sealed[4], &sealed[5]); err != nil {
-		return [6]string{}
-	}
+	sealed, _ = readSealedPairContext(context.Background(), q, id)
 	return sealed
+}
+
+// readSealedPairContext is readSealedPair with the caller's deadline. A failed
+// read still degrades to "no sealed credentials" (older fixtures may not have
+// the columns), but cancellation is returned instead of being swallowed.
+func readSealedPairContext(ctx context.Context, q rowQuerier, id string) ([6]string, error) {
+	var sealed [6]string
+	row := q.QueryRowContext(ctx, `SELECT `+sealedColumns+` FROM providerConnections WHERE id = ? LIMIT 1`, id)
+	if err := row.Scan(&sealed[0], &sealed[1], &sealed[2], &sealed[3], &sealed[4], &sealed[5]); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return [6]string{}, ctxErr
+		}
+		return [6]string{}, nil
+	}
+	return sealed, nil
 }
 
 // sealOnWrite moves any plaintext credential in data into the sealed columns

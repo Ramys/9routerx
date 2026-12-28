@@ -344,8 +344,13 @@ func DefaultSettings() *SettingsData {
 // override gone — and nothing would say so. A row that does not exist yet is
 // not a failure: that is a fresh install.
 func (r *Repo) GetSettings() (*SettingsData, error) {
+	return r.GetSettingsContext(context.Background())
+}
+
+// GetSettingsContext is the deadline-aware variant of GetSettings.
+func (r *Repo) GetSettingsContext(ctx context.Context) (*SettingsData, error) {
 	var rawData string
-	err := r.db.QueryRowContext(context.Background(), `SELECT data FROM settings WHERE id = 1`).Scan(&rawData)
+	err := r.db.QueryRowContext(ctx, `SELECT data FROM settings WHERE id = 1`).Scan(&rawData)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return DefaultSettings(), nil

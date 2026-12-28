@@ -36,7 +36,7 @@ func (h *ChatHandler) prepareGHE(ctx context.Context, id string, incoming *Conne
 	if incoming == nil {
 		return nil, "", fmt.Errorf("GHE connection data is missing")
 	}
-	client, err := h.getClientForConnection(incoming)
+	client, err := h.getClientForConnectionContext(ctx, incoming)
 	if err != nil {
 		return nil, "", err
 	}

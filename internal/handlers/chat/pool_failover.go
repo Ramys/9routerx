@@ -161,9 +161,19 @@ func replayRequest(req *http.Request) (*http.Request, bool) {
 // response, even an error status, is the upstream's answer and is returned; a
 // body that cannot be replayed stops after the first attempt.
 func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []string, rtFor func(url string) http.RoundTripper) (*http.Response, error) {
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
 	var lastErr error
 	for i, u := range ordered {
 		if i >= maxPoolFailoverAttempts {
+			break
+		}
+		if err := req.Context().Err(); err != nil {
+			lastErr = err
 			break
 		}
 		attempt := req
@@ -174,12 +184,17 @@ func roundTripWithPoolFailover(req *http.Request, poolID string, ordered []strin
 				break
 			}
 		}
+		bodyHandedOff = true
 		resp, err := rtFor(u).RoundTrip(attempt)
 		if err == nil {
 			notePoolURLSuccess(poolID, u)
 			return resp, nil
 		}
 		lastErr = err
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			break
+		}
 		markPoolURLFailed(poolID, u)
 	}
 	if lastErr == nil {
@@ -244,9 +259,12 @@ func (t *poolFailoverTransport) rtFor(pool *db.ProxyPool, u string) http.RoundTr
 // transport the same shape an *http.Transport exposes for callers (and tests)
 // that ask which egress a pool client dials. It does not advance the rotation
 // cursor: RoundTrip picks the member.
-func (t *poolFailoverTransport) Proxy(*http.Request) (*url.URL, error) {
-	pool, err := t.repo.GetProxyPool(t.poolID)
+func (t *poolFailoverTransport) Proxy(req *http.Request) (*url.URL, error) {
+	pool, err := t.repo.GetProxyPoolContext(req.Context(), t.poolID)
 	if err != nil || pool == nil {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
 	}
 	usable := pool.UsableURLs()
@@ -267,8 +285,17 @@ type poolAttempt struct {
 }
 
 func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	primary, err := t.repo.GetProxyPool(t.poolID)
+	bodyHandedOff := false
+	defer func() {
+		if !bodyHandedOff && req.Body != nil {
+			_ = req.Body.Close()
+		}
+	}()
+	primary, err := t.repo.GetProxyPoolContext(req.Context(), t.poolID)
 	if err != nil || primary == nil {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		return nil, fmt.Errorf("proxy pool %q is assigned but does not exist", t.poolID)
 	}
 	if !primary.IsActive {
@@ -292,6 +319,10 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// failover instead of sending half a body to another proxy.
 	try := func(c poolAttempt) (*http.Response, bool) {
 		key := c.pool.ID + "\x00" + c.url
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			return nil, false
+		}
 		if tried[key] || attempts >= maxPoolFailoverAttempts {
 			return nil, false
 		}
@@ -306,11 +337,16 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		}
 		tried[key] = true
 		attempts++
+		bodyHandedOff = true
 		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
 		resp, rerr := t.rtFor(c.pool, c.url).RoundTrip(attemptReq)
 		if rerr == nil {
 			notePoolURLSuccess(c.pool.ID, c.url)
 			return resp, true
+		}
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			lastErr = ctxErr
+			return nil, false
 		}
 		markPoolURLFailed(c.pool.ID, c.url)
 		lastErr = rerr
@@ -334,11 +370,17 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// This is what keeps a one-to-one binding (or a rotated turn that landed
 	// on a dead pool) working: the dead egress is replaced by a healthy active
 	// pool instead of failing the request.
-	for _, id := range t.repo.ActivePoolIDs() {
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	for _, id := range t.repo.ActivePoolIDsContext(req.Context()) {
+		if ctxErr := req.Context().Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
 		if id == primary.ID || poolHasRecentFailure(id) {
 			continue
 		}
-		pool, perr := t.repo.GetProxyPool(id)
+		pool, perr := t.repo.GetProxyPoolContext(req.Context(), id)
 		if perr != nil || pool == nil || !pool.IsActive || strings.EqualFold(pool.TestStatus, "failed") {
 			continue
 		}
@@ -353,6 +395,9 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 
 	// 3. Last resort: the bound pool's recently failed members (a transient
 	// blip may have healed).
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	for _, c := range primaryAttempts {
 		if !poolURLRecentlyFailed(primary.ID, c.url) {
 			continue
@@ -362,6 +407,9 @@ func (t *poolFailoverTransport) RoundTrip(req *http.Request) (*http.Response, er
 		}
 	}
 
+	if ctxErr := req.Context().Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
 	if strictErr != nil {
 		return nil, strictErr
 	}
