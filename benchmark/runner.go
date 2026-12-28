@@ -341,16 +341,30 @@ func loadPayloadFile(path string) ([]byte, error) {
 }
 
 // completeBody reports whether a response carries a terminal event or a
-// well-formed JSON document. A body cut short by maxBody, a dead socket, or a
-// proxy that stopped mid-stream is not a success — counting it as one is how a
-// truncated run reports a fake speedup.
+// well-formed JSON document, and no error event. A body cut short by maxBody,
+// a dead socket, or a proxy that stopped mid-stream is not a success — and
+// neither is a 200 carrying an error payload: the request failed, only the
+// transport succeeded. Counting either as success is how a truncated or
+// rejected run reports a fake speedup.
 func completeBody(stream bool, body []byte) bool {
 	if len(body) == 0 {
 		return false
 	}
 	if !stream {
 		var v any
-		return json.Unmarshal(body, &v) == nil
+		if err := json.Unmarshal(body, &v); err != nil {
+			return false
+		}
+		return classifyEvent(body) != evError
+	}
+	errored := false
+	_ = proxy.ScanStream(bytes.NewReader(body), func(payload []byte) {
+		if classifyEvent(payload) == evError {
+			errored = true
+		}
+	})
+	if errored {
+		return false
 	}
 	return bytes.Contains(body, []byte("data: [DONE]")) ||
 		bytes.Contains(body, []byte(`"type":"message_stop"`)) ||
