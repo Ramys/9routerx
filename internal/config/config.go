@@ -423,6 +423,12 @@ func (c *Config) Validate() error {
 	if err := os.MkdirAll(c.dataDir, constants.FilePermDir); err != nil {
 		return fmt.Errorf("invalid DATA_DIR %q: cannot create the directory (%w) — set DATA_DIR to a writable directory path", c.dataDir, err)
 	}
+	// An empty signing key is a known key: HS256 with "" produces session
+	// cookies anyone can forge. rand.Read failure and an empty secret file both
+	// land here, so refuse to boot instead of failing open.
+	if c.JWTSecret == "" {
+		return fmt.Errorf("invalid JWT_SECRET: the signing secret is empty (secret generation failed or %s is empty) — set JWT_SECRET to at least %d random characters or remove the empty secret file", filepath.Join(c.dataDir, "jwt-secret"), minJWTSecretBytes)
+	}
 	return nil
 }
 
@@ -487,7 +493,15 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	secretFile := filepath.Join(dataDir, "jwt-secret")
 	data, err := os.ReadFile(secretFile)
 	if err == nil {
-		return string(data)
+		if strings.TrimSpace(string(data)) != "" {
+			// Return the file verbatim: the key's identity is its exact bytes.
+			return string(data)
+		}
+		// Fail closed: an existing but empty file is not a secret, and
+		// overwriting it could publish a key into a file whose permissions we
+		// do not control. Validate tells the operator how to recover.
+		log.Error("config", "JWT secret file exists but holds no secret; refusing to overwrite it", "file", secretFile)
+		return ""
 	}
 
 	// Generate 32 cryptographically secure random bytes
@@ -496,10 +510,54 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 		log.Error("config", "crypto/rand failed to generate JWT secret; refusing to fall back to a static secret", "error", err)
 		return ""
 	}
-
 	generated := hex.EncodeToString(bytes)
-	if err := os.WriteFile(secretFile, []byte(generated), constants.FilePermKey); err != nil {
-		log.Warn("config", "write JWT secret failed", "file", secretFile, "error", err)
+
+	// Write to a private temp file, sync it, then publish it with a hard link.
+	// link is atomic and refuses an existing target, so a concurrent boot either
+	// adopts the fully written key or fails closed: it can never read a partial
+	// file or sign with a key the final path does not hold.
+	tmp, err := os.CreateTemp(dataDir, ".jwt-secret-*")
+	if err != nil {
+		log.Error("config", "create JWT secret failed; refusing to use an unpersisted key", "dir", dataDir, "error", err)
+		return ""
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.WriteString(generated); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "write JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		log.Error("config", "sync JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := tmp.Close(); err != nil {
+		log.Error("config", "close JWT secret failed; refusing to use an unpersisted key", "file", tmpName, "error", err)
+		return ""
+	}
+	if err := os.Link(tmpName, secretFile); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if data, readErr := os.ReadFile(secretFile); readErr == nil && strings.TrimSpace(string(data)) != "" {
+				return string(data)
+			}
+		}
+		log.Error("config", "publish JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
+	}
+	// The file fsync above does not persist the new directory entry. Windows
+	// cannot sync a directory handle; a lost entry only means the next boot
+	// generates a different key (existing sessions expire), not a bad key.
+	if runtime.GOOS != "windows" {
+		if dir, err := os.Open(dataDir); err != nil {
+			log.Warn("config", "open data dir to sync JWT secret failed", "dir", dataDir, "error", err)
+		} else {
+			if err := dir.Sync(); err != nil {
+				log.Warn("config", "sync data dir for JWT secret failed", "dir", dataDir, "error", err)
+			}
+			_ = dir.Close()
+		}
 	}
 	return generated
 }

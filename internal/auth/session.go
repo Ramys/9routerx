@@ -37,10 +37,23 @@ const (
 	CLITokenHeader = "x-9r-cli-token"
 )
 
+// lastKnownSecret keeps the last non-empty signing secret. Secret() reloads the
+// configuration on every call, so a jwt-secret file that is later blanked would
+// otherwise return "" and break verification of sessions signed at startup.
+var lastKnownSecret atomic.Pointer[string]
+
 // Secret returns the HS256 signing secret: JWT_SECRET if set, otherwise the
 // persisted DATA_DIR/jwt-secret generated at config load.
 func Secret() string {
-	return config.LoadConfig().JWTSecret
+	secret := config.LoadConfig().JWTSecret
+	if secret == "" {
+		if prev := lastKnownSecret.Load(); prev != nil {
+			return *prev
+		}
+		return ""
+	}
+	lastKnownSecret.Store(&secret)
+	return secret
 }
 
 // sessionRevocationFloor is the unix second at-or-before which no session
