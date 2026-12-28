@@ -35,6 +35,21 @@ func TestTOTPEnrollmentCleared(t *testing.T) {
 	}
 }
 
+// The dashboard stores the bcrypt hash under "password"; reading the old
+// "dashboardPasswordHash" key made reset-2fa refuse on every real install.
+func TestDashboardPasswordHash(t *testing.T) {
+	raw := map[string]any{"password": "$2a$10$abcdef", "dashboardPasswordHash": "stale"}
+	if got := dashboardPasswordHash(raw); got != "$2a$10$abcdef" {
+		t.Fatalf("dashboardPasswordHash = %q, want the \"password\" value", got)
+	}
+	if got := dashboardPasswordHash(map[string]any{}); got != "" {
+		t.Fatalf("dashboardPasswordHash(empty) = %q, want empty", got)
+	}
+	if got := dashboardPasswordHash(map[string]any{"password": 42}); got != "" {
+		t.Fatalf("dashboardPasswordHash(non-string) = %q, want empty", got)
+	}
+}
+
 // Piped input stays supported: automation feeds the password on stdin, and the
 // read must not require a terminal.
 func TestReadPasswordFromPipe(t *testing.T) {

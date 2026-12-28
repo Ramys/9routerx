@@ -27,6 +27,14 @@ func readPassword(in *os.File) (string, error) {
 	return password, err
 }
 
+// dashboardPasswordHash reads the stored bcrypt hash of the dashboard
+// password. The settings key is "password" (see internal/handlers/dashboard
+// settings/auth), not "dashboardPasswordHash".
+func dashboardPasswordHash(raw map[string]any) string {
+	hash, _ := raw["password"].(string)
+	return hash
+}
+
 // totpEnrollmentCleared reports whether a stored "totp" value holds no
 // enrollment. A non-object value is never cleared: it is the malformed shape
 // that must be repaired, not read as "2FA off".
@@ -96,10 +104,7 @@ func newReset2FACommand() *cli.Command {
 			if err != nil {
 				return fmt.Errorf("read settings: %w", err)
 			}
-			hash := ""
-			if blob, ok := raw["dashboardPasswordHash"].(string); ok {
-				hash = blob
-			}
+			hash := dashboardPasswordHash(raw)
 			fmt.Print("Dashboard password: ")
 			password, err := readPassword(os.Stdin)
 			if err != nil {
