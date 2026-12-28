@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -74,6 +75,7 @@ type Client struct {
 	notifyCh chan Notification
 	done     chan struct{}
 	waitDone chan struct{}
+	readers  sync.WaitGroup
 
 	handlerMu sync.RWMutex
 	handler   RequestHandler
@@ -89,24 +91,36 @@ func Start(cmd *exec.Cmd) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("acp stdin pipe: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	// Own the read ends of stdout/stderr instead of using StdoutPipe and
+	// StderrPipe: exec.Cmd.Wait closes the descriptors those hand out as soon
+	// as the process exits, discarding output the readers have not consumed.
+	stdout, stdoutW, err := os.Pipe()
 	if err != nil {
 		_ = stdin.Close()
 		return nil, fmt.Errorf("acp stdout pipe: %w", err)
 	}
-	stderr, err := cmd.StderrPipe()
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
+		_ = stdoutW.Close()
 		return nil, fmt.Errorf("acp stderr pipe: %w", err)
 	}
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderrW
 	configureProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
+		_ = stdoutW.Close()
 		_ = stderr.Close()
+		_ = stderrW.Close()
 		return nil, fmt.Errorf("acp start: %w", err)
 	}
+	// The child owns duplicated write ends now; keeping ours open would hide
+	// EOF from the readers.
+	_ = stdoutW.Close()
+	_ = stderrW.Close()
 	c := &Client{
 		cmd:      cmd,
 		stdin:    stdin,
@@ -117,9 +131,10 @@ func Start(cmd *exec.Cmd) (*Client, error) {
 		done:     make(chan struct{}),
 		waitDone: make(chan struct{}),
 	}
+	c.readers.Add(2)
 	go c.readLoop()
-	go c.waitLoop()
 	go c.drainStderr()
+	go c.waitLoop()
 	return c, nil
 }
 
@@ -137,6 +152,7 @@ func (c *Client) getHandler() RequestHandler {
 }
 
 func (c *Client) drainStderr() {
+	defer c.readers.Done()
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := c.stderr.Read(buf)
@@ -166,6 +182,12 @@ func (c *Client) waitLoop() {
 	c.exitErr = err
 	c.errMu.Unlock()
 	close(c.waitDone)
+	// cmd.Wait releases the descriptors exec created, so the stdout reader
+	// and the stderr drainer must have seen EOF first or the process's final
+	// output is dropped. The pipes belong to the client (see Start), so Wait
+	// cannot close them here; readers reach EOF once the process is gone,
+	// and a canceled context or Close kills the process to unblock them.
+	c.readers.Wait()
 	c.closeDone()
 }
 
@@ -180,11 +202,17 @@ func (c *Client) closeDone() {
 }
 
 func (c *Client) readLoop() {
-	defer c.closeDone()
+	defer c.readers.Done()
 	scanner := bufio.NewScanner(c.stdout)
 	scanner.Buffer(make([]byte, 64*1024), maxLineBytes)
 	for scanner.Scan() {
 		c.dispatch(scanner.Bytes())
+	}
+	if err := scanner.Err(); err != nil {
+		// A broken stdout pipe means no further responses can arrive;
+		// release callers instead of waiting for a process that may keep
+		// running.
+		c.closeDone()
 	}
 }
 
@@ -201,7 +229,15 @@ func (c *Client) dispatch(line []byte) {
 		n := Notification{Method: msg.Method, Params: msg.Params}
 		select {
 		case c.notifyCh <- n:
+			return
+		default:
+		}
+		select {
+		case c.notifyCh <- n:
 		case <-c.done:
+		case <-c.waitDone:
+			// Process is gone and the consumer stopped reading; drop the
+			// notification instead of blocking the reader forever.
 		}
 		return
 	}
@@ -299,7 +335,8 @@ func (c *Client) Respond(id json.RawMessage, result any, rpcErr *RPCError) error
 // silently dropping stream text.
 func (c *Client) Notifications() <-chan Notification { return c.notifyCh }
 
-// Done is closed when the subprocess has exited.
+// Done is closed when the subprocess has exited and its output has been
+// drained.
 func (c *Client) Done() <-chan struct{} { return c.done }
 
 // ProcessError describes why the subprocess is gone.
