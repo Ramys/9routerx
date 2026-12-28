@@ -126,10 +126,9 @@ func adaptaSessionJWT(ctx context.Context, req *Request) (string, error) {
 	if clientJWT == "" {
 		return "", fmt.Errorf("adapta __client cookie value is required")
 	}
+	// The whole JWT is the cache key: truncating it lets two tokens that share a
+	// prefix reuse each other's session.
 	key := clientJWT
-	if len(key) > 32 {
-		key = key[:32]
-	}
 	adaptaJWTMu.Lock()
 	if cached, ok := adaptaJWTs[key]; ok && time.Until(cached.expiry) > 30*time.Second {
 		adaptaJWTMu.Unlock()

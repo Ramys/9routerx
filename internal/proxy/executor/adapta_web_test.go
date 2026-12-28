@@ -94,6 +94,42 @@ func TestForwardAdaptaWeb(t *testing.T) {
 	}
 }
 
+// Two client tokens that share a 32-byte prefix must not share a cached
+// session: the cache key is the whole token.
+func TestAdaptaSessionJWTCacheKeysWholeToken(t *testing.T) {
+	prefix := strings.Repeat("p", 32)
+	clerk := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie := r.Header.Get("Cookie")
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/v1/client":
+			_, _ = w.Write([]byte(`{"response":{"sessions":[{"id":"sess-` + cookie + `","status":"active"}]}}`))
+		case strings.HasPrefix(r.URL.Path, "/v1/client/sessions/"):
+			_, _ = w.Write([]byte(`{"jwt":"` + adaptaTestJWT(t, r.URL.Path) + `"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer clerk.Close()
+
+	sessionJWT := func(suffix string) string {
+		req := &Request{
+			Ctx:      proxy.WithAllowLoopback(context.Background()),
+			Client:   clerk.Client(),
+			APIKey:   "__client=" + prefix + suffix,
+			ConnData: map[string]any{"clerkUrl": clerk.URL},
+		}
+		token, err := adaptaSessionJWT(req.Ctx, req)
+		if err != nil {
+			t.Fatalf("adaptaSessionJWT(%q): %v", suffix, err)
+		}
+		return token
+	}
+	if a, b := sessionJWT("A"), sessionJWT("B"); a == b {
+		t.Fatalf("both tokens resolved to the same session JWT %q", a)
+	}
+}
+
 // With web executors disabled the lane must refuse before it touches the
 // stored Clerk credential or the upstream, like every other web-session lane.
 func TestForwardAdaptaWebHonorsWebExecutorGate(t *testing.T) {
