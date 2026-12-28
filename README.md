@@ -6,7 +6,7 @@
 
 **9RouterX is a self-hosted LLM gateway and token saver in a single Go binary that routes Claude Code, Cursor and Codex across hundreds of providers with automatic failover.**
 
-**<!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->14<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
+**<!-- GEN:PROVIDERCOUNT total -->416<!-- /GEN -->** provider entries · **<!-- GEN:PROVIDERCOUNT freeModels -->248<!-- /GEN -->** cataloged free models (**<!-- GEN:PROVIDERCOUNT keyless -->24<!-- /GEN -->** keyless) · **<!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN -->** MCP tools · **<!-- GEN:PROVIDERCOUNT buildTargets -->5<!-- /GEN -->** build targets · MIT
 
 <a href="https://trendshift.io/repositories/348263?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-348263" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/348263/daily?language=Go" alt="yanstd888%2F9routerx | Trendshift" width="250" height="55"/></a> <br>
 [![CI](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml/badge.svg)](https://github.com/yanstd888/9routerx/actions/workflows/ci.yml)
@@ -111,7 +111,7 @@ Cline, Cursor and Roo Code take the same base URL (`http://127.0.0.1:20128/v1`) 
 | Caching | Semantic cache, prompt-cache passthrough and cache-aware sticky TTL routing | [Usage Analytics](https://9routerx.yanstd.dev/usage-analytics.html), [Combos](https://9routerx.yanstd.dev/combos.html) |
 | Security | Loopback bind by default, credential vault, guardrails, SSRF dispatch guard, opt-in PII masking, security log | [Security](https://9routerx.yanstd.dev/security.html) |
 | Observability | Request and payload inspector, usage analytics, uptime, webhooks and Telegram alerts | [Usage Analytics](https://9routerx.yanstd.dev/usage-analytics.html) |
-| MCP server | <!-- GEN:PROVIDERCOUNT mcpTools -->14<!-- /GEN --> MCP tools over JSON-RPC 2.0 (stdio and `POST /api/mcp`), enabled only when `ROUTERX_MCP_TOKEN` is set | [MCP](https://9routerx.yanstd.dev/mcp.html) |
+| MCP server | <!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN --> MCP tools over JSON-RPC 2.0 (stdio and `POST /api/mcp`), enabled only when `ROUTERX_MCP_TOKEN` is set | [MCP](https://9routerx.yanstd.dev/mcp.html) |
 
 Cost and account-protection controls ship **off by default** and change nothing until an operator enables them: cache-aware sticky TTL (a combo strategy), windowed-LRU rotation (`ROTATION_WINDOW`), dead-credential auto-prune (`AUTOPRUNE_ENABLED`) and account burn-in protection (`BURNIN_ENABLED`). See [Operations](https://9routerx.yanstd.dev/operations.html#optional-runtime-environment).
 

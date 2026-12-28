@@ -70,7 +70,7 @@
       <text x="206" y="220.5" fill="#eceef2">Continue</text>
 
       <rect x="0" y="240" width="372" height="30" rx="8" fill="#16181d" stroke="rgb(59,130,246)" stroke-opacity="0.35" />
-      <text x="186" y="259.5" text-anchor="middle" fill="#3b82f6">Aider + MCP (<!-- GEN:PROVIDERCOUNT mcpTools -->14<!-- /GEN --> tools) + A2A clients</text>
+      <text x="186" y="259.5" text-anchor="middle" fill="#3b82f6">Aider + MCP (<!-- GEN:PROVIDERCOUNT mcpTools -->10<!-- /GEN --> tools) + A2A clients</text>
     </g>
   </g>
 
