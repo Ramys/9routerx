@@ -32,16 +32,58 @@ func TestLoadJWTSecret_AcceptsStrongSecret(t *testing.T) {
 	}
 }
 
-// An empty secret file must not become the signing key: it is regenerated.
-func TestLoadJWTSecret_RegeneratesEmptyFile(t *testing.T) {
+// An empty secret file must not become the signing key, and it must not be
+// overwritten either: the operator controls that file's permissions.
+func TestLoadJWTSecret_RefusesEmptyFile(t *testing.T) {
 	t.Setenv("JWT_SECRET", "")
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "jwt-secret"), []byte("  \n"), 0600); err != nil {
+	path := filepath.Join(dir, "jwt-secret")
+	if err := os.WriteFile(path, []byte("  \n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if got := loadJWTSecret(nil, dir); got != "" {
+		t.Fatalf("empty secret file yielded a key of %d bytes; want fail-closed", len(got))
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "  \n" {
+		t.Fatalf("empty secret file was rewritten: %q", data)
+	}
+}
+
+// A generated secret must be the one persisted in the file, so every process
+// that reloads the configuration signs with the same key.
+func TestLoadJWTSecret_PersistsGeneratedKey(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	dir := t.TempDir()
 	got := loadJWTSecret(nil, dir)
-	if strings.TrimSpace(got) == "" {
-		t.Fatal("empty secret file was used as the signing key")
+	if got == "" {
+		t.Fatal("no secret generated for a missing secret file")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "jwt-secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(data)) != got {
+		t.Fatal("returned key differs from the persisted key")
+	}
+	if again := loadJWTSecret(nil, dir); again != got {
+		t.Fatal("second load did not reuse the persisted key")
+	}
+}
+
+// An unreadable secret path must fail closed instead of signing with a key
+// that was never persisted.
+func TestLoadJWTSecret_RefusesUnreadablePath(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "jwt-secret"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadJWTSecret(nil, dir); got != "" {
+		t.Fatalf("unreadable secret path yielded a key of %d bytes; want fail-closed", len(got))
 	}
 }
 
@@ -54,5 +96,19 @@ func TestValidateRejectsEmptyJWTSecret(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "JWT_SECRET") {
 		t.Errorf("expected the error to name JWT_SECRET, got %q", err.Error())
+	}
+}
+
+// An existing non-empty file keeps its exact bytes as the key, whitespace
+// included, so upgrading does not silently rotate the signing key.
+func TestLoadJWTSecret_ReusesFileVerbatim(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	dir := t.TempDir()
+	pinned := "pinned-secret-0123456789\n"
+	if err := os.WriteFile(filepath.Join(dir, "jwt-secret"), []byte(pinned), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadJWTSecret(nil, dir); got != pinned {
+		t.Fatalf("file secret identity changed: got %q, want %q", got, pinned)
 	}
 }

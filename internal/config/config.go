@@ -493,11 +493,15 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	secretFile := filepath.Join(dataDir, "jwt-secret")
 	data, err := os.ReadFile(secretFile)
 	if err == nil {
-		if secret := strings.TrimSpace(string(data)); secret != "" {
-			return secret
+		if strings.TrimSpace(string(data)) != "" {
+			// Return the file verbatim: the key's identity is its exact bytes.
+			return string(data)
 		}
-		// An empty or whitespace-only file is not a secret: regenerate and
-		// overwrite it below rather than signing with the known empty key.
+		// Fail closed: an existing but empty file is not a secret, and
+		// overwriting it could publish a key into a file whose permissions we
+		// do not control. Validate tells the operator how to recover.
+		log.Error("config", "JWT secret file exists but holds no secret; refusing to overwrite it", "file", secretFile)
+		return ""
 	}
 
 	// Generate 32 cryptographically secure random bytes
@@ -506,10 +510,36 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 		log.Error("config", "crypto/rand failed to generate JWT secret; refusing to fall back to a static secret", "error", err)
 		return ""
 	}
-
 	generated := hex.EncodeToString(bytes)
-	if err := os.WriteFile(secretFile, []byte(generated), constants.FilePermKey); err != nil {
-		log.Warn("config", "write JWT secret failed", "file", secretFile, "error", err)
+
+	// O_EXCL makes creation the arbitration point: when two processes boot at
+	// once, one writes the key and the other adopts the same committed key
+	// instead of signing with a key the file does not hold.
+	f, err := os.OpenFile(secretFile, os.O_WRONLY|os.O_CREATE|os.O_EXCL, constants.FilePermKey)
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			if data, readErr := os.ReadFile(secretFile); readErr == nil && strings.TrimSpace(string(data)) != "" {
+				return string(data)
+			}
+		}
+		log.Error("config", "create JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
+	}
+	if _, err := f.WriteString(generated); err != nil {
+		_ = f.Close()
+		_ = os.Remove(secretFile)
+		log.Error("config", "write JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(secretFile)
+		log.Error("config", "sync JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
+	}
+	if err := f.Close(); err != nil {
+		log.Error("config", "close JWT secret failed; refusing to use an unpersisted key", "file", secretFile, "error", err)
+		return ""
 	}
 	return generated
 }
