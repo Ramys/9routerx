@@ -179,14 +179,21 @@ func TestRewrapSessionDEKs(t *testing.T) {
 	).Scan(&stored); err != nil {
 		t.Fatalf("read session: %v", err)
 	}
+	if stored == sealed {
+		t.Fatal("session envelope was not rewrapped")
+	}
+	onlyB, err := vault.New(masterB)
+	if err != nil {
+		t.Fatalf("build new-key-only vault: %v", err)
+	}
 	rest, _ := strings.CutPrefix(stored, "sv1:")
 	gotWrapped, gotCiphertext, ok := strings.Cut(rest, ":")
 	if !ok {
 		t.Fatalf("stored session lost its envelope: %q", stored)
 	}
-	plain, err := v.Open(gotWrapped, gotCiphertext)
+	plain, err := onlyB.Open(gotWrapped, gotCiphertext)
 	if err != nil {
-		t.Fatalf("rewrapped session does not open: %v", err)
+		t.Fatalf("rewrapped session does not open under the new key alone: %v", err)
 	}
 	if plain != "session-cookie" {
 		t.Errorf("session opened to %q, want session-cookie", plain)
