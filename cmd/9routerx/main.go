@@ -282,7 +282,10 @@ func main() {
 	}
 	app.Commands = append(app.Commands, syncBundleCommands()...)
 	if err := app.Run(os.Args); err != nil {
-		log.Fatal(err)
+		// runServer closes LOG_FILE when it returns, so log.Fatal here would
+		// write the error to a closed file. stderr is always open.
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 }
 
