@@ -21,6 +21,7 @@ import (
 	tls_client "github.com/bogdanfinn/tls-client"
 
 	"github.com/yanstd888/9routerx/internal/providers"
+	internalproxy "github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // geminiWebFakeUpstream is a gemini.google.com stand-in for one turn.
@@ -613,6 +614,15 @@ func TestGeminiWebCarriesTheConnectionProxyIntoTheTLSStack(t *testing.T) {
 		t.Errorf("geminiWebProxyFrom() = %q, want empty for a transport with no proxy", got)
 	}
 	_ = direct
+
+	// The chat path wraps the real transport in the fallback layer; the proxy
+	// must still be found through it.
+	wrapped := &http.Client{Transport: &internalproxy.FallbackTransport{
+		Base: &http.Transport{Proxy: http.ProxyURL(proxyURL)},
+	}}
+	if got, ok := geminiWebEgress(wrapped); !ok || got != "http://proxy.example:8080" {
+		t.Errorf("geminiWebEgress(wrapped) = %q, %v; want the assigned proxy", got, ok)
+	}
 }
 
 // TestGeminiWebRefusesAModelTheSessionCannotServe proves a model the session does

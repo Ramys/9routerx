@@ -124,13 +124,26 @@ func geminiWebEgress(reference *http.Client) (string, bool) {
 	if reference == nil || reference.Transport == nil {
 		return "", true
 	}
-	if _, pooled := reference.Transport.(geminiWebProxyResolver); pooled {
-		return "", false
-	}
 	if proxy.ForbidsDirectReplay(reference) {
 		return "", false
 	}
-	transport, ok := reference.Transport.(*http.Transport)
+	// The chat path wraps its transport in a fallback layer, so the egress is
+	// read from what that layer dials first rather than from the wrapper.
+	roundTripper := reference.Transport
+	for {
+		fallback, ok := roundTripper.(*proxy.FallbackTransport)
+		if !ok {
+			break
+		}
+		if fallback.Base == nil {
+			return "", true
+		}
+		roundTripper = fallback.Base
+	}
+	if _, pooled := roundTripper.(geminiWebProxyResolver); pooled {
+		return "", false
+	}
+	transport, ok := roundTripper.(*http.Transport)
 	if !ok {
 		return "", false
 	}
