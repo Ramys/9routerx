@@ -160,7 +160,11 @@ func (h *ChatHandler) forwardRequest(
 		}
 		// A real transport failure never produced a status, which counts for
 		// the breaker exactly as a 503 does: the provider did not answer.
-		h.resilienceReport(ctx, provider, cfg, 0, apiKey)
+		// The client going away is not an upstream failure: it must not charge
+		// the provider-wide breaker for every other account sharing it.
+		if !isClientCanceled(ctx, err) {
+			h.resilienceReport(ctx, provider, cfg, 0, apiKey)
+		}
 		return fmt.Errorf("forward to upstream: %w", err)
 	}
 	// The status is the provider's verdict, so report it before the error is

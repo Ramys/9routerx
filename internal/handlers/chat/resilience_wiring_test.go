@@ -187,6 +187,45 @@ func TestResilienceTransportFailureCounts(t *testing.T) {
 	}
 }
 
+type blockingCancelTransport struct {
+	started chan struct{}
+}
+
+func (t *blockingCancelTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	close(t.started)
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestClientCancelDoesNotChargeBreaker(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 2,
+		ResetTimeout:     time.Minute,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: 2 * time.Second})
+	cfg := resilienceTestConfig()
+	body := []byte(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+
+	// Three client disconnects would open a two-failure breaker if the
+	// canceled transport error were reported as a provider failure.
+	for range 3 {
+		ctx, cancel := context.WithCancel(t.Context())
+		transport := &blockingCancelTransport{started: make(chan struct{})}
+		go func() {
+			<-transport.started
+			cancel()
+		}()
+		rec := httptest.NewRecorder()
+		if err := h.forwardRequest(ctx, rec, cfg, "sk-test", body, false, false, nil, &http.Client{Transport: transport}, provider, false, false); err == nil {
+			t.Fatal("expected the canceled forward to return an error")
+		}
+		cancel()
+	}
+	if st := h.Resilience.BreakerStatus(provider); st.FailureCount != 0 || st.State == resilience.StateOpen {
+		t.Fatalf("client cancellation charged the breaker: state=%s failures=%d", st.State, st.FailureCount)
+	}
+}
+
 func TestResilienceSemaphoreCapsConcurrency(t *testing.T) {
 	h, provider := newResilienceTestHandler(t)
 	h.Resilience = resilience.NewController(resilience.BreakerOptions{}, resilience.SemaphoreOptions{
