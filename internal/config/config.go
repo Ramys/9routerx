@@ -423,6 +423,12 @@ func (c *Config) Validate() error {
 	if err := os.MkdirAll(c.dataDir, constants.FilePermDir); err != nil {
 		return fmt.Errorf("invalid DATA_DIR %q: cannot create the directory (%w) — set DATA_DIR to a writable directory path", c.dataDir, err)
 	}
+	// An empty signing key is a known key: HS256 with "" produces session
+	// cookies anyone can forge. rand.Read failure and an empty secret file both
+	// land here, so refuse to boot instead of failing open.
+	if c.JWTSecret == "" {
+		return fmt.Errorf("invalid JWT_SECRET: the signing secret is empty (secret generation failed or %s is empty) — set JWT_SECRET to at least %d random characters or remove the empty secret file", filepath.Join(c.dataDir, "jwt-secret"), minJWTSecretBytes)
+	}
 	return nil
 }
 
@@ -487,7 +493,11 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	secretFile := filepath.Join(dataDir, "jwt-secret")
 	data, err := os.ReadFile(secretFile)
 	if err == nil {
-		return string(data)
+		if secret := strings.TrimSpace(string(data)); secret != "" {
+			return secret
+		}
+		// An empty or whitespace-only file is not a secret: regenerate and
+		// overwrite it below rather than signing with the known empty key.
 	}
 
 	// Generate 32 cryptographically secure random bytes

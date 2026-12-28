@@ -1,7 +1,12 @@
 // 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // TestLoadJWTSecret_RejectsWeakSecret pins the F-J1 fix: an operator-set
 // JWT_SECRET below the 16-byte (128-bit) floor is rejected (returns empty, which
@@ -24,5 +29,30 @@ func TestLoadJWTSecret_AcceptsStrongSecret(t *testing.T) {
 	got := loadJWTSecret(nil, t.TempDir())
 	if got != strong {
 		t.Fatalf("strong JWT_SECRET not honoured: got %d bytes, want the %d-byte secret verbatim", len(got), len(strong))
+	}
+}
+
+// An empty secret file must not become the signing key: it is regenerated.
+func TestLoadJWTSecret_RegeneratesEmptyFile(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "jwt-secret"), []byte("  \n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadJWTSecret(nil, dir)
+	if strings.TrimSpace(got) == "" {
+		t.Fatal("empty secret file was used as the signing key")
+	}
+}
+
+// An empty JWT secret is a known key, so the server must refuse to boot.
+func TestValidateRejectsEmptyJWTSecret(t *testing.T) {
+	cfg := &Config{dataDir: t.TempDir(), JWTSecret: ""}
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("empty JWTSecret validated")
+	}
+	if !strings.Contains(err.Error(), "JWT_SECRET") {
+		t.Errorf("expected the error to name JWT_SECRET, got %q", err.Error())
 	}
 }
