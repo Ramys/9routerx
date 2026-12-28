@@ -2,6 +2,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 
@@ -81,6 +83,38 @@ func totpEnrollmentCleared(v any) bool {
 	return true
 }
 
+// applyTOTPReset clears the stored enrollment in existing, but only if the
+// dashboard password hash is still the one the operator confirmed. It runs
+// inside the repository's settings write lock, so a password rotation or a
+// fresh enrollment that landed while the prompt was open is not overwritten.
+// It reports whether the stored value changed.
+func applyTOTPReset(existing map[string]any, confirmedHash string, confirmedTOTP any) (bool, error) {
+	if dashboardPasswordHash(existing) != confirmedHash {
+		return false, fmt.Errorf("dashboard password changed while waiting for confirmation — re-run reset-2fa")
+	}
+	if !sameJSONValue(existing["totp"], confirmedTOTP) {
+		return false, fmt.Errorf("TOTP enrollment changed while waiting for confirmation — re-run reset-2fa")
+	}
+	if totpEnrollmentCleared(existing["totp"]) {
+		return false, nil
+	}
+	existing["totp"] = auth.TOTPConfig{}
+	return true, nil
+}
+
+// sameJSONValue compares two settings values by their JSON encoding, so a
+// value read before the prompt matches the same value decoded again later.
+func sameJSONValue(a, b any) bool {
+	encode := func(v any) []byte {
+		out, err := json.Marshal(v)
+		if err != nil {
+			return nil
+		}
+		return out
+	}
+	return bytes.Equal(encode(a), encode(b))
+}
+
 // newReset2FACommand builds the `9routerx reset-2fa` recovery command: it
 // clears the TOTP enrollment after a dashboard-password confirmation, so a
 // lost phone is never a permanent lock-out. The command reads the same
@@ -120,22 +154,27 @@ func newReset2FACommand() *cli.Command {
 				return fmt.Errorf("wrong dashboard password — 2FA enrollment left untouched")
 			}
 
-			if !totpEnrollmentCleared(raw["totp"]) {
-				if err := repo.UpdateSettingsRaw(map[string]any{"totp": auth.TOTPConfig{}}); err != nil {
-					return fmt.Errorf("clear enrollment: %w", err)
-				}
-				stored, err := repo.GetSettingsRaw()
-				if err != nil {
-					return fmt.Errorf("verify cleared enrollment: %w", err)
-				}
-				if !totpEnrollmentCleared(stored["totp"]) {
-					return fmt.Errorf("clear enrollment: stored TOTP value is still present after write")
-				}
-				auth.SetTOTPConfig(auth.TOTPConfig{})
-				fmt.Println("[OK] TOTP enrollment cleared — log in with the dashboard password and re-enroll.")
+			changed := false
+			if err := repo.MutateSettingsRaw(func(existing map[string]any) error {
+				var resetErr error
+				changed, resetErr = applyTOTPReset(existing, hash, raw["totp"])
+				return resetErr
+			}); err != nil {
+				return fmt.Errorf("clear enrollment: %w", err)
+			}
+			if !changed {
+				fmt.Println("TOTP is not enrolled — nothing to reset.")
 				return nil
 			}
-			fmt.Println("TOTP is not enrolled — nothing to reset.")
+			stored, err := repo.GetSettingsRaw()
+			if err != nil {
+				return fmt.Errorf("verify cleared enrollment: %w", err)
+			}
+			if !totpEnrollmentCleared(stored["totp"]) {
+				return fmt.Errorf("clear enrollment: stored TOTP value is still present after write")
+			}
+			fmt.Println("[OK] TOTP enrollment cleared in the database.")
+			fmt.Println("Restart the running gateway so its cached login gate drops the old enrollment, then log in with the dashboard password and re-enroll.")
 			return nil
 		},
 	}
