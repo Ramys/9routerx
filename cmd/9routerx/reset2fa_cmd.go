@@ -163,7 +163,8 @@ func newReset2FACommand() *cli.Command {
 				return fmt.Errorf("clear enrollment: %w", err)
 			}
 			if !changed {
-				fmt.Println("TOTP is not enrolled — nothing to reset.")
+				fmt.Println("TOTP is not enrolled in the database.")
+				fmt.Println("If the running gateway still asks for a code, restart it so its cached login gate is dropped.")
 				return nil
 			}
 			stored, err := repo.GetSettingsRaw()
