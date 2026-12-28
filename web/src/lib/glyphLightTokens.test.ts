@@ -48,11 +48,15 @@ describe('glyph-light island tokens', () => {
   // where they are declared, not where they are used.
   const dark = merged('.dark')
   const root = merged(':root')
+  const theme = merged('@theme inline')
   const light = merged('.glyph-light')
   const themed = [...dark.keys()].filter(
     (token) => token.startsWith('--app-') || token.startsWith('--topo-') || token.startsWith('--9x-chart-'),
   )
   const aliases = [...dark].filter(([, value]) => value.startsWith('var(')).map(([token]) => token)
+  const colorAliases = [...theme].filter(
+    ([token, value]) => token.startsWith('--color-') && value.startsWith('var('),
+  )
 
   it('has themed tokens and aliases to compare', () => {
     expect(themed.length).toBeGreaterThan(0)
@@ -77,7 +81,18 @@ describe('glyph-light island tokens', () => {
     expect(missingOrWrong).toEqual([])
   })
 
-  it('sets its own text color so inherited body text does not stay dark', () => {
-    expect(blocks('.glyph-light').join('\n')).toMatch(/\bcolor:\s*var\(--app-text-main\)/)
+  it('redeclares every dynamic @theme color alias', () => {
+    expect(colorAliases.length).toBeGreaterThan(0)
+    const missingOrWrong = colorAliases
+      .filter(([token, value]) => light.get(token) !== value)
+      .map(([token, value]) => `${token}: ${light.get(token) ?? 'missing'} !== ${value}`)
+    expect(missingOrWrong).toEqual([])
+  })
+
+  it('sets its default text color in @layer base, not on the unlayered token rule', () => {
+    expect(blocks('.glyph-light').join('\n')).not.toMatch(/(?<![\w-])color\s*:/)
+    expect(blocks('@layer base').join('\n')).toMatch(
+      /\.glyph-light\s*\{[^}]*color:\s*var\(--app-text-main\)/,
+    )
   })
 })
