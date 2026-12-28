@@ -445,12 +445,28 @@ func trayLogPath() string {
 	return filepath.Join(daemon.Dir(), "tray.log")
 }
 
+// trayLogMaxBytes caps the detached tray log at open time, matching the
+// background gateway log cap. Tray output is event-driven and small, so
+// truncating an oversized file keeps the next failure readable.
+const trayLogMaxBytes int64 = daemon.RunLogMaxBytes
+
 // openTrayLog opens the tray log for appending, creating the run dir if needed.
 func openTrayLog() (*os.File, error) {
-	if err := os.MkdirAll(daemon.Dir(), constants.FilePermDir); err != nil {
+	if err := os.MkdirAll(daemon.Dir(), constants.FilePermDir); err != nil { //#nosec G301 -- same run dir permissions as the daemon log
 		return nil, err
 	}
-	return os.OpenFile(trayLogPath(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, constants.FilePermFile)
+	path := trayLogPath()
+	if fi, err := os.Lstat(path); err == nil {
+		if !fi.Mode().IsRegular() {
+			return nil, fmt.Errorf("tray log %s is not a regular file", path)
+		}
+		if fi.Size() > trayLogMaxBytes {
+			if err := os.Truncate(path, 0); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, constants.FilePermFile) //#nosec G302 G304 -- path is the daemon run dir, not user input; same permission as the daemon log
 }
 
 // configureTrayCmd makes the tray companion independent of the terminal that

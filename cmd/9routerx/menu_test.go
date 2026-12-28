@@ -97,6 +97,56 @@ func TestConfigureTrayCmdDetaches(t *testing.T) {
 	}
 }
 
+// TestOpenTrayLogRejectsNonRegularPath: a FIFO or other non-regular file at the
+// log path must not be opened for writing (a write-only FIFO open can block
+// forever); the caller falls back to the null device.
+func TestOpenTrayLogRejectsNonRegularPath(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	f, err := openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	path := trayLogPath()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := openTrayLog(); err == nil {
+		_ = f.Close()
+		t.Fatal("openTrayLog() succeeded for a non-regular path")
+	}
+}
+
+// TestOpenTrayLogTrimsOversizedLog: the tray log is bounded at open time so a
+// long-lived install cannot keep an unbounded log file.
+func TestOpenTrayLogTrimsOversizedLog(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	f, err := openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	path := trayLogPath()
+	if err := os.Truncate(path, trayLogMaxBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	f, err = openTrayLog()
+	if err != nil {
+		t.Fatalf("openTrayLog() = %v", err)
+	}
+	_ = f.Close()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() != 0 {
+		t.Fatalf("tray log size = %d, want 0 after trim", fi.Size())
+	}
+}
+
 // recordedActions is a menuActions whose members log their calls. Safe for the
 // Bubble Tea path too, where the action runs off the UI thread.
 type recordedActions struct {
