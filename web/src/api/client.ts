@@ -2155,7 +2155,7 @@ export const api = {
   // F-5 credential vault
   getVaultStatus: () => request<VaultStatus>('/api/vault/status'),
   rotateVault: (masterKey: string) =>
-    request<{ status: string; rewrapped: number; failures: string[] }>('/api/vault/rotate', {
+    request<{ status: string; rewrapped: number; failures: string[]; keyActive?: boolean; previousRetired?: boolean }>('/api/vault/rotate', {
       method: 'POST',
       body: JSON.stringify({ masterKey }),
     }),
