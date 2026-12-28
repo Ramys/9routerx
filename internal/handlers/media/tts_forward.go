@@ -92,7 +92,7 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3")
-		h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		h.trackTTSUsage(r.Context(), modelInfo.Provider, modelInfo.Model)
 		return
 	}
 
@@ -112,7 +112,7 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 			return
 		}
 		h.writeTTSResponse(w, r, req.ResponseFormat, audio, "audio/mpeg", "mp3")
-		h.trackTTSUsage(modelInfo.Provider, modelInfo.Model)
+		h.trackTTSUsage(r.Context(), modelInfo.Provider, modelInfo.Model)
 		return
 	}
 
@@ -126,8 +126,8 @@ func (h *MediaHandler) forwardTTSRequest(w http.ResponseWriter, r *http.Request,
 	h.forwardMediaRequest(w, r, body, "tts-1", "/v1/audio/speech")
 }
 
-func (h *MediaHandler) trackTTSUsage(provider, model string) {
-	usagetracker.GetTracker().PushRecent(usagetracker.RecentRequest{
+func (h *MediaHandler) trackTTSUsage(ctx context.Context, provider, model string) {
+	usagetracker.GetTracker().PushRecentContext(ctx, usagetracker.RecentRequest{
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 		Model:     model,
 		Provider:  provider,
@@ -347,8 +347,8 @@ func (h *MediaHandler) tryNvidiaTTSConn(w http.ResponseWriter, r *http.Request, 
 			_ = h.Repo.UnlockConnectionModelContext(ctx, conn.ID, modelInfo.Model)
 		}
 	}
-	h.trackTTSUsage("nvidia", modelInfo.Model)
 	h.writeTTSResponse(w, r, respFmt, audioBytes, "audio/wav", "wav")
+	h.trackTTSUsage(r.Context(), "nvidia", modelInfo.Model)
 	return 0, "", true
 }
 

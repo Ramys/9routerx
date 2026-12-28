@@ -15,11 +15,21 @@ func TestContextBoundPoolAndAccountWritesRespectCancellation(t *testing.T) {
 	if _, err := database.Exec(`CREATE TABLE IF NOT EXISTS proxyPools (
 		id TEXT PRIMARY KEY,
 		isActive INTEGER DEFAULT 1,
+		testStatus TEXT DEFAULT '',
+		createdAt TEXT NOT NULL,
 		data TEXT NOT NULL
 	)`); err != nil {
 		t.Fatalf("create proxyPools: %v", err)
 	}
+	if _, err := database.Exec(`INSERT INTO proxyPools (id, isActive, testStatus, createdAt, data) VALUES (?, 1, '', ?, ?)`,
+		"pool-live", "2026-01-01T00:00:00Z", `{"proxyUrl":"http://127.0.0.1:8080"}`); err != nil {
+		t.Fatalf("insert proxyPool: %v", err)
+	}
 	repo := NewRepo(database)
+
+	if ids, ok := repo.queryActivePoolIDsContext(context.Background()); !ok || len(ids) != 1 || ids[0] != "pool-live" {
+		t.Fatalf("uncancelled lookup = (%v, %v), want ([pool-live], true)", ids, ok)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
