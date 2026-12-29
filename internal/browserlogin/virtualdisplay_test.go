@@ -96,3 +96,56 @@ func TestEnsureVirtualDisplayNeverRunsOnWindows(t *testing.T) {
 		t.Errorf("windows started a virtual display: %q", display)
 	}
 }
+
+// A shared display is stopped only after every login that acquired it has
+// released it, and one login's callback is idempotent.
+func TestVirtualDisplayStopsAfterLastRelease(t *testing.T) {
+	virtualDisplayMu.Lock()
+	virtualDisplayCur = &virtualDisplay{display: ":99"}
+	first, err := acquireVirtualDisplayLocked()
+	if err != nil {
+		virtualDisplayMu.Unlock()
+		t.Fatalf("acquire: %v", err)
+	}
+	second, err := acquireVirtualDisplayLocked()
+	virtualDisplayMu.Unlock()
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	if first != second || first.refs != 2 {
+		t.Fatalf("acquisitions not shared: first=%p second=%p refs=%d", first, second, first.refs)
+	}
+	t.Cleanup(func() {
+		virtualDisplayMu.Lock()
+		virtualDisplayCur = nil
+		virtualDisplayMu.Unlock()
+	})
+
+	stopFirst := stopFuncForDisplay(first)
+	stopSecond := stopFuncForDisplay(second)
+
+	stopFirst()
+	virtualDisplayMu.Lock()
+	stillRunning, refs := virtualDisplayCur == first, first.refs
+	virtualDisplayMu.Unlock()
+	if !stillRunning || refs != 1 {
+		t.Fatalf("first release stopped a shared display: running=%v refs=%d", stillRunning, refs)
+	}
+
+	// The same callback cannot release another login's reference.
+	stopFirst()
+	virtualDisplayMu.Lock()
+	stillRunning, refs = virtualDisplayCur == first, first.refs
+	virtualDisplayMu.Unlock()
+	if !stillRunning || refs != 1 {
+		t.Fatalf("duplicate release changed refs: running=%v refs=%d", stillRunning, refs)
+	}
+
+	stopSecond()
+	virtualDisplayMu.Lock()
+	gone := virtualDisplayCur == nil
+	virtualDisplayMu.Unlock()
+	if !gone {
+		t.Fatal("last release left the display running")
+	}
+}
