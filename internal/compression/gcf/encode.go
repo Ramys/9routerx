@@ -122,6 +122,9 @@ func Encode(rows []map[string]any) (string, error) {
 func flattenRow(row map[string]any) (map[string]flatCell, error) {
 	flat := make(map[string]flatCell, len(row)*2)
 	for _, k := range sortedKeys(row) {
+		if err := checkPathSegment(k); err != nil {
+			return nil, err
+		}
 		if unsafeObjectKey(k) {
 			// Leaf treatment: no descent, so the value under the unsafe key
 			// is preserved as a whole (objects via attachment).
@@ -150,6 +153,9 @@ func flattenValue(path string, v any, allowDescend bool, flat map[string]flatCel
 		}
 		prefix := path + ">"
 		for _, k := range sortedKeys(x) {
+			if err := checkPathSegment(k); err != nil {
+				return err
+			}
 			sub := prefix + k
 			if unsafeObjectKey(k) {
 				if err := flattenLeaf(sub, x[k], flat); err != nil {
@@ -179,6 +185,16 @@ func flattenValue(path string, v any, allowDescend bool, flat map[string]flatCel
 		flat[path] = flatCell{kind: cellScalar, val: x}
 		return nil
 	}
+}
+
+// checkPathSegment rejects object keys that contain the ">" path join
+// separator: otherwise the key would be decoded as extra nesting and two
+// distinct source shapes could collapse onto one column path.
+func checkPathSegment(k string) error {
+	if strings.Contains(k, ">") {
+		return fmt.Errorf("key %q contains the path separator %q", k, ">")
+	}
+	return nil
 }
 
 // flattenLeaf stores a value under an unsafe key without descending into it.

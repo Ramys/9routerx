@@ -242,6 +242,22 @@ func TestEncodeIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestEncodeRejectsKeysContainingPathSeparator(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		row  map[string]any
+	}{
+		{"top-level key", map[string]any{"a>b": int64(1)}},
+		{"nested key", map[string]any{"a": map[string]any{"b>c": int64(1)}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := Encode([]map[string]any{tt.row}); err == nil {
+				t.Fatal("Encode() accepted a key containing the path separator")
+			}
+		})
+	}
+}
+
 func TestEncodeRejectsUnencodableValues(t *testing.T) {
 	// Zero-panic policy: unencodable values must surface as errors, never
 	// panic or silently corrupt the block.
