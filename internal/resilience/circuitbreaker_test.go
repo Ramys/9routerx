@@ -174,6 +174,71 @@ func TestBreakerStaleProbeReleaseDoesNotFreeNewCycle(t *testing.T) {
 	}
 }
 
+func TestBreakerProbeSuccessAfterResetKeepsAccounting(t *testing.T) {
+	ResetAllBreakers()
+	b := BreakerFor("test-probe-reset", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+	for range 5 {
+		b.RecordFailure()
+	}
+	base := time.Now()
+	clock := base
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+	clock = base.Add(2 * time.Second)
+	_, probe := b.AllowProbe()
+	if probe == nil {
+		t.Fatal("AllowProbe() did not return a probe token")
+	}
+	// An operator reset closes the breaker while the probe is still in flight.
+	b.Reset()
+	for range 2 {
+		b.RecordFailure()
+	}
+	b.RecordProbeSuccess(probe)
+	if got := b.State(); got != StateClosed {
+		t.Fatalf("state after late probe success = %s, want CLOSED", got)
+	}
+	if got := b.failureCount; got != 0 {
+		t.Fatalf("failureCount after late probe success = %d, want 0", got)
+	}
+}
+
+func TestBreakerProbeFailureDoesNotReopenNewCycle(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-probe-failure-cycle", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second, HalfOpenRequests: 1})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	_, stale := b.AllowProbe()
+	if stale == nil {
+		t.Fatal("first probe not admitted")
+	}
+	// The watchdog gives up on the silent probe and opens a new cooldown.
+	b.mu.Lock()
+	b.openCycleCount++
+	b.transition(StateOpen)
+	b.mu.Unlock()
+	clock = base.Add(4 * time.Second)
+	_, fresh := b.AllowProbe()
+	if fresh == nil {
+		t.Fatal("second probe not admitted")
+	}
+	b.RecordProbeFailure(stale)
+	if got := b.State(); got != StateHalfOpen {
+		t.Fatalf("stale probe failure changed state to %s, want HALF_OPEN", got)
+	}
+	b.RecordProbeFailure(fresh)
+	if got := b.State(); got != StateOpen {
+		t.Fatalf("fresh probe failure state = %s, want OPEN", got)
+	}
+}
+
 func TestBreakerHalfOpenClosesOnlyOnProbeSuccess(t *testing.T) {
 	ResetAllBreakers()
 	base := time.Now()

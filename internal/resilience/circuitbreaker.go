@@ -225,6 +225,11 @@ func (b *Breaker) AllowProbe() (bool, *ProbeToken) {
 func (b *Breaker) RecordSuccess() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.recordSuccessLocked()
+}
+
+// recordSuccessLocked applies ordinary success accounting. Callers hold mu.
+func (b *Breaker) recordSuccessLocked() {
 	b.successCount++
 	b.successStreak++
 	switch b.state {
@@ -251,7 +256,9 @@ func (b *Breaker) RecordSuccess() {
 
 // RecordProbeSuccess reports a successful HALF_OPEN probe. It closes the
 // breaker only when the token belongs to the current HALF_OPEN cycle, so a late
-// success from an older probe cannot close a newer one.
+// success from an older probe cannot close a newer one. When the breaker has
+// already left HALF_OPEN (an operator reset closed it), the success still gets
+// ordinary accounting instead of being dropped.
 func (b *Breaker) RecordProbeSuccess(p *ProbeToken) {
 	if p == nil {
 		b.RecordSuccess()
@@ -259,7 +266,14 @@ func (b *Breaker) RecordProbeSuccess(p *ProbeToken) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if p.breaker != b || b.state != StateHalfOpen || p.cycle != b.halfOpenCycle {
+	if p.breaker != b {
+		return
+	}
+	if b.state != StateHalfOpen {
+		b.recordSuccessLocked()
+		return
+	}
+	if p.cycle != b.halfOpenCycle {
 		return
 	}
 	b.successCount++
@@ -273,6 +287,11 @@ func (b *Breaker) RecordProbeSuccess(p *ProbeToken) {
 func (b *Breaker) RecordFailure() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.recordFailureLocked()
+}
+
+// recordFailureLocked applies failure accounting. Callers hold mu.
+func (b *Breaker) recordFailureLocked() {
 	b.failureCount++
 	b.successStreak = 0
 	b.lastFailure = b.now()
@@ -290,6 +309,26 @@ func (b *Breaker) RecordFailure() {
 	} else if b.failureCount >= b.degradationThreshold() && b.state == StateClosed {
 		b.transition(StateDegraded)
 	}
+}
+
+// RecordProbeFailure reports a failed HALF_OPEN probe. A failure from another
+// request must not reopen a newer HALF_OPEN cycle, so the token must match the
+// current cycle; failures arriving after the breaker left HALF_OPEN still get
+// ordinary accounting.
+func (b *Breaker) RecordProbeFailure(p *ProbeToken) {
+	if p == nil {
+		b.RecordFailure()
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p.breaker != b {
+		return
+	}
+	if b.state == StateHalfOpen && p.cycle != b.halfOpenCycle {
+		return
+	}
+	b.recordFailureLocked()
 }
 
 // transition moves to a new state and applies its bookkeeping. Callers hold mu.

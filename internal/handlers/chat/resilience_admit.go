@@ -141,14 +141,21 @@ func (h *ChatHandler) resilienceReport(ctx context.Context, provider string, cfg
 // token, so a straggler success cannot close a breaker the probe has not yet
 // proved. The return value has the same meaning as resilienceReport's.
 func (h *ChatHandler) resilienceReportProbe(ctx context.Context, provider string, cfg *providers.ProviderConfig, status int, probe *resilience.ProbeToken, apiKeys ...string) bool {
-	if probe != nil && status >= 200 && status < 300 && h.Resilience != nil && !handlerutil.IsProbeContext(ctx) {
+	if probe != nil && h.Resilience != nil && !handlerutil.IsProbeContext(ctx) {
 		apiKey := ""
 		if len(apiKeys) > 0 {
 			apiKey = apiKeys[0]
 		}
-		h.Resilience.ReportProbeSuccess(providers.ResolveAlias(provider),
-			resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, probe)
-		return true
+		if status >= 200 && status < 300 {
+			h.Resilience.ReportProbeSuccess(providers.ResolveAlias(provider),
+				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, probe)
+			return true
+		}
+		if status == 0 || resilienceIsProviderFailure(status) {
+			h.Resilience.ReportProbeFailure(providers.ResolveAlias(provider),
+				resilienceAccountKey(cfg, apiKeyForResilience(cfg, apiKey)), resilienceProxyKey(cfg), nil, probe, status)
+			return true
+		}
 	}
 	return h.resilienceReport(ctx, provider, cfg, status, apiKeys...)
 }

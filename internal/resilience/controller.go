@@ -165,6 +165,19 @@ func (c *Controller) ReportProbeSuccess(provider, accountKey, proxyHash string, 
 	BreakerFor(provider, c.Breaker).RecordProbeSuccess(probe)
 }
 
+// ReportProbeFailure records a failed HALF_OPEN probe against the provider
+// breaker and releases the account slot. The token binds the failure to the
+// cycle it was admitted in, so a straggler cannot reopen a newer cycle.
+func (c *Controller) ReportProbeFailure(provider, accountKey, proxyHash string, release func(), probe *ProbeToken, status int) {
+	if release != nil {
+		release()
+	}
+	if status != 0 && !IsProviderFailureStatus(status) {
+		return
+	}
+	BreakerFor(provider, c.Breaker).RecordProbeFailure(probe)
+}
+
 // ReportSuccess records a successful upstream call against the provider breaker
 // and releases the account slot.
 func (c *Controller) ReportSuccess(provider, accountKey, proxyHash string, release func()) {
