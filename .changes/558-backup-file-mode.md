@@ -1,5 +1,5 @@
-## Fixed
-- Restrict backup artifacts to owner-only permissions: set the backup directory to `0700` and the SQLite snapshot to `0600` after `VACUUM INTO`, matching the JSON export. If the snapshot cannot be restricted, remove it and fail the backup.
+### Fixed
+- Restrict backup artifacts to owner-only permissions: the SQLite snapshot is staged, set to `0600`, then published, matching the JSON export. A destination directory that is group/world accessible is refused instead of being chmodded, and failed attempts record their status. If the snapshot cannot be secured or published, it is removed and the backup fails.
 
-## Verification
+### Verification
 - `gofmt -l internal/backup`, `go vet ./internal/backup`, `go test ./internal/backup -count=1`, including `TestCreateBackupRestrictsPermissions` (skipped on Windows).

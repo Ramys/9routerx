@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -92,17 +93,35 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 		return nil, fmt.Errorf("read backup config: %w", err)
 	}
 
+	now := m.now().UTC()
+	fail := func(cause error) (*BackupResult, error) {
+		status := db.AutoBackupStatus{
+			LastAttemptAt: now.Format(time.RFC3339),
+			LastStatus:    "error",
+			LastError:     cause.Error(),
+		}
+		if stErr := m.repo.SetAutoBackupStatus(ctx, status); stErr != nil {
+			log.Warn("backup", "write auto-backup status failed", "error", stErr)
+		}
+		return nil, cause
+	}
+
 	dir := m.ResolveBackupDir(cfg.Destination)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("create backup dir %s: %w", dir, err)
 	}
-	// MkdirAll only applies the mode to newly created directories; an existing
-	// destination could still be group/world readable.
-	if err := os.Chmod(dir, 0700); err != nil { //#nosec G302 -- a backup directory needs owner rwx, not file mode 0600
-		return nil, fmt.Errorf("secure backup dir %s: %w", dir, err)
+	// MkdirAll only applies the mode to newly created directories. Do not
+	// chmod an operator-supplied directory: it may be shared and hold
+	// unrelated files. Refuse a destination others can traverse instead.
+	// Windows does not expose Unix permission bits, so this is Unix-only.
+	if runtime.GOOS != "windows" {
+		if info, statErr := os.Stat(dir); statErr != nil {
+			return fail(fmt.Errorf("stat backup dir %s: %w", dir, statErr))
+		} else if perm := info.Mode().Perm(); perm&0o077 != 0 {
+			return fail(fmt.Errorf("backup dir %s has permissions %04o; must be 0700 or stricter", dir, perm))
+		}
 	}
 
-	now := m.now().UTC()
 	stamp := now.Format("2006-01-02-150405")
 	// F-08: the second-resolution stamp collided when a manual and a scheduled
 	// backup landed in the same second (VACUUM INTO refuses an existing target
@@ -110,27 +129,28 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	// sortable and unique.
 	base := fmt.Sprintf("backup-%s-%09d-%d", stamp, now.Nanosecond(), m.seq.Add(1))
 	sqliteFile := filepath.Join(dir, base+".sqlite")
+	sqliteTmp := sqliteFile + ".tmp"
 
-	if err := m.repo.VacuumInto(ctx, sqliteFile); err != nil {
+	if err := m.repo.VacuumInto(ctx, sqliteTmp); err != nil {
 		// F-08: a failed attempt records LastAttemptAt only — LastSuccessAt /
 		// LastBackupAt keep the last real snapshot, and the scheduler retries
 		// instead of waiting a full interval from the failure.
-		status := db.AutoBackupStatus{
-			LastAttemptAt: now.Format(time.RFC3339),
-			LastStatus:    "error",
-			LastError:     err.Error(),
-		}
-		if stErr := m.repo.SetAutoBackupStatus(ctx, status); stErr != nil {
-			log.Warn("backup", "write auto-backup status failed", "error", stErr)
-		}
-		return nil, err
+		return fail(err)
 	}
 	// VACUUM INTO creates the copy with the process umask, not the 0600 the
-	// JSON export uses. Remove an unsecurable snapshot instead of leaving
-	// credentials readable.
-	if err := os.Chmod(sqliteFile, 0600); err != nil {
-		_ = os.Remove(sqliteFile)
-		return nil, fmt.Errorf("secure sqlite backup: %w", err)
+	// JSON export uses. Keep it under a non-listed staging name until the mode
+	// is secured, so a failed chmod can never leave a readable "backup".
+	if err := os.Chmod(sqliteTmp, 0600); err != nil {
+		if rmErr := os.Remove(sqliteTmp); rmErr != nil {
+			return fail(fmt.Errorf("secure sqlite backup: %w (remove %s: %v)", err, sqliteTmp, rmErr))
+		}
+		return fail(fmt.Errorf("secure sqlite backup: %w", err))
+	}
+	if err := os.Rename(sqliteTmp, sqliteFile); err != nil {
+		if rmErr := os.Remove(sqliteTmp); rmErr != nil {
+			return fail(fmt.Errorf("publish sqlite backup: %w (remove %s: %v)", err, sqliteTmp, rmErr))
+		}
+		return fail(fmt.Errorf("publish sqlite backup: %w", err))
 	}
 
 	fi, err := os.Stat(sqliteFile)

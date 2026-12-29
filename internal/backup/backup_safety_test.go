@@ -129,6 +129,21 @@ func TestCreateBackupRestrictsPermissions(t *testing.T) {
 		t.Fatalf("SetAutoBackupConfig: %v", err)
 	}
 	bm := NewManager(repo)
+	_, err := bm.CreateBackup(ctx, func(context.Context) ([]byte, error) {
+		return []byte(`{"apiKeys":[]}`), nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "must be 0700") {
+		t.Fatalf("CreateBackup with a group-accessible dir = %v, want a 0700 error", err)
+	}
+	if di, statErr := os.Stat(dir); statErr != nil {
+		t.Fatalf("stat backup dir: %v", statErr)
+	} else if got := di.Mode().Perm(); got != 0755 {
+		t.Fatalf("backup dir mode changed to %04o; CreateBackup must not chmod it", got)
+	}
+
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatalf("chmod dir: %v", err)
+	}
 	res, err := bm.CreateBackup(ctx, func(context.Context) ([]byte, error) {
 		return []byte(`{"apiKeys":[]}`), nil
 	})
@@ -136,13 +151,6 @@ func TestCreateBackupRestrictsPermissions(t *testing.T) {
 		t.Fatalf("CreateBackup: %v", err)
 	}
 
-	di, err := os.Stat(dir)
-	if err != nil {
-		t.Fatalf("stat backup dir: %v", err)
-	}
-	if got := di.Mode().Perm(); got != 0700 {
-		t.Fatalf("backup dir mode = %04o, want 0700", got)
-	}
 	for _, p := range []string{res.SQLitePath, res.JSONPath} {
 		fi, err := os.Stat(p)
 		if err != nil {
@@ -150,6 +158,15 @@ func TestCreateBackupRestrictsPermissions(t *testing.T) {
 		}
 		if got := fi.Mode().Perm(); got != 0600 {
 			t.Fatalf("%s mode = %04o, want 0600", p, got)
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read backup dir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("staging snapshot left behind: %s", e.Name())
 		}
 	}
 }
