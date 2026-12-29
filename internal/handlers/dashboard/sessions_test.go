@@ -79,7 +79,9 @@ func TestMemoryStoreSharedPerHandler(t *testing.T) {
 	repo, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
 	h := NewDashboardHandler(repo)
-	if h.memoryStore() != h.memoryStore() {
+	first := h.memoryStore()
+	second := h.memoryStore()
+	if first != second {
 		t.Fatal("memoryStore returned a new store per call; its mutex cannot serialize concurrent distills")
 	}
 }
