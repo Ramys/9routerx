@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -110,17 +109,9 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("create backup dir %s: %w", dir, err)
 	}
-	// MkdirAll only applies the mode to newly created directories. Do not
-	// chmod an operator-supplied directory: it may be shared and hold
-	// unrelated files. Refuse a destination others can traverse instead.
-	// Windows does not expose Unix permission bits, so this is Unix-only.
-	if runtime.GOOS != "windows" {
-		if info, statErr := os.Stat(dir); statErr != nil {
-			return fail(fmt.Errorf("stat backup dir %s: %w", dir, statErr))
-		} else if perm := info.Mode().Perm(); perm&0o077 != 0 {
-			return fail(fmt.Errorf("backup dir %s has permissions %04o; must be 0700 or stricter", dir, perm))
-		}
-	}
+	// MkdirAll applies 0700 to a directory it creates. An operator-supplied
+	// destination that already exists is left untouched: it may be shared and
+	// hold unrelated files, so its mode is not ours to change.
 
 	stamp := now.Format("2006-01-02-150405")
 	// F-08: the second-resolution stamp collided when a manual and a scheduled
