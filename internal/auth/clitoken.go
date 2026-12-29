@@ -116,14 +116,9 @@ func readOrCreateHexFile(path string, n int) (string, error) {
 	}
 	if err := os.Link(tmpName, path); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			data, readErr := os.ReadFile(path)
-			if readErr != nil {
-				return "", fmt.Errorf("read %s: %w", path, readErr)
-			}
-			if winner := strings.TrimSpace(string(data)); winner != "" {
-				return winner, nil
-			}
-			return "", fmt.Errorf("read %s: empty secret file", path)
+			// Another caller published first; read its complete file through
+			// the same path so there is one read site, never a partial one.
+			return readOrCreateHexFile(path, n)
 		}
 		return "", fmt.Errorf("publish %s: %w", path, err)
 	}
