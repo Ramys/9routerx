@@ -159,6 +159,41 @@ func sealValue(t *testing.T, key []byte, version, value string) []byte {
 	return sealed
 }
 
+// TestReadChromiumRowsReadsOldTableWithoutExpiryColumns pins the fallback
+// query to the column set it actually selects, so an old cookie jar is not
+// silently read as empty.
+func TestReadChromiumRowsReadsOldTableWithoutExpiryColumns(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "Cookies")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if _, err := db.Exec(`CREATE TABLE cookies (
+		host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB)`); err != nil {
+		t.Fatalf("create the table: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO cookies (host_key, name, value, encrypted_value)
+		VALUES ('.google.com', 'SID', 'genuine', NULL)`); err != nil {
+		t.Fatalf("insert the row: %v", err)
+	}
+
+	rows, err := readChromiumRows(t.Context(), db, "google.com")
+	if err != nil {
+		t.Fatalf("readChromiumRows: %v", err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("readChromiumRows returned %d rows, want 1", len(rows))
+	}
+	if rows[0].name != "SID" || rows[0].plain != "genuine" {
+		t.Errorf("row = %+v, want SID=genuine", rows[0])
+	}
+	if rows[0].expiresUnix != 0 {
+		t.Errorf("expiresUnix = %d, want 0 for an old table", rows[0].expiresUnix)
+	}
+}
+
 // TestReadChromiumRowsMatchesWholeHosts pins the row query to the domain or a
 // subdomain of it, so a host that merely contains the domain is not read
 // (F-8ba23d901a).
