@@ -268,6 +268,25 @@ func TestWatermarkStreamDrainWithoutDone(t *testing.T) {
 	}
 }
 
+// Three chained gateway layers must still produce one footer, not three.
+func TestWatermarkChainedLayersInjectOnce(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	footer := footerPrefix + WatermarkDefaultText
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n"))
+	})
+	for i := 0; i < 3; i++ {
+		h = Watermark(h)
+	}
+	body := recordStatus(h)(jsonReq(t, "{}")).Body.String()
+	if got := strings.Count(body, wireFooter(footer)); got != 1 {
+		t.Fatalf("footer copies = %d, want 1 across 3 chained layers:\n%s", got, body)
+	}
+}
+
 // A stream that already carries our footer must not get a second copy: a
 // chained gateway (or a model echoing an earlier turn) is idempotent.
 func TestWatermarkStreamSkipsDuplicateFooter(t *testing.T) {
