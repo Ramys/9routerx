@@ -138,6 +138,9 @@ func RefreshToken(ctx context.Context, token *TokenInfo, psd *ProviderSpecificDa
 		RefreshToken: handlerutil.GetString(result, "refresh_token"),
 		TokenType:    handlerutil.GetString(result, "token_type"),
 	}
+	if newToken.AccessToken == "" {
+		return nil, fmt.Errorf("refresh returned no access_token")
+	}
 
 	if newToken.RefreshToken == "" {
 		newToken.RefreshToken = token.RefreshToken
