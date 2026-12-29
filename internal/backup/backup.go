@@ -142,13 +142,13 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	// is secured, so a failed chmod can never leave a readable "backup".
 	if err := os.Chmod(sqliteTmp, 0600); err != nil {
 		if rmErr := os.Remove(sqliteTmp); rmErr != nil {
-			return fail(fmt.Errorf("secure sqlite backup: %w (remove %s: %v)", err, sqliteTmp, rmErr))
+			return fail(fmt.Errorf("secure sqlite backup: %w (remove %s: %w)", err, sqliteTmp, rmErr))
 		}
 		return fail(fmt.Errorf("secure sqlite backup: %w", err))
 	}
 	if err := os.Rename(sqliteTmp, sqliteFile); err != nil {
 		if rmErr := os.Remove(sqliteTmp); rmErr != nil {
-			return fail(fmt.Errorf("publish sqlite backup: %w (remove %s: %v)", err, sqliteTmp, rmErr))
+			return fail(fmt.Errorf("publish sqlite backup: %w (remove %s: %w)", err, sqliteTmp, rmErr))
 		}
 		return fail(fmt.Errorf("publish sqlite backup: %w", err))
 	}
