@@ -3,8 +3,10 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"log"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -65,5 +67,48 @@ func TestStartApiKeyUsageFlushStopsOnStop(t *testing.T) {
 	time.Sleep(2*db.ApiKeyUsageFlushInterval + 200*time.Millisecond)
 	if logs.Len() != 0 {
 		t.Fatalf("flush ticker kept running after stop: %s", logs.String())
+	}
+}
+
+func TestStartApiKeyUsageFlushStopWaitsForInFlightFlush(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startedOnce, releaseOnce sync.Once
+	releaseFlush := func() { releaseOnce.Do(func() { close(release) }) }
+	flush := func(context.Context) error {
+		startedOnce.Do(func() { close(started) })
+		<-release
+		return nil
+	}
+
+	stop := startApiKeyUsageFlushWith(flush, 5*time.Millisecond)
+	t.Cleanup(func() {
+		releaseFlush()
+		stop()
+	})
+
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("flush did not start")
+	}
+
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+
+	select {
+	case <-stopped:
+		t.Fatal("stop returned while a flush was still in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	releaseFlush()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("stop did not return after the in-flight flush was released")
 	}
 }

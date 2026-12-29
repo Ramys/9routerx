@@ -374,18 +374,24 @@ func ProvideServer(p ServerParams) *http.Server {
 // startApiKeyUsageFlush flushes the per-key usage counters on a background
 // ticker until the returned stop function is called.
 func startApiKeyUsageFlush(repo *db.Repo) (stop func()) {
+	return startApiKeyUsageFlushWith(repo.FlushApiKeyUsageContext, db.ApiKeyUsageFlushInterval)
+}
+
+// startApiKeyUsageFlushWith is startApiKeyUsageFlush with injectable dependencies
+// so tests can prove that stop waits for an in-flight flush.
+func startApiKeyUsageFlushWith(flush func(context.Context) error, interval time.Duration) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		t := time.NewTicker(db.ApiKeyUsageFlushInterval)
+		t := time.NewTicker(interval)
 		defer t.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if err := repo.FlushApiKeyUsageContext(ctx); err != nil && ctx.Err() == nil {
+				if err := flush(ctx); err != nil && ctx.Err() == nil {
 					log.Printf("API key usage flush failed: %v", err)
 				}
 			}

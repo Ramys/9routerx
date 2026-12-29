@@ -84,9 +84,23 @@ func (r *Repo) FlushApiKeyUsageContext(ctx context.Context) error {
 			failed[keyID] = d
 			continue
 		}
-		if _, err := r.db.ExecContext(ctx,
-			`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
-			d.lastUsed, d.count, keyID); err != nil {
+		err := func() error {
+			tx, err := r.db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			// Rollback is a no-op after a successful Commit. If cancellation
+			// wins before Commit, the UPDATE is rolled back instead of being
+			// replayed by the final drain.
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
+				d.lastUsed, d.count, keyID); err != nil {
+				return err
+			}
+			return tx.Commit()
+		}()
+		if err != nil {
 			if failed == nil {
 				failed = make(map[string]*apiKeyUsageDelta)
 			}
