@@ -82,7 +82,7 @@ func readOrCreateHexFile(path string, n int) (string, error) {
 		if v := strings.TrimSpace(string(data)); v != "" {
 			return v, nil
 		}
-		return "", fmt.Errorf("read %s: empty secret file", path)
+		return "", fmt.Errorf("read %s: empty secret file; remove it to regenerate", path)
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}

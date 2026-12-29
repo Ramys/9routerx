@@ -289,6 +289,23 @@ func TestReadOrCreateHexFileRejectsUnreadableExistingPath(t *testing.T) {
 	}
 }
 
+func TestReadOrCreateHexFileRejectsEmptyExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readOrCreateHexFile(path, 16); err == nil || !strings.Contains(err.Error(), "remove it to regenerate") {
+		t.Fatalf("expected empty-file recovery error, got %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) != 0 {
+		t.Fatalf("empty file was overwritten with %q", data)
+	}
+}
+
 func TestReadOrCreateHexFileConcurrentFirstUseAgrees(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "secret")
 	const callers = 64
