@@ -132,6 +132,14 @@ func TestInsertAuditLogJoinsChain(t *testing.T) {
 	if err := repo.RecordAuditChainEntry(ctx, AuditLogEntry{Actor: "a", Action: "first"}); err != nil {
 		t.Fatalf("record first: %v", err)
 	}
+	// A pre-migration row can sit between chained writes. The next chained
+	// entry must link past it to the last hashed row, not fork from its empty
+	// entryHash.
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO auditLog (timestamp, actor, action, target, beforeJSON, afterJSON, ip)
+		 VALUES ('2026-01-01T00:00:00Z', 'legacy', 'unchained', '', '', '', '')`); err != nil {
+		t.Fatalf("insert legacy row: %v", err)
+	}
 	if err := repo.InsertAuditLog(ctx, AuditLogEntry{Actor: "b", Action: "middle"}); err != nil {
 		t.Fatalf("InsertAuditLog: %v", err)
 	}
@@ -139,7 +147,7 @@ func TestInsertAuditLogJoinsChain(t *testing.T) {
 		t.Fatalf("record last: %v", err)
 	}
 
-	rows, err := repo.RawDB().Query(`SELECT prevHash, entryHash FROM auditLog ORDER BY id ASC`)
+	rows, err := repo.RawDB().Query(`SELECT prevHash, entryHash FROM auditLog WHERE entryHash != '' ORDER BY id ASC`)
 	if err != nil {
 		t.Fatalf("query chain: %v", err)
 	}
@@ -164,6 +172,11 @@ func TestInsertAuditLogJoinsChain(t *testing.T) {
 		if prevs[i] != hashes[i-1] {
 			t.Errorf("row %d prev = %q, want %q", i, prevs[i], hashes[i-1])
 		}
+	}
+	// The verifier flags an unchained row after the chain started, so drop the
+	// synthetic legacy row before checking that the chained rows stay intact.
+	if _, err := repo.RawDB().Exec(`DELETE FROM auditLog WHERE entryHash = ''`); err != nil {
+		t.Fatalf("delete legacy row: %v", err)
 	}
 	status, err := repo.VerifyAuditChain(ctx)
 	if err != nil {
