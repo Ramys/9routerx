@@ -1,6 +1,6 @@
 ### Fixed
 
-- GCF encoding now rejects object keys containing the `>` path separator instead of decoding them as extra nesting or collapsing two source shapes onto one column.
+- GCF paths now escape `>` and `\` in object keys, and the decoder splits paths on unescaped separators, so keys containing `>` round-trip instead of becoming extra nesting or colliding with nested paths.
 
 ### Verification
 
