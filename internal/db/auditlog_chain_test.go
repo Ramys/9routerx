@@ -242,3 +242,88 @@ func TestVerifyAuditChain_ChecksRowsErr(t *testing.T) {
 		t.Error("VerifyAuditChain does not check rows.Err(); a truncated read would report intact")
 	}
 }
+
+// TestAuditChainCanonicalV2IsUnambiguous pins the framing: moving a separator
+// from one field to the next must not produce the same canonical string.
+func TestAuditChainCanonicalV2IsUnambiguous(t *testing.T) {
+	a := auditChainCanonicalV2("ts", "a|b", "write", "target", "ip", "before", "after")
+	b := auditChainCanonicalV2("ts", "a", "b|write", "target", "ip", "before", "after")
+	if a == b {
+		t.Fatalf("canonical strings collide: %q", a)
+	}
+}
+
+// TestAuditChainPayloadTamperDetection pins that the mutation payload is part
+// of the hash: editing beforeJSON directly in the DB must break the chain.
+func TestAuditChainPayloadTamperDetection(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	if err := EnsureAdditiveColumns(repo.RawDB()); err != nil {
+		t.Fatalf("ensure columns: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := repo.RawDB().Exec(`DELETE FROM auditLog`); err != nil {
+		t.Fatal(err)
+	}
+	entry := AuditLogEntry{
+		Actor:      "test",
+		Action:     "update",
+		Target:     "key-1",
+		BeforeJSON: `{"enabled":true}`,
+		AfterJSON:  `{"enabled":false}`,
+	}
+	if err := repo.RecordAuditChainEntry(ctx, entry); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	var id int64
+	if err := repo.RawDB().QueryRow(`SELECT id FROM auditLog ORDER BY id DESC LIMIT 1`).Scan(&id); err != nil {
+		t.Fatalf("last id: %v", err)
+	}
+	if _, err := repo.RawDB().Exec(`UPDATE auditLog SET beforeJSON = '{"enabled":false}' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	status, err := repo.VerifyAuditChain(ctx)
+	if err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	if status.Intact {
+		t.Error("payload tamper verified as intact")
+	}
+	if status.BrokenID != id {
+		t.Errorf("broken id = %d, want %d", status.BrokenID, id)
+	}
+}
+
+// TestAuditChainLegacyEntriesStillVerify pins the versioning: a chain written
+// with the old canonical form must verify, and a new v2 entry can extend it.
+func TestAuditChainLegacyEntriesStillVerify(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	if err := EnsureAdditiveColumns(repo.RawDB()); err != nil {
+		t.Fatalf("ensure columns: %v", err)
+	}
+	ctx := context.Background()
+	if _, err := repo.RawDB().Exec(`DELETE FROM auditLog`); err != nil {
+		t.Fatal(err)
+	}
+	const ts, actor, action, target, ip = "2020-01-01T00:00:00Z", "old", "write", "legacy", "1.2.3.4"
+	legacyHash := auditChainHash("", ts, actor, action, target, ip)
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO auditLog (timestamp, actor, action, target, beforeJSON, afterJSON, ip, prevHash, entryHash)
+		 VALUES (?, ?, ?, ?, '', '', ?, '', ?)`,
+		ts, actor, action, target, ip, legacyHash,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordAuditChainEntry(ctx, AuditLogEntry{Actor: "new", Action: "write"}); err != nil {
+		t.Fatalf("record v2: %v", err)
+	}
+	status, err := repo.VerifyAuditChain(ctx)
+	if err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	if !status.Intact {
+		t.Fatalf("legacy + v2 chain broken at %s (id %d)", status.BrokenAt, status.BrokenID)
+	}
+	if status.Total != 2 {
+		t.Errorf("total = %d, want 2", status.Total)
+	}
+}

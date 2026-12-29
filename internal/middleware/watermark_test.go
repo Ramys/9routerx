@@ -268,6 +268,81 @@ func TestWatermarkStreamDrainWithoutDone(t *testing.T) {
 	}
 }
 
+// Three chained gateway layers must still produce one footer, not three.
+func TestWatermarkChainedLayersInjectOnce(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	footer := footerPrefix + WatermarkDefaultText
+	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n"))
+	})
+	for i := 0; i < 3; i++ {
+		h = Watermark(h)
+	}
+	body := recordStatus(h)(jsonReq(t, "{}")).Body.String()
+	if got := strings.Count(body, wireFooter(footer)); got != 1 {
+		t.Fatalf("footer copies = %d, want 1 across 3 chained layers:\n%s", got, body)
+	}
+}
+
+// A stream that already carries our footer must not get a second copy: a
+// chained gateway (or a model echoing an earlier turn) is idempotent.
+func TestWatermarkStreamSkipsDuplicateFooter(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	footer := footerPrefix + WatermarkDefaultText
+	payload, err := marshalNoEscape(map[string]any{
+		"choices": []any{map[string]any{"delta": map[string]any{"content": footer}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := append([]byte("data: "), payload...)
+	frame = append(frame, '\n', '\n')
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write(frame)
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	body := recordStatus(h)(jsonReq(t, "{}")).Body.String()
+	if got := strings.Count(body, wireFooter(footer)); got != 1 {
+		t.Fatalf("footer copies = %d, want 1 (upstream only, no injected duplicate):\n%s", got, body)
+	}
+}
+
+// Repeated copies of our footer in a non-stream answer collapse to one.
+func TestWatermarkNonStreamCollapsesRepeatedFooter(t *testing.T) {
+	defer resetSource()
+	SetSource(freshSource(config{Enabled: true, Text: WatermarkDefaultText}))
+	footer := footerPrefix + WatermarkDefaultText
+	quoted, err := json.Marshal("answer" + footer + footer + footer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(completion(string(quoted))))
+	}))
+	rec := recordStatus(h)(jsonReq(t, "{}"))
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("response not valid JSON: %v", err)
+	}
+	if got, want := out.Choices[0].Message.Content, "answer"+footer; got != want {
+		t.Fatalf("content = %q, want %q", got, want)
+	}
+}
+
 // The [DONE] literal inside a JSON content string is not a sentinel: the
 // footer still lands only before the real terminator.
 func TestWatermarkSentinelInsideContent(t *testing.T) {
