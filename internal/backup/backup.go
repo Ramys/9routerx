@@ -98,7 +98,7 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	}
 	// MkdirAll only applies the mode to newly created directories; an existing
 	// destination could still be group/world readable.
-	if err := os.Chmod(dir, 0700); err != nil {
+	if err := os.Chmod(dir, 0700); err != nil { //#nosec G302 -- a backup directory needs owner rwx, not file mode 0600
 		return nil, fmt.Errorf("secure backup dir %s: %w", dir, err)
 	}
 
