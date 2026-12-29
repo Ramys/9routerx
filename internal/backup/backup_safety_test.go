@@ -4,7 +4,9 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -158,5 +160,59 @@ func TestCreateBackupRestrictsPermissions(t *testing.T) {
 		if strings.HasSuffix(e.Name(), ".tmp") {
 			t.Fatalf("staging snapshot left behind: %s", e.Name())
 		}
+	}
+}
+
+// A failed attempt updates only the attempt fields: the last successful
+// backup metadata stays, and the partial staging output is removed.
+func TestCreateBackupFailurePreservesLastSuccess(t *testing.T) {
+	repo := setupBackupTestRepo(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if err := repo.SetAutoBackupConfig(ctx, db.AutoBackupConfig{
+		IntervalHours: 24, Enabled: true, Retention: 5, Destination: dir,
+	}); err != nil {
+		t.Fatalf("SetAutoBackupConfig: %v", err)
+	}
+	seed := db.AutoBackupStatus{
+		LastSuccessAt:   "2026-11-04T10:00:00Z",
+		LastBackupAt:    "2026-11-04T10:00:00Z",
+		LastBackupFile:  "backup-old.sqlite",
+		LastBackupBytes: 42,
+		LastStatus:      "ok",
+	}
+	if err := repo.SetAutoBackupStatus(ctx, seed); err != nil {
+		t.Fatalf("seed status: %v", err)
+	}
+
+	bm := NewManager(repo)
+	fixed := time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+	bm.SetClock(func() time.Time { return fixed })
+	// A directory at the final path makes the publish rename fail after the
+	// staged snapshot has been created and secured.
+	target := filepath.Join(dir, fmt.Sprintf("backup-%s-%09d-1.sqlite",
+		fixed.Format("2006-01-02-150405"), fixed.Nanosecond()))
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatalf("mkdir target: %v", err)
+	}
+	if _, err := bm.CreateBackup(ctx, func(context.Context) ([]byte, error) {
+		return []byte(`{"apiKeys":[]}`), nil
+	}); err == nil {
+		t.Fatal("CreateBackup succeeded with an unusable target path")
+	}
+
+	st, err := repo.GetAutoBackupStatus(ctx)
+	if err != nil {
+		t.Fatalf("GetAutoBackupStatus: %v", err)
+	}
+	if st.LastSuccessAt != seed.LastSuccessAt || st.LastBackupAt != seed.LastBackupAt ||
+		st.LastBackupFile != seed.LastBackupFile || st.LastBackupBytes != seed.LastBackupBytes {
+		t.Fatalf("failed attempt cleared the last success: %+v", st)
+	}
+	if st.LastStatus != "error" || st.LastError == "" {
+		t.Fatalf("status = %+v, want error with a message", st)
+	}
+	if _, statErr := os.Stat(target + ".tmp"); !os.IsNotExist(statErr) {
+		t.Fatalf("staging output left behind: %v", statErr)
 	}
 }

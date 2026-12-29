@@ -94,11 +94,16 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 
 	now := m.now().UTC()
 	fail := func(cause error) (*BackupResult, error) {
-		status := db.AutoBackupStatus{
-			LastAttemptAt: now.Format(time.RFC3339),
-			LastStatus:    "error",
-			LastError:     cause.Error(),
+		status, readErr := m.repo.GetAutoBackupStatus(ctx)
+		if readErr != nil {
+			// Do not write a zero-value status: it would clear the last
+			// successful backup metadata the failure must preserve.
+			log.Warn("backup", "read auto-backup status failed", "error", readErr)
+			return nil, cause
 		}
+		status.LastAttemptAt = now.Format(time.RFC3339)
+		status.LastStatus = "error"
+		status.LastError = cause.Error()
 		if stErr := m.repo.SetAutoBackupStatus(ctx, status); stErr != nil {
 			log.Warn("backup", "write auto-backup status failed", "error", stErr)
 		}
@@ -125,7 +130,11 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	if err := m.repo.VacuumInto(ctx, sqliteTmp); err != nil {
 		// F-08: a failed attempt records LastAttemptAt only — LastSuccessAt /
 		// LastBackupAt keep the last real snapshot, and the scheduler retries
-		// instead of waiting a full interval from the failure.
+		// instead of waiting a full interval from the failure. SQLite can leave
+		// a partial staging file behind; remove it so failures do not accumulate.
+		if rmErr := os.Remove(sqliteTmp); rmErr != nil && !os.IsNotExist(rmErr) {
+			return fail(fmt.Errorf("vacuum backup: %w (remove %s: %w)", err, sqliteTmp, rmErr))
+		}
 		return fail(err)
 	}
 	// VACUUM INTO creates the copy with the process umask, not the 0600 the
