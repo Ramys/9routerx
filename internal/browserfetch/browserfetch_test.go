@@ -139,6 +139,32 @@ func TestProcessDownloadIsShared(t *testing.T) {
 	}
 }
 
+// The shared download must outlive the account that happened to start it:
+// its cancellation cannot be memoized for every later caller.
+func TestResolveIgnoresFirstCallerCancellation(t *testing.T) {
+	firstCtx, cancelFirst := context.WithCancel(t.Context())
+	var calls atomic.Int32
+	r := resolver{root: t.TempDir(), platform: "linux64", getenv: func(string) string { return "" }, find: func() string { return "" }}
+	r.fetch = func(ctx context.Context) (string, error) {
+		if calls.Add(1) == 1 {
+			cancelFirst()
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			default:
+			}
+		}
+		return filepath.Join(r.root, "chrome-1.0.0.0", "chrome"), nil
+	}
+
+	if _, err := r.resolve(firstCtx); err == nil {
+		t.Fatal("first caller kept a canceled result")
+	}
+	if got, err := r.resolve(t.Context()); err != nil || got == "" {
+		t.Fatalf("second caller inherited the cancellation: %q, %v", got, err)
+	}
+}
+
 func TestFirstResolutionLog(t *testing.T) {
 	level := log.GetLevel()
 	t.Cleanup(func() { log.SetLevel(level) })

@@ -122,7 +122,10 @@ func (r *resolver) fetchOnce(ctx context.Context) (string, error) {
 		first = true
 	})
 	if first {
-		r.path, r.err = r.fetch(ctx)
+		// The download is shared process-wide: one account abandoning its
+		// wait must not cancel the fetch every other account depends on.
+		// fetch bounds itself with the configured download and wait timeouts.
+		r.path, r.err = r.fetch(context.WithoutCancel(ctx))
 		close(r.done)
 	}
 	select {
