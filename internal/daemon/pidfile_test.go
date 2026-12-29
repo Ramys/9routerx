@@ -68,6 +68,35 @@ func TestRunningPIDReportsThisProcess(t *testing.T) {
 	}
 }
 
+func TestWritePIDReplacesWholeFileWithoutTempLeftover(t *testing.T) {
+	isolate(t)
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(PIDFile(), []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePID(os.Getpid()); err != nil {
+		t.Fatalf("writePID: %v", err)
+	}
+	entries, err := os.ReadDir(Dir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != filepath.Base(PIDFile()) {
+			t.Fatalf("leftover file %q in %s", entry.Name(), Dir())
+		}
+	}
+	raw, err := os.ReadFile(PIDFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parseClaim(string(raw)); got.pid != os.Getpid() || got.exePath == "" {
+		t.Fatalf("pid file parsed as %+v, want this process with an executable", got)
+	}
+}
+
 // A bare number is still read as a number, so an old file does not turn into a
 // parse error — but it carries nothing that can be checked, and an unverifiable
 // claim is not a running daemon.

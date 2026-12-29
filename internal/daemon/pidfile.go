@@ -43,7 +43,28 @@ func writePID(pid int) error {
 	if err := os.MkdirAll(Dir(), constants.FilePermDir); err != nil {
 		return err
 	}
-	return os.WriteFile(PIDFile(), formatPID(pid), constants.FilePermFile)
+	tmp, err := os.CreateTemp(Dir(), ".pid-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if _, err := tmp.Write(formatPID(pid)); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(constants.FilePermFile); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, PIDFile())
 }
 
 // clearPID removes the pid file.
