@@ -251,7 +251,9 @@ func hasDisplayEnv() bool {
 // Linux host: the resolved environment plus the virtual display's DISPLAY.
 func displayEnvWithVirtual(base []string, display string) []string {
 	for _, entry := range base {
-		if strings.HasPrefix(entry, "DISPLAY=") {
+		// An empty DISPLAY= is not a usable display: hasDisplayEnv treats it as
+		// unset, so it must not suppress the virtual one here either.
+		if strings.HasPrefix(entry, "DISPLAY=") && strings.TrimPrefix(entry, "DISPLAY=") != "" {
 			return base
 		}
 	}

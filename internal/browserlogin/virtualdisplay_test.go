@@ -56,6 +56,11 @@ func TestDisplayEnvWithVirtual(t *testing.T) {
 	if len(got) != 2 || !strings.Contains(strings.Join(got, " "), "DISPLAY=:0") {
 		t.Errorf("existing DISPLAY overridden: %v", got)
 	}
+	// An empty DISPLAY is not a display: the virtual one must be exported.
+	got = displayEnvWithVirtual([]string{"DISPLAY="}, ":7")
+	if len(got) != 2 || got[1] != "DISPLAY=:7" {
+		t.Errorf("empty DISPLAY suppressed the virtual display: %v", got)
+	}
 }
 
 // A real display short-circuits the whole mechanism on every platform: the
