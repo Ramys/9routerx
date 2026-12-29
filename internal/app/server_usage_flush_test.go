@@ -21,8 +21,30 @@ func TestStartApiKeyUsageFlushStopsOnStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := db.NewRepo(database)
+	if err := repo.CreateApiKey("test-key", "sk-test", "Test", ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.RecordApiKeyUsage("test-key"); err != nil {
 		t.Fatal(err)
+	}
+
+	stop := startApiKeyUsageFlush(repo)
+	t.Cleanup(stop)
+
+	// Positive control: the ticker must actually flush a stored row.
+	deadline := time.Now().Add(3 * db.ApiKeyUsageFlushInterval)
+	for {
+		var used int
+		if err := database.QueryRow(`SELECT usedCount FROM apiKeys WHERE id = ?`, "test-key").Scan(&used); err != nil {
+			t.Fatal(err)
+		}
+		if used == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("ticker did not flush usage, usedCount = %d", used)
+		}
+		time.Sleep(25 * time.Millisecond)
 	}
 
 	var logs bytes.Buffer
@@ -30,8 +52,12 @@ func TestStartApiKeyUsageFlushStopsOnStop(t *testing.T) {
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(prev) })
 
-	stop := startApiKeyUsageFlush(repo)
 	stop()
+	// Leave a fresh delta pending: a surviving ticker would try to write it
+	// against the closed database below and log an error.
+	if err := repo.RecordApiKeyUsage("test-key"); err != nil {
+		t.Fatal(err)
+	}
 	if err := database.Close(); err != nil {
 		t.Fatal(err)
 	}

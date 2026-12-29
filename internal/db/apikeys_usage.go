@@ -53,6 +53,13 @@ func (r *Repo) RecordApiKeyUsage(keyID string) error {
 // clears the batch. A key whose write fails stays pending, so the next tick
 // retries it.
 func (r *Repo) FlushApiKeyUsage() error {
+	return r.FlushApiKeyUsageContext(context.Background())
+}
+
+// FlushApiKeyUsageContext is FlushApiKeyUsage with cancellation. When ctx is
+// canceled, the unwritten deltas stay pending for the next flush (or the final
+// shutdown drain) instead of being lost.
+func (r *Repo) FlushApiKeyUsageContext(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
@@ -67,7 +74,17 @@ func (r *Repo) FlushApiKeyUsage() error {
 	var firstErr error
 	var failed map[string]*apiKeyUsageDelta
 	for keyID, d := range batch {
-		if _, err := r.db.ExecContext(context.Background(),
+		if err := ctx.Err(); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			if failed == nil {
+				failed = make(map[string]*apiKeyUsageDelta)
+			}
+			failed[keyID] = d
+			continue
+		}
+		if _, err := r.db.ExecContext(ctx,
 			`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
 			d.lastUsed, d.count, keyID); err != nil {
 			if failed == nil {

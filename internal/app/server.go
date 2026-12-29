@@ -385,7 +385,7 @@ func startApiKeyUsageFlush(repo *db.Repo) (stop func()) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if err := repo.FlushApiKeyUsage(); err != nil {
+				if err := repo.FlushApiKeyUsageContext(ctx); err != nil && ctx.Err() == nil {
 					log.Printf("API key usage flush failed: %v", err)
 				}
 			}

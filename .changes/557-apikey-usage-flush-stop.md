@@ -1,5 +1,5 @@
 ## Fixed
-- Stop the API key usage flush ticker at the beginning of server shutdown, so it cannot keep flushing after `OnStop` or against a closed database.
+- Stop the API key usage flush ticker at the beginning of server shutdown, and make an in-flight flush cancellable so shutdown is not blocked; unwritten deltas stay pending for the final drain.
 
 ## Verification
-- `gofmt -l internal/app`, `go vet ./internal/app`, and `go test ./internal/app -count=1`, including `TestStartApiKeyUsageFlushStopsOnStop`.
+- `gofmt -l internal/app internal/db`, `go vet ./internal/app ./internal/db`, `go test ./internal/app ./internal/db -count=1`, including `TestStartApiKeyUsageFlushStopsOnStop` and `TestFlushApiKeyUsageContextPreservesPendingOnCancel`.
