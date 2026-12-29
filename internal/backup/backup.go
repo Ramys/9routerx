@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -95,7 +96,10 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	now := m.now().UTC()
 	fail := func(cause error) (*BackupResult, error) {
 		// Patch only the attempt fields: the last success and remote push stay.
-		if stErr := m.repo.SetAutoBackupFailure(ctx, now.Format(time.RFC3339), cause.Error()); stErr != nil {
+		// The caller's context may already be cancelled, so record independently.
+		statusCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if stErr := m.repo.SetAutoBackupFailure(statusCtx, now.Format(time.RFC3339), cause.Error()); stErr != nil {
 			log.Warn("backup", "write auto-backup status failed", "error", stErr)
 		}
 		return nil, cause
@@ -125,6 +129,21 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 		return fail(fmt.Errorf("create backup staging dir: %w", err))
 	}
 	defer func() { _ = os.RemoveAll(stagingDir) }()
+	stopTouch := make(chan struct{})
+	defer close(stopTouch)
+	go func() {
+		ticker := time.NewTicker(staleStagingAge / 4)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopTouch:
+				return
+			case <-ticker.C:
+				ts := time.Now()
+				_ = os.Chtimes(stagingDir, ts, ts)
+			}
+		}
+	}()
 	sqliteTmp := filepath.Join(stagingDir, base+".sqlite")
 	failClean := func(cause error) (*BackupResult, error) {
 		if rmErr := os.RemoveAll(stagingDir); rmErr != nil {
@@ -386,8 +405,13 @@ func RestoreDatabase(ctx context.Context, repo *db.Repo, filePath string, jsonIm
 // if overlapping processes ever need an exact liveness check.
 const staleStagingAge = 24 * time.Hour
 
+// legacyStagingPattern is the exact name older versions used for a staging
+// snapshot: backup-<stamp>-<nanos>-<seq>.sqlite.tmp.
+var legacyStagingPattern = regexp.MustCompile(`^backup-\d{4}-\d{2}-\d{2}-\d{6}-\d{9}-\d+\.sqlite\.tmp$`)
+
 // cleanStaleStaging removes staging output left by a process that died before
-// cleanup. Fresh entries are kept: another Manager may be writing them now.
+// cleanup. Fresh entries are kept: another Manager may be writing them now,
+// and the active run touches its staging directory.
 func cleanStaleStaging(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -396,15 +420,20 @@ func cleanStaleStaging(dir string) {
 	cutoff := time.Now().Add(-staleStagingAge)
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, ".backup-staging-") && !strings.HasSuffix(name, ".sqlite.tmp") {
-			continue
-		}
 		info, err := entry.Info()
 		if err != nil || info.ModTime().After(cutoff) {
 			continue
 		}
-		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
-			log.Warn("backup", "remove stale staging output failed", "path", name, "error", err)
+		path := filepath.Join(dir, name)
+		switch {
+		case entry.IsDir() && strings.HasPrefix(name, ".backup-staging-"):
+			if err := os.RemoveAll(path); err != nil {
+				log.Warn("backup", "remove stale staging dir failed", "path", name, "error", err)
+			}
+		case info.Mode().IsRegular() && legacyStagingPattern.MatchString(name):
+			if err := os.Remove(path); err != nil {
+				log.Warn("backup", "remove stale staging file failed", "path", name, "error", err)
+			}
 		}
 	}
 }

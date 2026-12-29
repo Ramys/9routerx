@@ -244,8 +244,10 @@ func TestCleanStaleStaging(t *testing.T) {
 		return p
 	}
 	staleDir := mk(".backup-staging-old", old)
-	staleTmp := mk("backup-old.sqlite.tmp", old)
+	staleTmp := mk("backup-2026-11-04-100000-000000000-1.sqlite.tmp", old)
 	freshDir := mk(".backup-staging-new", time.Now())
+	unrelatedFile := mk("notes.sqlite.tmp", old)
+	unrelatedDir := mk("unrelated-dir", old)
 
 	cleanStaleStaging(dir)
 
@@ -254,7 +256,9 @@ func TestCleanStaleStaging(t *testing.T) {
 			t.Fatalf("%s not removed: %v", filepath.Base(p), err)
 		}
 	}
-	if _, err := os.Stat(freshDir); err != nil {
-		t.Fatalf("fresh staging removed: %v", err)
+	for _, p := range []string{freshDir, unrelatedFile, unrelatedDir} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s removed, want kept: %v", filepath.Base(p), err)
+		}
 	}
 }
