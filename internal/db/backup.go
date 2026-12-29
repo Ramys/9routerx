@@ -179,6 +179,27 @@ func (r *Repo) SetAutoBackupStatus(ctx context.Context, status AutoBackupStatus)
 	return nil
 }
 
+// SetAutoBackupFailure records only the failed attempt. The JSON patch runs as
+// one statement, so a concurrent success cannot be overwritten by a stale
+// read-modify-write, and the last success/remote fields stay intact.
+func (r *Repo) SetAutoBackupFailure(ctx context.Context, attemptAt, errMsg string) error {
+	_, err := r.db.ExecContext(ctx,
+		`INSERT INTO kv (scope, key, value)
+		 VALUES (?, 'status', json_object('lastAttemptAt', ?, 'lastStatus', 'error', 'lastError', ?))
+		 ON CONFLICT(scope, key) DO UPDATE SET value = json_set(
+		   kv.value,
+		   '$.lastAttemptAt', json_extract(excluded.value, '$.lastAttemptAt'),
+		   '$.lastStatus', 'error',
+		   '$.lastError', json_extract(excluded.value, '$.lastError')
+		 )`,
+		autoBackupScope, attemptAt, errMsg,
+	)
+	if err != nil {
+		return fmt.Errorf("write auto backup failure: %w", err)
+	}
+	return nil
+}
+
 // restoreTableSQLQuotes marks a table name safe to interpolate into the copy
 // statements. The names come from the backup file's own sqlite_master, so they
 // are data, not code: a backup carrying a table named `main; DROP TABLE
