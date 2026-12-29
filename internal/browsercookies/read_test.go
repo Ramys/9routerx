@@ -199,48 +199,77 @@ func TestReadChromiumRowsReadsOldTableWithoutExpiryColumns(t *testing.T) {
 // the legacy-table test cannot reach: expiry filtering on a table that has the
 // columns, and a row that matches the host but cannot be scanned.
 func TestReadChromiumRowsFiltersExpiryAndReportsScanErrors(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "Cookies")
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-
-	if _, err := db.Exec(`CREATE TABLE cookies (
-		host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB,
-		has_expires INTEGER, expires_utc INTEGER)`); err != nil {
-		t.Fatalf("create the table: %v", err)
-	}
 	now := time.Now().Unix()
 	future := now + 3600
-	insert := func(name string, hasExpires, expiresUTC int64) {
-		t.Helper()
-		if _, err := db.Exec(`INSERT INTO cookies (host_key, name, value, encrypted_value, has_expires, expires_utc)
-			VALUES ('.google.com', ?, 'genuine', NULL, ?, ?)`, name, hasExpires, expiresUTC); err != nil {
-			t.Fatalf("insert %s: %v", name, err)
-		}
-	}
 	toChromium := func(unix int64) int64 { return (unix + chromiumEpochOffsetSec) * 1_000_000 }
-	insert("expired", 1, toChromium(now-3600))
-	insert("future", 1, toChromium(future))
 
-	rows, err := readChromiumRows(t.Context(), db, "google.com")
-	if err != nil {
-		t.Fatalf("readChromiumRows: %v", err)
-	}
-	if len(rows) != 1 || rows[0].name != "future" {
-		t.Fatalf("rows = %+v, want only the future cookie", rows)
-	}
-	if rows[0].expiresUnix != future {
-		t.Errorf("expiresUnix = %d, want %d", rows[0].expiresUnix, future)
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, db *sql.DB)
+		check func(t *testing.T, rows []chromiumRow, err error)
+	}{
+		{
+			name: "drops expired and keeps future",
+			setup: func(t *testing.T, db *sql.DB) {
+				for _, row := range []struct {
+					name       string
+					expiresUTC int64
+				}{
+					{"expired", toChromium(now - 3600)},
+					{"future", toChromium(future)},
+				} {
+					if _, err := db.Exec(`INSERT INTO cookies (host_key, name, value, encrypted_value, has_expires, expires_utc)
+						VALUES ('.google.com', ?, 'genuine', NULL, 1, ?)`, row.name, row.expiresUTC); err != nil {
+						t.Fatalf("insert %s: %v", row.name, err)
+					}
+				}
+			},
+			check: func(t *testing.T, rows []chromiumRow, err error) {
+				if err != nil {
+					t.Fatalf("readChromiumRows: %v", err)
+				}
+				if len(rows) != 1 || rows[0].name != "future" {
+					t.Fatalf("rows = %+v, want only the future cookie", rows)
+				}
+				if rows[0].expiresUnix != future {
+					t.Errorf("expiresUnix = %d, want %d", rows[0].expiresUnix, future)
+				}
+			},
+		},
+		{
+			name: "reports a scan error",
+			setup: func(t *testing.T, db *sql.DB) {
+				if _, err := db.Exec(`INSERT INTO cookies (host_key, name, value, encrypted_value, has_expires, expires_utc)
+					VALUES ('.google.com', NULL, 'genuine', NULL, 0, 0)`); err != nil {
+					t.Fatalf("insert the unscannable row: %v", err)
+				}
+			},
+			check: func(t *testing.T, _ []chromiumRow, err error) {
+				if err == nil {
+					t.Fatal("readChromiumRows() = nil error for a NULL name, want a scan error")
+				}
+			},
+		},
 	}
 
-	if _, err := db.Exec(`INSERT INTO cookies (host_key, name, value, encrypted_value, has_expires, expires_utc)
-		VALUES ('.google.com', NULL, 'genuine', NULL, 0, 0)`); err != nil {
-		t.Fatalf("insert the unscannable row: %v", err)
-	}
-	if _, err := readChromiumRows(t.Context(), db, "google.com"); err == nil {
-		t.Fatal("readChromiumRows() = nil error for a NULL name, want a scan error")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "Cookies")
+			db, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = db.Close() }()
+
+			if _, err := db.Exec(`CREATE TABLE cookies (
+				host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB,
+				has_expires INTEGER, expires_utc INTEGER)`); err != nil {
+				t.Fatalf("create the table: %v", err)
+			}
+			tc.setup(t, db)
+			rows, err := readChromiumRows(t.Context(), db, "google.com")
+			tc.check(t, rows, err)
+		})
 	}
 }
 
