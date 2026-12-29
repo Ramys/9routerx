@@ -76,51 +76,59 @@ func ValidCLIToken(provided string) bool {
 // / loadCliSecret persistence. A generated value is only returned after it
 // has been published, and an existing file is never replaced.
 func readOrCreateHexFile(path string, n int) (string, error) {
-	data, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		if v := strings.TrimSpace(string(data)); v != "" {
-			return v, nil
+	// At most one retry: after losing the publish race, re-read the winner
+	// exactly once. A dangling symlink reports ErrNotExist on read while the
+	// link reports ErrExist, so retrying without a bound would loop forever.
+	retried := false
+	for {
+		data, err := os.ReadFile(path)
+		switch {
+		case err == nil:
+			if v := strings.TrimSpace(string(data)); v != "" {
+				return v, nil
+			}
+			return "", fmt.Errorf("read %s: empty secret file; remove it to regenerate", path)
+		case !errors.Is(err, fs.ErrNotExist):
+			return "", fmt.Errorf("read %s: %w", path, err)
 		}
-		return "", fmt.Errorf("read %s: empty secret file; remove it to regenerate", path)
-	case !errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("read %s: %w", path, err)
-	}
-	buf := make([]byte, n)
-	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("generate %s: %w", path, err)
-	}
-	v := hex.EncodeToString(buf)
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, constants.FilePermDir); err != nil {
-		return "", fmt.Errorf("create %s: %w", dir, err)
-	}
-	// Publish a complete file without replacing an existing one: the caller
-	// that loses the link race reads the winner instead of overwriting it.
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return "", fmt.Errorf("stage %s: %w", path, err)
-	}
-	tmpName := tmp.Name()
-	defer func() { _ = os.Remove(tmpName) }()
-	if err := tmp.Chmod(constants.FilePermKey); err != nil {
-		_ = tmp.Close()
-		return "", fmt.Errorf("chmod %s: %w", tmpName, err)
-	}
-	if _, err := tmp.WriteString(v); err != nil {
-		_ = tmp.Close()
-		return "", fmt.Errorf("stage %s: %w", path, err)
-	}
-	if err := tmp.Close(); err != nil {
-		return "", fmt.Errorf("stage %s: %w", path, err)
-	}
-	if err := os.Link(tmpName, path); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			// Another caller published first; read its complete file through
-			// the same path so there is one read site, never a partial one.
-			return readOrCreateHexFile(path, n)
+		if retried {
+			return "", fmt.Errorf("read %s: published secret is missing or unreadable", path)
 		}
-		return "", fmt.Errorf("publish %s: %w", path, err)
+		buf := make([]byte, n)
+		if _, err := rand.Read(buf); err != nil {
+			return "", fmt.Errorf("generate %s: %w", path, err)
+		}
+		v := hex.EncodeToString(buf)
+		dir := filepath.Dir(path)
+		if err := os.MkdirAll(dir, constants.FilePermDir); err != nil {
+			return "", fmt.Errorf("create %s: %w", dir, err)
+		}
+		// Publish a complete file without replacing an existing one: the caller
+		// that loses the link race reads the winner instead of overwriting it.
+		tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+		if err != nil {
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		tmpName := tmp.Name()
+		defer func() { _ = os.Remove(tmpName) }()
+		if err := tmp.Chmod(constants.FilePermKey); err != nil {
+			_ = tmp.Close()
+			return "", fmt.Errorf("chmod %s: %w", tmpName, err)
+		}
+		if _, err := tmp.WriteString(v); err != nil {
+			_ = tmp.Close()
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		if err := tmp.Close(); err != nil {
+			return "", fmt.Errorf("stage %s: %w", path, err)
+		}
+		if err := os.Link(tmpName, path); err != nil {
+			if errors.Is(err, fs.ErrExist) {
+				retried = true
+				continue
+			}
+			return "", fmt.Errorf("publish %s: %w", path, err)
+		}
+		return v, nil
 	}
-	return v, nil
 }

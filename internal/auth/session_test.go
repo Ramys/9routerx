@@ -306,6 +306,24 @@ func TestReadOrCreateHexFileRejectsEmptyExistingFile(t *testing.T) {
 	}
 }
 
+func TestReadOrCreateHexFileDanglingSymlinkIsBounded(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret")
+	if err := os.Symlink(filepath.Join(t.TempDir(), "missing"), path); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if _, err := readOrCreateHexFile(path, 16); err == nil || !strings.Contains(err.Error(), "missing or unreadable") {
+		t.Fatalf("expected bounded unreadable-publish error, got %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("staged files left behind: %v", entries)
+	}
+}
+
 func TestReadOrCreateHexFileConcurrentFirstUseAgrees(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "secret")
 	const callers = 64
