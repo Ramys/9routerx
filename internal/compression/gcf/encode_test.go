@@ -242,6 +242,16 @@ func TestEncodeIsDeterministic(t *testing.T) {
 	}
 }
 
+func TestEncodeDecodePreservesPathSeparatorInKeys(t *testing.T) {
+	rows := []map[string]any{
+		{"a>b": int64(1)},
+		{"a": map[string]any{"b>c": int64(1)}},
+		{`a\b`: int64(2), "a": map[string]any{"b": int64(3)}},
+		{"a": map[string]any{"b": int64(1)}, "a>b": int64(2)},
+	}
+	assertRoundTrip(t, "keys containing the path separator", rows)
+}
+
 func TestEncodeRejectsUnencodableValues(t *testing.T) {
 	// Zero-panic policy: unencodable values must surface as errors, never
 	// panic or silently corrupt the block.
