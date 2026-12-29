@@ -1,30 +1,30 @@
 class Routerx < Formula
   desc "Self-hosted LLM gateway and token saver in a single Go binary"
   homepage "https://github.com/yanstd888/9routerx"
-  version "1.13.0"
+  version "1.14.0"
   license "MIT"
 
   on_macos do
     on_intel do
-      url "https://github.com/yanstd888/9routerx/releases/download/v1.13.0/9routerx-darwin-amd64"
-      sha256 "2223c859c534e27b31f1ee4dc21b7b9ecca2cb158c01b67114557b694ba2dfbb"
+      url "https://github.com/yanstd888/9routerx/releases/download/v1.14.0/9routerx-darwin-amd64"
+      sha256 "9fe9c81f05d97c7dd0b9f24e3dfc4070b504ad456055c7a00b6888572a5b3f67"
     end
 
     on_arm do
-      url "https://github.com/yanstd888/9routerx/releases/download/v1.13.0/9routerx-darwin-arm64"
-      sha256 "01df4ee7a9e65c97a4ae0294c1be4dc72a69e1e4a807c5f7f6e904855f042615"
+      url "https://github.com/yanstd888/9routerx/releases/download/v1.14.0/9routerx-darwin-arm64"
+      sha256 "5b22edb01d9ecff29987bda16047f9e86368ee69e3a5efe75db4e3e152f98ce1"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/yanstd888/9routerx/releases/download/v1.13.0/9routerx-linux-amd64"
-      sha256 "20563db7a3aae9fe373e85415d2fc4f101a9939ad825973651c0e62257c2ba51"
+      url "https://github.com/yanstd888/9routerx/releases/download/v1.14.0/9routerx-linux-amd64"
+      sha256 "849b55228e797917331794626961a6404ff03cd36d2430f1e9c95345b7ae0144"
     end
 
     on_arm do
-      url "https://github.com/yanstd888/9routerx/releases/download/v1.13.0/9routerx-linux-arm64"
-      sha256 "c57dd0c8c1d68ddb5e204ae3dc55b4d8fe1dc416e07e01dac839ddf310cbf939"
+      url "https://github.com/yanstd888/9routerx/releases/download/v1.14.0/9routerx-linux-arm64"
+      sha256 "925110027b054f59c5d9dce172695cdbafeebbc1ca9f93c2cd35c8184dac5cb9"
     end
   end
 
