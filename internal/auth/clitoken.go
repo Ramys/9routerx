@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -72,23 +74,58 @@ func ValidCLIToken(provided string) bool {
 // readOrCreateHexFile loads a hex secret file, generating and persisting
 // (0600) n random bytes on first use, mirroring upstream's loadRawMachineId
 // / loadCliSecret persistence. A generated value is only returned after it
-// has been written.
+// has been published, and an existing file is never replaced.
 func readOrCreateHexFile(path string, n int) (string, error) {
-	if data, err := os.ReadFile(path); err == nil {
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
 		if v := strings.TrimSpace(string(data)); v != "" {
 			return v, nil
 		}
+		return "", fmt.Errorf("read %s: empty secret file", path)
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	buf := make([]byte, n)
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("generate %s: %w", path, err)
 	}
 	v := hex.EncodeToString(buf)
-	if err := os.MkdirAll(filepath.Dir(path), constants.FilePermDir); err != nil {
-		return "", fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, constants.FilePermDir); err != nil {
+		return "", fmt.Errorf("create %s: %w", dir, err)
 	}
-	if err := os.WriteFile(path, []byte(v), constants.FilePermKey); err != nil {
-		return "", fmt.Errorf("write %s: %w", path, err)
+	// Publish a complete file without replacing an existing one: the caller
+	// that loses the link race reads the winner instead of overwriting it.
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return "", fmt.Errorf("stage %s: %w", path, err)
+	}
+	tmpName := tmp.Name()
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := tmp.Chmod(constants.FilePermKey); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("chmod %s: %w", tmpName, err)
+	}
+	if _, err := tmp.WriteString(v); err != nil {
+		_ = tmp.Close()
+		return "", fmt.Errorf("stage %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		return "", fmt.Errorf("stage %s: %w", path, err)
+	}
+	if err := os.Link(tmpName, path); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return "", fmt.Errorf("read %s: %w", path, readErr)
+			}
+			if winner := strings.TrimSpace(string(data)); winner != "" {
+				return winner, nil
+			}
+			return "", fmt.Errorf("read %s: empty secret file", path)
+		}
+		return "", fmt.Errorf("publish %s: %w", path, err)
 	}
 	return v, nil
 }

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -270,6 +272,53 @@ func TestCLITokenUnwritableDataDirFailsClosed(t *testing.T) {
 	}
 	if ValidCLIToken("0123456789abcdef") {
 		t.Fatal("token must not validate when the data dir is unwritable")
+	}
+}
+
+func TestReadOrCreateHexFileRejectsUnreadableExistingPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readOrCreateHexFile(path, 16); err == nil {
+		t.Fatal("a read error other than not-exist must be reported, not overwritten")
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("existing path was replaced: info=%v err=%v", info, err)
+	}
+}
+
+func TestReadOrCreateHexFileConcurrentFirstUseAgrees(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "secret")
+	const callers = 64
+	got := make([]string, callers)
+	errs := make([]error, callers)
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got[i], errs[i] = readOrCreateHexFile(path, 16)
+		}()
+	}
+	wg.Wait()
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	persisted := strings.TrimSpace(string(data))
+	if persisted == "" {
+		t.Fatal("no secret was published")
+	}
+	for i := range callers {
+		if errs[i] != nil {
+			t.Fatalf("caller %d: %v", i, errs[i])
+		}
+		if got[i] != persisted {
+			t.Fatalf("caller %d got %q, persisted %q", i, got[i], persisted)
+		}
 	}
 }
 

@@ -1,6 +1,8 @@
 ### Fixed
 
 - CLI token generation no longer returns a secret that failed to persist, so a failed write cannot hand out a token that will not match on the next call or restart.
+- A first-use secret is staged and published atomically without replacing an existing file; concurrent callers read the persisted winner instead of overwriting each other.
+- A read error other than not-exist is reported instead of regenerating and replacing the stored secret.
 - `ValidCLIToken` now fails closed when deriving the token fails.
 
 ### Verification
