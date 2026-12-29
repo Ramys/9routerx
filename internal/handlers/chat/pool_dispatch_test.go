@@ -77,6 +77,38 @@ func TestPoolDispatchTransport_RoundRobinsAcrossPools(t *testing.T) {
 	}
 }
 
+// A pool that is not selected must not advance its member cursor: otherwise a
+// pool used every other request lands on the same member every time.
+func TestPoolDispatchTransport_RoundRobinsMembersOfEachPool(t *testing.T) {
+	a1, a2 := newCountingProxy(t), newCountingProxy(t)
+	b1, b2 := newCountingProxy(t), newCountingProxy(t)
+	source := fakePoolSource{
+		"pool-a": {ID: "pool-a", IsActive: true, Type: "http", URLs: []string{a1.server.URL, a2.server.URL}},
+		"pool-b": {ID: "pool-b", IsActive: true, Type: "http", URLs: []string{b1.server.URL, b2.server.URL}},
+	}
+	tr := &poolDispatchTransport{
+		ids:        []string{"pool-a", "pool-b"},
+		source:     source,
+		counter:    new(atomic.Uint64),
+		base:       http.DefaultTransport,
+		transports: map[string]http.RoundTripper{},
+	}
+	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
+
+	for i := 0; i < 4; i++ {
+		resp, err := client.Get("http://upstream.test/v1/models")
+		if err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+		resp.Body.Close()
+	}
+	for name, p := range map[string]*countingProxy{"a1": a1, "a2": a2, "b1": b1, "b2": b2} {
+		if got := p.hits.Load(); got != 1 {
+			t.Errorf("%s hits = %d, want 1", name, got)
+		}
+	}
+}
+
 func TestPoolDispatchTransport_InactivePoolDropsOut(t *testing.T) {
 	proxyA := newCountingProxy(t)
 	proxyB := newCountingProxy(t)

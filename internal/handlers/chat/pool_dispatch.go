@@ -148,70 +148,54 @@ func (t *poolDispatchTransport) RoundTrip(req *http.Request) (*http.Response, er
 	// MaxInt64 in any realistic lifetime, and the value is only consumed as
 	// start modulo len(pools) below.
 	start := int(t.counter.Add(1) - 1) //#nosec G115 -- monotonic per-request counter, far below MaxInt64; only used modulo len(pools)
-	type candidate struct {
-		pool *db.ProxyPool
-		url  string
-	}
-	var fresh, stale []candidate
-	for i := 0; i < len(pools); i++ {
+	var lastErr, strictErr error
+	attempts := 0
+outer:
+	for i := 0; i < len(pools) && attempts < maxPoolFailoverAttempts; i++ {
 		pool := pools[(start+i)%len(pools)]
+		// Claim the member only for a pool this request actually reaches, so
+		// pools skipped by rotation keep their own cursor.
 		first := pool.NextUsableURL()
 		if first == "" {
 			continue
 		}
-		list := orderPoolCandidates(pool.ID, first, pool.UsableURLs())
-		for _, u := range list {
-			c := candidate{pool: pool, url: u}
-			if poolURLRecentlyFailed(pool.ID, u) {
-				stale = append(stale, c)
-			} else {
-				fresh = append(fresh, c)
-			}
-		}
-	}
-	candidates := append(fresh, stale...)
-	if len(candidates) > maxPoolFailoverAttempts {
-		candidates = candidates[:maxPoolFailoverAttempts]
-	}
-	if len(candidates) == 0 {
-		return nil, fmt.Errorf("proxy pool %q is assigned but carries no url", pools[start%len(pools)].ID)
-	}
-	var lastErr error
-	var strictErr error
-	for i, c := range candidates {
-		if ctxErr := req.Context().Err(); ctxErr != nil {
-			lastErr = ctxErr
-			break
-		}
-		attempt := req
-		if i > 0 {
-			var ok bool
-			attempt, ok = replayRequest(req)
-			if !ok {
+		for _, u := range orderPoolCandidates(pool.ID, first, pool.UsableURLs()) {
+			if attempts >= maxPoolFailoverAttempts {
 				break
 			}
-		}
-		logProxyOnce(c.pool.ID, c.url, c.pool.Type)
-		bodyHandedOff = true
-		resp, err := t.transportFor(c.pool, c.url).RoundTrip(attempt)
-		if err == nil {
-			notePoolURLSuccess(c.pool.ID, c.url)
-			return resp, nil
-		}
-		if err != nil {
 			if ctxErr := req.Context().Err(); ctxErr != nil {
 				lastErr = ctxErr
-				break
+				break outer
 			}
-			markPoolURLFailed(c.pool.ID, c.url)
+			attempt := req
+			if attempts > 0 {
+				var ok bool
+				attempt, ok = replayRequest(req)
+				if !ok {
+					break outer
+				}
+			}
+			attempts++
+			logProxyOnce(pool.ID, u, pool.Type)
+			bodyHandedOff = true
+			resp, err := t.transportFor(pool, u).RoundTrip(attempt)
+			if err == nil {
+				notePoolURLSuccess(pool.ID, u)
+				return resp, nil
+			}
+			if ctxErr := req.Context().Err(); ctxErr != nil {
+				lastErr = ctxErr
+				break outer
+			}
+			markPoolURLFailed(pool.ID, u)
 			lastErr = err
-		}
-		if c.pool.StrictProxy && strictErr == nil {
-			// In a mixed binding the strict decision follows the pool this
-			// request tried: a lax member may fail open, a strict one never may.
-			// Failover to another member/pool is still proxied, so it keeps
-			// going; only the final verdict becomes the strict error.
-			strictErr = fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, c.pool.ID, err)
+			if pool.StrictProxy && strictErr == nil {
+				// In a mixed binding the strict decision follows the pool this
+				// request tried: a lax member may fail open, a strict one never may.
+				// Failover to another member/pool is still proxied, so it keeps
+				// going; only the final verdict becomes the strict error.
+				strictErr = fmt.Errorf("%w: proxy pool %q failed: %w", internalproxy.ErrStrictProxyRequired, pool.ID, err)
+			}
 		}
 	}
 	if strictErr != nil {
