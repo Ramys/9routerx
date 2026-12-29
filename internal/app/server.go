@@ -124,6 +124,7 @@ func ProvideServer(p ServerParams) *http.Server {
 	}
 
 	var notifScanner *notifications.ConditionScanner
+	var stopUsageFlush func()
 
 	p.Lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
@@ -322,9 +323,13 @@ func ProvideServer(p ServerParams) *http.Server {
 
 			_, _ = fmt.Fprintf(os.Stdout, "\n  🚀 9RouterX Proxy (%s) on %s\n\n", updater.CurrentVersion, addr)
 			log.Printf("Server is ready to handle requests at %s", addr)
+			stopUsageFlush = startApiKeyUsageFlush(p.Repo)
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
+			if stopUsageFlush != nil {
+				stopUsageFlush()
+			}
 			_, _ = fmt.Fprintln(os.Stdout, "\n  Shutting down...")
 			notifScanner.Stop()
 			// Shut the tunnel watchdog down before the repositories close, so a final tick never runs against a closed database.
@@ -363,20 +368,33 @@ func ProvideServer(p ServerParams) *http.Server {
 		},
 	})
 
-	// F2: flush the per-key usage counters on a background ticker instead of on
-	// the request path. The shutdown hook above drains the last batch, so the
-	// worst-case loss window is one db.ApiKeyUsageFlushInterval (1 s).
+	return server
+}
+
+// startApiKeyUsageFlush flushes the per-key usage counters on a background
+// ticker until the returned stop function is called.
+func startApiKeyUsageFlush(repo *db.Repo) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		t := time.NewTicker(db.ApiKeyUsageFlushInterval)
 		defer t.Stop()
-		for range t.C {
-			if err := p.Repo.FlushApiKeyUsage(); err != nil {
-				log.Printf("API key usage flush failed: %v", err)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := repo.FlushApiKeyUsage(); err != nil {
+					log.Printf("API key usage flush failed: %v", err)
+				}
 			}
 		}
 	}()
-
-	return server
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // startWebExecHealthJob boots the FASE 10.0 web-executor session pool: the
