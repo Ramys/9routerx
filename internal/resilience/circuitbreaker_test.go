@@ -177,14 +177,14 @@ func TestBreakerStaleProbeReleaseDoesNotFreeNewCycle(t *testing.T) {
 func TestBreakerProbeSuccessAfterResetKeepsAccounting(t *testing.T) {
 	ResetAllBreakers()
 	b := BreakerFor("test-probe-reset", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
-	for range 5 {
-		b.RecordFailure()
-	}
 	base := time.Now()
 	clock := base
 	b.mu.Lock()
 	b.now = func() time.Time { return clock }
 	b.mu.Unlock()
+	for range 5 {
+		b.RecordFailure()
+	}
 	clock = base.Add(2 * time.Second)
 	_, probe := b.AllowProbe()
 	if probe == nil {
