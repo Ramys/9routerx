@@ -67,31 +67,84 @@ func TestIsRateLimitStatus(t *testing.T) {
 	}
 }
 
-func TestBreakerSuccessResetsFailureStreak(t *testing.T) {
-	ResetAllBreakers()
-	b := BreakerFor("test-success-reset", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+func TestBreakerRecordSuccess(t *testing.T) {
+	tests := []struct {
+		name         string
+		failures     int
+		wantState    State
+		wantFailures int
+	}{
+		{name: "closed resets failure streak", failures: 2, wantState: StateClosed, wantFailures: 0},
+		{name: "degraded resets failure streak", failures: 4, wantState: StateDegraded, wantFailures: 0},
+		{name: "open preserves failure streak", failures: 5, wantState: StateOpen, wantFailures: 5},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ResetAllBreakers()
+			b := BreakerFor(t.Name(), BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+			for range tt.failures {
+				b.RecordFailure()
+			}
+			b.RecordSuccess()
+			if got := b.State(); got != tt.wantState {
+				t.Fatalf("state after success = %s, want %s", got, tt.wantState)
+			}
+			if got := b.failureCount; got != tt.wantFailures {
+				t.Fatalf("failureCount after success = %d, want %d", got, tt.wantFailures)
+			}
+		})
+	}
+}
 
+func TestBreakerDegradedRequiresFreshSuccesses(t *testing.T) {
+	ResetAllBreakers()
+	b := BreakerFor("test-degraded-fresh", BreakerOptions{FailureThreshold: 5, ResetTimeout: time.Second})
+
+	// Earlier successes in CLOSED must not let the first success after
+	// degrading close the breaker.
+	for range 10 {
+		b.RecordSuccess()
+	}
 	for range 4 {
 		b.RecordFailure()
 	}
 	if got := b.State(); got != StateDegraded {
-		t.Fatalf("after 4/5 failures state = %s, want DEGRADED", got)
+		t.Fatalf("state after 4/5 failures = %s, want DEGRADED", got)
 	}
 	b.RecordSuccess()
-	if got := b.failureCount; got != 0 {
-		t.Fatalf("failureCount after success = %d, want 0", got)
-	}
-	// One failure after a success must not open the breaker: the threshold is
-	// a consecutive-failure streak, not a lifetime count.
-	b.RecordFailure()
-	if got := b.State(); got == StateOpen {
-		t.Fatalf("breaker opened after one failure following a success (state = %s)", got)
+	if got := b.State(); got != StateDegraded {
+		t.Fatalf("state after first success in DEGRADED = %s, want DEGRADED", got)
 	}
 	for range 4 {
-		b.RecordFailure()
+		b.RecordSuccess()
 	}
-	if got := b.State(); got != StateOpen {
-		t.Fatalf("state after 5 consecutive failures = %s, want OPEN", got)
+	if got := b.State(); got != StateClosed {
+		t.Fatalf("state after 5 fresh successes = %s, want CLOSED", got)
+	}
+}
+
+func TestBreakerReleaseProbeReturnsHalfOpenSlot(t *testing.T) {
+	ResetAllBreakers()
+	base := time.Now()
+	clock := base
+	b := BreakerFor("test-release-probe", BreakerOptions{FailureThreshold: 1, ResetTimeout: time.Second})
+	b.mu.Lock()
+	b.now = func() time.Time { return clock }
+	b.mu.Unlock()
+
+	b.RecordFailure()
+	clock = base.Add(2 * time.Second)
+	allowed, probe := b.AllowProbe()
+	if !allowed || !probe {
+		t.Fatalf("AllowProbe() = (%v, %v), want (true, true)", allowed, probe)
+	}
+	b.ReleaseProbe()
+	allowed, probe = b.AllowProbe()
+	if !allowed || !probe {
+		t.Fatalf("AllowProbe() after ReleaseProbe = (%v, %v), want (true, true)", allowed, probe)
+	}
+	if b.openCycleCount != 0 {
+		t.Fatalf("openCycleCount = %d, want 0 (neutral probe release must not escalate)", b.openCycleCount)
 	}
 }
 

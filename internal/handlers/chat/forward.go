@@ -109,7 +109,7 @@ func (h *ChatHandler) forwardRequest(
 	// traffic to it, and one busy account must not throttle the others. Both
 	// are consulted here, at the single point every OpenAI-compatible lane
 	// goes through, so no lane can quietly bypass them.
-	release, allowed := h.resilienceAdmit(ctx, provider, cfg, apiKey)
+	release, probe, allowed := h.resilienceAdmitProbe(ctx, provider, cfg, apiKey)
 	if !allowed {
 		// Probes skip the breaker. A full queue says nothing about the
 		// provider, even if its production breaker happens to be open.
@@ -164,6 +164,11 @@ func (h *ChatHandler) forwardRequest(
 		// the provider-wide breaker for every other account sharing it.
 		if !isClientCanceled(ctx, err) {
 			h.resilienceReport(ctx, provider, cfg, 0, apiKey)
+		} else if probe {
+			// The client abandoned this probe before it produced an outcome.
+			// Return the probe slot instead of leaving the breaker to time it
+			// out and escalate the provider-wide cooldown.
+			h.Resilience.ReleaseProbe(providers.ResolveAlias(provider))
 		}
 		return fmt.Errorf("forward to upstream: %w", err)
 	}

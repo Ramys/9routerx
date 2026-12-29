@@ -38,8 +38,16 @@ import (
 // client as a 503, which is what the caller would have received from the
 // failing provider anyway — the breaker only saves the round trip.
 func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg *providers.ProviderConfig, apiKeys ...string) (func(), bool) {
+	release, _, ok := h.resilienceAdmitProbe(ctx, provider, cfg, apiKeys...)
+	return release, ok
+}
+
+// resilienceAdmitProbe is resilienceAdmit plus whether this request took a
+// HALF_OPEN probe slot, so a client cancellation can return it with
+// Controller.ReleaseProbe.
+func (h *ChatHandler) resilienceAdmitProbe(ctx context.Context, provider string, cfg *providers.ProviderConfig, apiKeys ...string) (func(), bool, bool) {
 	if h.Resilience == nil {
-		return func() {}, true
+		return func() {}, false, true
 	}
 	apiKey := ""
 	if len(apiKeys) > 0 {
@@ -57,9 +65,9 @@ func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg 
 		release, err := resilience.Acquire(ctx,
 			resilience.SemaphoreKey(providers.ResolveAlias(provider), account, proxy), h.Resilience.SemaphoreOptions())
 		if err != nil {
-			return nil, false
+			return nil, false, false
 		}
-		return release, true
+		return release, false, true
 	}
 	// N4 fair-share: the caller's identity rides the admission so a
 	// contended account slot goes to the client key that has been served the
@@ -67,17 +75,17 @@ func (h *ChatHandler) resilienceAdmit(ctx context.Context, provider string, cfg 
 	// dashboard's own diagnostics) reserves unweighted, which is the FIFO
 	// order.
 	if caller := middleware.AuthenticatedApiKeyFromContext(ctx); caller != nil {
-		release, ok := h.Resilience.ReserveForKey(ctx, providers.ResolveAlias(provider), account, proxy, db.LedgerMask(caller))
+		release, probe, ok := h.Resilience.ReserveForKeyProbe(ctx, providers.ResolveAlias(provider), account, proxy, db.LedgerMask(caller))
 		if !ok {
-			return nil, false
+			return nil, false, false
 		}
-		return release, true
+		return release, probe, true
 	}
-	release, ok := h.Resilience.Reserve(ctx, providers.ResolveAlias(provider), account, proxy)
+	release, probe, ok := h.Resilience.ReserveProbe(ctx, providers.ResolveAlias(provider), account, proxy)
 	if !ok {
-		return nil, false
+		return nil, false, false
 	}
-	return release, true
+	return release, probe, true
 }
 
 // resilienceReport charges a provider-level outcome to the breaker and releases

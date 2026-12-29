@@ -105,7 +105,12 @@ type Breaker struct {
 	state        State
 	failureCount int
 	successCount int
-	openedAt     time.Time
+	// successStreak counts consecutive successes since the last failure. It is
+	// separate from successCount (exported for the dashboard) so a DEGRADED
+	// breaker needs fresh successes to close instead of closing on the first
+	// one because of successes recorded before it degraded.
+	successStreak int
+	openedAt      time.Time
 	// openCycleCount is how many OPEN→HALF_OPEN→OPEN probe cycles have failed
 	// since the breaker last closed. It drives the backoff escalation and is
 	// exposed in BreakerStatus for the dashboard.
@@ -139,25 +144,33 @@ func (b *Breaker) State() State {
 // Allow reports whether a request may proceed, transitioning OPEN to HALF_OPEN
 // once the (backed-off) reset timeout has elapsed.
 func (b *Breaker) Allow() bool {
+	allowed, _ := b.AllowProbe()
+	return allowed
+}
+
+// AllowProbe is Allow plus whether this request is a HALF_OPEN probe. Callers
+// that can abandon a request before it reports an outcome use the probe flag to
+// return the probe slot instead of leaving the breaker to time it out.
+func (b *Breaker) AllowProbe() (bool, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch b.state {
 	case StateClosed, StateDegraded:
-		return true
+		return true, false
 	case StateOpen:
 		if b.now().Sub(b.openedAt) >= b.effectiveTimeout() {
 			b.transition(StateHalfOpen)
 			b.halfOpenRemaining--
-			return true
+			return true, true
 		}
-		return false
+		return false, false
 	case StateHalfOpen:
 		if b.halfOpenRemaining > 0 {
 			b.halfOpenRemaining--
 			if b.halfOpenRemaining == 0 {
 				b.halfOpenAt = b.now()
 			}
-			return true
+			return true, true
 		}
 		// The admitted probe never reported an outcome (the caller returned
 		// early, or the process stalled mid-request). Without this the breaker
@@ -166,11 +179,24 @@ func (b *Breaker) Allow() bool {
 		if b.now().Sub(b.halfOpenAt) >= b.effectiveTimeout() {
 			b.openCycleCount++
 			b.transition(StateOpen)
-			return false
+			return false, false
 		}
-		return false
+		return false, false
 	}
-	return true
+	return true, false
+}
+
+// ReleaseProbe returns a HALF_OPEN probe slot after the probe ended without an
+// outcome, for example because the client canceled the request. It records
+// neither success nor failure, so an abandoned probe cannot extend the
+// provider-wide cooldown or its backoff.
+func (b *Breaker) ReleaseProbe() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.state != StateHalfOpen {
+		return
+	}
+	b.halfOpenRemaining++
 }
 
 // RecordSuccess reports a successful request, closing the breaker after a probe
@@ -179,6 +205,7 @@ func (b *Breaker) RecordSuccess() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.successCount++
+	b.successStreak++
 	switch b.state {
 	case StateOpen:
 		// A straggler admitted before the breaker opened must not alter its
@@ -190,7 +217,7 @@ func (b *Breaker) RecordSuccess() {
 		// A success breaks the failure streak, so the next OPEN still needs a
 		// full FailureThreshold of consecutive failures.
 		b.failureCount = 0
-		if b.successCount >= b.opts.FailureThreshold {
+		if b.successStreak >= b.opts.FailureThreshold {
 			b.transition(StateClosed)
 		}
 	case StateClosed:
@@ -204,6 +231,7 @@ func (b *Breaker) RecordFailure() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.failureCount++
+	b.successStreak = 0
 	b.lastFailure = b.now()
 	switch b.state {
 	case StateHalfOpen:
@@ -242,6 +270,7 @@ func (b *Breaker) transition(next State) {
 	case StateClosed:
 		b.failureCount = 0
 		b.successCount = 0
+		b.successStreak = 0
 		b.openCycleCount = 0
 		b.openedAt = time.Time{}
 	}

@@ -226,6 +226,37 @@ func TestClientCancelDoesNotChargeBreaker(t *testing.T) {
 	}
 }
 
+func TestClientCancelReleasesProbeSlot(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     time.Second,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: 2 * time.Second})
+	cfg := resilienceTestConfig()
+	body := []byte(`{"model":"gpt-test","messages":[{"role":"user","content":"hi"}]}`)
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(1100 * time.Millisecond)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	transport := &blockingCancelTransport{started: make(chan struct{})}
+	go func() {
+		<-transport.started
+		cancel()
+	}()
+	rec := httptest.NewRecorder()
+	if err := h.forwardRequest(ctx, rec, cfg, "sk-test", body, false, false, nil, &http.Client{Transport: transport}, provider, false, false); err == nil {
+		t.Fatal("expected the canceled probe to return an error")
+	}
+	cancel()
+
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || !probe {
+		t.Fatalf("released probe slot not reusable: ok=%v probe=%v state=%s", ok, probe, h.Resilience.BreakerStatus(provider).State)
+	}
+	release()
+}
+
 func TestResilienceSemaphoreCapsConcurrency(t *testing.T) {
 	h, provider := newResilienceTestHandler(t)
 	h.Resilience = resilience.NewController(resilience.BreakerOptions{}, resilience.SemaphoreOptions{
