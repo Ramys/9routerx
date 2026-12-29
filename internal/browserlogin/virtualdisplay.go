@@ -71,6 +71,9 @@ type virtualDisplay struct {
 	display string
 	// done is closed once the Xvfb process has exited and been reaped.
 	done chan struct{}
+	// refs counts the logins currently using the display. Guarded by
+	// virtualDisplayMu.
+	refs int
 }
 
 // running reports whether the Xvfb process started for this display is still
@@ -187,6 +190,7 @@ func ensureVirtualDisplay(ctx context.Context) (display string, stop func(), err
 func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 	if virtualDisplayCur != nil {
 		if virtualDisplayCur.running() {
+			virtualDisplayCur.refs++
 			return virtualDisplayCur, nil
 		}
 		// Xvfb exited on its own: drop the stale handle and start a new one.
@@ -196,16 +200,21 @@ func acquireVirtualDisplayLocked() (*virtualDisplay, error) {
 	if err != nil {
 		return nil, err
 	}
+	cur.refs = 1
 	virtualDisplayCur = cur
 	return cur, nil
 }
 
 // stopFuncForDisplay returns the cleanup callback for one acquired display.
-// It only stops the display it was handed, so a login whose display exited
-// cannot stop the replacement another login started in the meantime.
+// It only stops the display it was handed, and only after every login that
+// acquired it has released it, so a login finishing early cannot stop the
+// display another login still uses.
 func stopFuncForDisplay(cur *virtualDisplay) func() {
+	var once sync.Once
 	return func() {
-		stopVirtualDisplayFor(cur)
+		once.Do(func() {
+			stopVirtualDisplayFor(cur)
+		})
 	}
 }
 
@@ -222,7 +231,12 @@ func stopVirtualDisplayFor(cur *virtualDisplay) {
 	if cur == nil || virtualDisplayCur != cur {
 		return
 	}
+	if cur.refs > 1 {
+		cur.refs--
+		return
+	}
 	stopVirtualDisplayLocked(cur)
+	cur.refs = 0
 	virtualDisplayCur = nil
 }
 
