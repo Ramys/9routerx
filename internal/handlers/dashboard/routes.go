@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/yanstd888/9routerx/internal/agentmemory"
+	"github.com/yanstd888/9routerx/internal/config"
 	"github.com/yanstd888/9routerx/internal/db"
 	"github.com/yanstd888/9routerx/internal/freeresilience"
 	"github.com/yanstd888/9routerx/internal/handlers/shared"
@@ -67,6 +69,10 @@ type DashboardHandler struct {
 	// Held here so the health panel reports what the chain would act on.
 	// Nil when the handler was built outside a boot.
 	FreeResilience *freeresilience.Tracker
+	// memory is the one agent-memory store this handler distills through.
+	// A store per request would give each request its own mutex, so two
+	// concurrent distills would read the same file and lose one update.
+	memory *agentmemory.Store
 }
 
 // NewDashboardHandler initializes a DashboardHandler with the provided Repo.
@@ -75,6 +81,7 @@ func NewDashboardHandler(repo *db.Repo, ts ...*shared.TokenSaverConfig) *Dashboa
 		Repo:              repo,
 		PrimaryProbeURL:   DefaultPrimaryProbeURL,
 		SecondaryProbeURL: DefaultSecondaryProbeURL,
+		memory:            agentmemory.Open(agentmemory.Path(config.ResolveDataDir())),
 	}
 	if len(ts) > 0 && ts[0] != nil {
 		h.TokenSaver = ts[0]
