@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -92,12 +93,27 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 		return nil, fmt.Errorf("read backup config: %w", err)
 	}
 
-	dir := m.ResolveBackupDir(cfg.Destination)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, fmt.Errorf("create backup dir %s: %w", dir, err)
+	now := m.now().UTC()
+	fail := func(cause error) (*BackupResult, error) {
+		// Patch only the attempt fields: the last success and remote push stay.
+		// The caller's context may already be cancelled, so record independently.
+		statusCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if stErr := m.repo.SetAutoBackupFailure(statusCtx, now.Format(time.RFC3339), cause.Error()); stErr != nil {
+			log.Warn("backup", "write auto-backup status failed", "error", stErr)
+		}
+		return nil, cause
 	}
 
-	now := m.now().UTC()
+	dir := m.ResolveBackupDir(cfg.Destination)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return fail(fmt.Errorf("create backup dir: %w", err))
+	}
+	cleanStaleStaging(dir)
+	// MkdirAll applies 0700 to a directory it creates. An operator-supplied
+	// destination that already exists is left untouched: it may be shared and
+	// hold unrelated files, so its mode is not ours to change.
+
 	stamp := now.Format("2006-01-02-150405")
 	// F-08: the second-resolution stamp collided when a manual and a scheduled
 	// backup landed in the same second (VACUUM INTO refuses an existing target
@@ -106,19 +122,48 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	base := fmt.Sprintf("backup-%s-%09d-%d", stamp, now.Nanosecond(), m.seq.Add(1))
 	sqliteFile := filepath.Join(dir, base+".sqlite")
 
-	if err := m.repo.VacuumInto(ctx, sqliteFile); err != nil {
+	// VACUUM INTO creates the copy with the process umask. A private staging
+	// directory keeps it unreadable by others until it is chmodded and moved.
+	stagingDir, err := os.MkdirTemp(dir, ".backup-staging-")
+	if err != nil {
+		return fail(fmt.Errorf("create backup staging dir: %w", err))
+	}
+	defer func() { _ = os.RemoveAll(stagingDir) }()
+	stopTouch := make(chan struct{})
+	defer close(stopTouch)
+	go func() {
+		ticker := time.NewTicker(staleStagingAge / 4)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stopTouch:
+				return
+			case <-ticker.C:
+				ts := time.Now()
+				_ = os.Chtimes(stagingDir, ts, ts)
+			}
+		}
+	}()
+	sqliteTmp := filepath.Join(stagingDir, base+".sqlite")
+	failClean := func(cause error) (*BackupResult, error) {
+		if rmErr := os.RemoveAll(stagingDir); rmErr != nil {
+			return fail(fmt.Errorf("%w (remove staging %s: %w)", cause, stagingDir, rmErr))
+		}
+		return fail(cause)
+	}
+
+	if err := m.repo.VacuumInto(ctx, sqliteTmp); err != nil {
 		// F-08: a failed attempt records LastAttemptAt only — LastSuccessAt /
 		// LastBackupAt keep the last real snapshot, and the scheduler retries
-		// instead of waiting a full interval from the failure.
-		status := db.AutoBackupStatus{
-			LastAttemptAt: now.Format(time.RFC3339),
-			LastStatus:    "error",
-			LastError:     err.Error(),
-		}
-		if stErr := m.repo.SetAutoBackupStatus(ctx, status); stErr != nil {
-			log.Warn("backup", "write auto-backup status failed", "error", stErr)
-		}
-		return nil, err
+		// instead of waiting a full interval from the failure. SQLite can leave
+		// a partial staging file behind; failClean removes it.
+		return failClean(err)
+	}
+	if err := os.Chmod(sqliteTmp, 0600); err != nil {
+		return failClean(fmt.Errorf("secure sqlite backup: %w", err))
+	}
+	if err := os.Rename(sqliteTmp, sqliteFile); err != nil {
+		return failClean(fmt.Errorf("publish sqlite backup: %w", err))
 	}
 
 	fi, err := os.Stat(sqliteFile)
@@ -352,5 +397,43 @@ func RestoreDatabase(ctx context.Context, repo *db.Repo, filePath string, jsonIm
 		return fmt.Errorf("no json importer provided")
 	default:
 		return fmt.Errorf("unsupported backup format %q (expected .sqlite or .json)", ext)
+	}
+}
+
+// staleStagingAge bounds how long an abandoned staging directory may linger.
+// ponytail: age-based recovery; a backup cannot run for a day. Add a lock file
+// if overlapping processes ever need an exact liveness check.
+const staleStagingAge = 24 * time.Hour
+
+// legacyStagingPattern is the exact name older versions used for a staging
+// snapshot: backup-<stamp>-<nanos>-<seq>.sqlite.tmp.
+var legacyStagingPattern = regexp.MustCompile(`^backup-\d{4}-\d{2}-\d{2}-\d{6}-\d{9}-\d+\.sqlite\.tmp$`)
+
+// cleanStaleStaging removes staging output left by a process that died before
+// cleanup. Fresh entries are kept: another Manager may be writing them now,
+// and the active run touches its staging directory.
+func cleanStaleStaging(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-staleStagingAge)
+	for _, entry := range entries {
+		name := entry.Name()
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		switch {
+		case entry.IsDir() && strings.HasPrefix(name, ".backup-staging-"):
+			if err := os.RemoveAll(path); err != nil {
+				log.Warn("backup", "remove stale staging dir failed", "path", name, "error", err)
+			}
+		case info.Mode().IsRegular() && legacyStagingPattern.MatchString(name):
+			if err := os.Remove(path); err != nil {
+				log.Warn("backup", "remove stale staging file failed", "path", name, "error", err)
+			}
+		}
 	}
 }
