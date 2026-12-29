@@ -6,6 +6,7 @@ package browsercookies
 import (
 	"context"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -60,7 +61,7 @@ func secretToolLookup(ctx context.Context, app string) string {
 	if err != nil {
 		return ""
 	}
-	return string(out)
+	return strings.TrimSpace(string(out))
 }
 
 // dbusKeyringSecret reads a secret over the secret service's D-Bus
