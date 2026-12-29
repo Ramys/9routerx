@@ -249,6 +249,30 @@ func TestCLITokenRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCLITokenUnwritableDataDirFailsClosed(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "not-a-dir")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DATA_DIR", blocker)
+
+	first, err1 := CLITokenE()
+	second, err2 := CLITokenE()
+	if err1 == nil || err2 == nil {
+		t.Fatalf("expected errors, got %v and %v", err1, err2)
+	}
+	if first != "" || second != "" {
+		t.Fatalf("unpersisted token must be empty, got %q and %q", first, second)
+	}
+	if CLIToken() != "" {
+		t.Fatal("CLIToken must not return an unpersisted secret")
+	}
+	if ValidCLIToken("0123456789abcdef") {
+		t.Fatal("token must not validate when the data dir is unwritable")
+	}
+}
+
 func TestLoginLimiter_BoundedUnderScan(t *testing.T) {
 	ResetLoginLimiter()
 	// Simulate a distributed scan: 3x the cap in unique IPs, few fails each.
