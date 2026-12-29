@@ -22,7 +22,7 @@ Install the versions used by the repository before building:
 
 - Go **1.27** (from `go.mod` and the release workflow).
 - Bun **1.4.2** (from `.github/workflows/ci.yml` and `release.yml`).
-- A writable `DATA_DIR`, or the default platform data directory (`~/.9router` on Unix-like systems, `%APPDATA%/9router` on Windows).
+- A writable `DATA_DIR`, or the default platform data directory (`~/.9router` on Unix-like systems, `%APPDATA%/9router` on Windows). The filesystem must support hard links: first-use secrets (`jwt-secret`, `machine-id`, `auth/cli-secret`) are staged and published atomically with `os.Link`. An existing empty `machine-id` or `auth/cli-secret` is never overwritten; remove the empty file to let 9routerx regenerate it.
 - Configuration for `JWT_SECRET` and `INITIAL_PASSWORD` when deploying. The application can generate a JWT secret when one is not supplied, but operators should set a strong value explicitly. Do not ship a known initial password.
 - For optional release/cross-build work: the target Go toolchains and the platform-specific tools required by the selected build path. `RTK` is optional and is not required to build.
 
