@@ -53,6 +53,13 @@ func (r *Repo) RecordApiKeyUsage(keyID string) error {
 // clears the batch. A key whose write fails stays pending, so the next tick
 // retries it.
 func (r *Repo) FlushApiKeyUsage() error {
+	return r.FlushApiKeyUsageContext(context.Background())
+}
+
+// FlushApiKeyUsageContext is FlushApiKeyUsage with cancellation. When ctx is
+// canceled, the unwritten deltas stay pending for the next flush (or the final
+// shutdown drain) instead of being lost.
+func (r *Repo) FlushApiKeyUsageContext(ctx context.Context) error {
 	if r == nil {
 		return nil
 	}
@@ -67,9 +74,33 @@ func (r *Repo) FlushApiKeyUsage() error {
 	var firstErr error
 	var failed map[string]*apiKeyUsageDelta
 	for keyID, d := range batch {
-		if _, err := r.db.ExecContext(context.Background(),
-			`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
-			d.lastUsed, d.count, keyID); err != nil {
+		if err := ctx.Err(); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			if failed == nil {
+				failed = make(map[string]*apiKeyUsageDelta)
+			}
+			failed[keyID] = d
+			continue
+		}
+		err := func() error {
+			tx, err := r.db.BeginTx(ctx, nil)
+			if err != nil {
+				return err
+			}
+			// Rollback is a no-op after a successful Commit. If cancellation
+			// wins before Commit, the UPDATE is rolled back instead of being
+			// replayed by the final drain.
+			defer func() { _ = tx.Rollback() }()
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE apiKeys SET lastUsedAt = ?, usedCount = usedCount + ? WHERE id = ?`,
+				d.lastUsed, d.count, keyID); err != nil {
+				return err
+			}
+			return tx.Commit()
+		}()
+		if err != nil {
 			if failed == nil {
 				failed = make(map[string]*apiKeyUsageDelta)
 			}
