@@ -27,6 +27,11 @@ func TestDeepSeekUserTokenReadsEveryStoredShape(t *testing.T) {
 			want: "",
 		},
 		{
+			name: "a bare null",
+			raw:  "null",
+			want: "",
+		},
+		{
 			name: "a bare JSON string",
 			raw:  `"the-token"`,
 			want: "the-token",
