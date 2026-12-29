@@ -4,6 +4,9 @@
 - A `DEGRADED` breaker now requires fresh consecutive successes before closing instead of closing on the first success after earlier `CLOSED` successes.
 - Client cancellations no longer charge the provider breaker as transport failures (status 0), preventing a closed tab from opening the breaker for other accounts.
 - A canceled half-open probe returns its probe slot immediately without recording success or failure or escalating the provider cooldown.
+- A probe that gets a semaphore refusal, a model-scoped upstream error, an unreadable error body, or a neutral answer (401/429/400) also returns its slot instead of stranding the breaker in `HALF_OPEN`.
+- Probe releases are bound to the `HALF_OPEN` cycle they were admitted in, so a late release cannot free a slot in a newer cycle.
+- A `HALF_OPEN` breaker closes only on success from its admitted probe, not on a straggler request admitted before the breaker opened.
 
 ### Verification
 
