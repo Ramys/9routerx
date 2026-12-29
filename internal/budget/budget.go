@@ -178,14 +178,14 @@ func anchoredWindow(period Period, now, resetAt time.Time, step func(time.Time, 
 	if d := now.Sub(resetAt); d > 0 {
 		switch period {
 		case PeriodWeekly:
-			i = int(d / (7 * 24 * time.Hour))
+			i = -int(d / (7 * 24 * time.Hour))
 		case PeriodMonthly:
 			i = (resetAt.Year()-now.Year())*12 + int(resetAt.Month()) - int(now.Month())
-			if i < 0 {
+			if i > 0 {
 				i = 0
 			}
 		default:
-			i = int(d / (24 * time.Hour))
+			i = -int(d / (24 * time.Hour))
 		}
 	}
 	const maxSteps = 1000
@@ -195,7 +195,10 @@ func anchoredWindow(period Period, now, resetAt time.Time, step func(time.Time, 
 		}
 		i++
 	}
-	for i > 0 && !step(resetAt, -(i-1)).After(now) {
+	for steps := 0; !step(resetAt, -(i - 1)).After(now); steps++ {
+		if steps >= maxSteps {
+			return ResolveWindow(period, now)
+		}
 		i--
 	}
 
