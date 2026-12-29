@@ -96,6 +96,11 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("create backup dir %s: %w", dir, err)
 	}
+	// MkdirAll only applies the mode to newly created directories; an existing
+	// destination could still be group/world readable.
+	if err := os.Chmod(dir, 0700); err != nil {
+		return nil, fmt.Errorf("secure backup dir %s: %w", dir, err)
+	}
 
 	now := m.now().UTC()
 	stamp := now.Format("2006-01-02-150405")
@@ -119,6 +124,13 @@ func (m *Manager) CreateBackup(ctx context.Context, jsonExporter func(context.Co
 			log.Warn("backup", "write auto-backup status failed", "error", stErr)
 		}
 		return nil, err
+	}
+	// VACUUM INTO creates the copy with the process umask, not the 0600 the
+	// JSON export uses. Remove an unsecurable snapshot instead of leaving
+	// credentials readable.
+	if err := os.Chmod(sqliteFile, 0600); err != nil {
+		_ = os.Remove(sqliteFile)
+		return nil, fmt.Errorf("secure sqlite backup: %w", err)
 	}
 
 	fi, err := os.Stat(sqliteFile)

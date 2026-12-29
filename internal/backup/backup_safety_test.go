@@ -4,6 +4,8 @@ package backup
 import (
 	"context"
 	"errors"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +110,46 @@ func TestSetAutoBackupConfigRejectsIntervalBelowOneHour(t *testing.T) {
 	repo := setupBackupTestRepo(t)
 	if err := repo.SetAutoBackupConfig(context.Background(), db.AutoBackupConfig{Enabled: true, IntervalHours: 0}); err == nil {
 		t.Fatal("IntervalHours 0 must be refused")
+	}
+}
+
+func TestCreateBackupRestrictsPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not expose Unix file modes")
+	}
+	repo := setupBackupTestRepo(t)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatalf("chmod dir: %v", err)
+	}
+	ctx := context.Background()
+	if err := repo.SetAutoBackupConfig(ctx, db.AutoBackupConfig{
+		IntervalHours: 24, Enabled: true, Retention: 5, Destination: dir,
+	}); err != nil {
+		t.Fatalf("SetAutoBackupConfig: %v", err)
+	}
+	bm := NewManager(repo)
+	res, err := bm.CreateBackup(ctx, func(context.Context) ([]byte, error) {
+		return []byte(`{"apiKeys":[]}`), nil
+	})
+	if err != nil {
+		t.Fatalf("CreateBackup: %v", err)
+	}
+
+	di, err := os.Stat(dir)
+	if err != nil {
+		t.Fatalf("stat backup dir: %v", err)
+	}
+	if got := di.Mode().Perm(); got != 0700 {
+		t.Fatalf("backup dir mode = %04o, want 0700", got)
+	}
+	for _, p := range []string{res.SQLitePath, res.JSONPath} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("stat %s: %v", p, err)
+		}
+		if got := fi.Mode().Perm(); got != 0600 {
+			t.Fatalf("%s mode = %04o, want 0600", p, got)
+		}
 	}
 }
