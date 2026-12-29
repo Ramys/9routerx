@@ -1,7 +1,11 @@
 // 9RouterX — this file is part of a port maintained by https://github.com/yanstd888/ — https://t.me/aiclub_id
 package db
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 // usageCount reads the stored usedCount/lastUsedAt straight from the table,
 // bypassing GetApiKeys (which drains pending increments itself).
@@ -98,5 +102,34 @@ func TestRecordApiKeyUsageNilSafe(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
 	if err := repo.RecordApiKeyUsage(""); err != nil {
 		t.Fatalf("empty key RecordApiKeyUsage: %v", err)
+	}
+}
+
+// TestFlushApiKeyUsageContextPreservesPendingOnCancel pins the shutdown
+// contract: a canceled flush must stop writing and hand every unwritten delta
+// back to the pending batch for the final drain.
+func TestFlushApiKeyUsageContextPreservesPendingOnCancel(t *testing.T) {
+	r := openEphemeralSchemaDB(t)
+	if err := r.CreateApiKey("cancel-key", "sk-cancel", "Cancel", ""); err != nil {
+		t.Fatalf("CreateApiKey: %v", err)
+	}
+	if err := r.RecordApiKeyUsage("cancel-key"); err != nil {
+		t.Fatalf("RecordApiKeyUsage: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.FlushApiKeyUsageContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled flush error = %v, want context.Canceled", err)
+	}
+	if used, _ := usageCount(t, r, "cancel-key"); used != 0 {
+		t.Fatalf("after canceled flush usedCount = %d, want 0", used)
+	}
+
+	if err := r.FlushApiKeyUsage(); err != nil {
+		t.Fatalf("final FlushApiKeyUsage: %v", err)
+	}
+	if used, _ := usageCount(t, r, "cancel-key"); used != 1 {
+		t.Fatalf("after final flush usedCount = %d, want 1", used)
 	}
 }
