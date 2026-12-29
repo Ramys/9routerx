@@ -104,6 +104,7 @@ func (w *writer) writeLaneStream(p []byte) (int, error) {
 			break
 		}
 		w.held = append([]byte(nil), rest...)
+		w.scan.note(frame)
 		if err := w.emitLaneFrame(frame, delim); err != nil {
 			return 0, err
 		}
@@ -140,8 +141,10 @@ func (w *writer) emitClaudeFrame(f sseFrame, raw, delim []byte, typ string) erro
 	case "message_delta", "message_stop":
 		if w.sse.sawText && !w.footerDone {
 			w.footerDone = true
-			if err := w.writeOut(claudeFooterFrames(w.sse.lastBlockIndex+1, w.footer)); err != nil {
-				return err
+			if !w.scan.seen {
+				if err := w.writeOut(claudeFooterFrames(w.sse.lastBlockIndex+1, w.footer)); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -266,6 +269,11 @@ func (w *writer) emitResponsesFrame(f sseFrame, raw, delim []byte, typ string) e
 		text, _ := jsonStringField(f.data, "text")
 		if text == "" {
 			// No answer text on this part: nothing to extend.
+			return w.writeFrame(raw, delim, f.data, nil, shift)
+		}
+		if w.scan.seen {
+			// Upstream already streamed our footer (chained gateway or a
+			// model echoing it): keep the response as-is, no second copy.
 			return w.writeFrame(raw, delim, f.data, nil, shift)
 		}
 		w.footerDone = true
@@ -430,15 +438,13 @@ func injectClaudeFooter(body []byte, footer string, strip bool) []byte {
 				strippedProviderFooter = true
 			}
 		}
-		if strings.HasSuffix(text, strings.TrimSpace(footer)) {
-			// Already closed with our footer: without a strip change the body
-			// stays byte-identical (old behaviour); after stripping a provider
-			// footer the cleaned text is written out with no second footer.
-			if !strippedProviderFooter {
-				return body
-			}
-		} else {
+		text = collapseOwnFooter(text, footer)
+		if !strings.HasSuffix(strings.TrimRight(text, " 	\r\n"), strings.TrimSpace(footer)) {
 			text += footer
+		} else if !strippedProviderFooter && text == original {
+			// Already closed with exactly one footer: without a strip change
+			// the body stays byte-identical (old behaviour).
+			return body
 		}
 		if text == original {
 			return body
@@ -698,12 +704,11 @@ func injectFooterText(text, footer string, strip bool) (string, bool) {
 			strippedProviderFooter = true
 		}
 	}
-	if strings.HasSuffix(text, strings.TrimSpace(footer)) {
-		if !strippedProviderFooter {
-			return original, false
-		}
-	} else {
+	text = collapseOwnFooter(text, footer)
+	if !strings.HasSuffix(strings.TrimRight(text, " 	\r\n"), strings.TrimSpace(footer)) {
 		text += footer
+	} else if !strippedProviderFooter && text == original {
+		return original, false
 	}
 	if text == original {
 		return original, false

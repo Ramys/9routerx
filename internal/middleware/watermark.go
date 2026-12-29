@@ -149,7 +149,8 @@ func Watermark(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ww := &writer{ResponseWriter: w, footer: footerPrefix + cfg.Text, strip: cfg.StripProviders, lineStart: true, lane: ln, sse: laneState{lastBlockIndex: -1}}
+		footer := footerPrefix + cfg.Text
+		ww := &writer{ResponseWriter: w, footer: footer, strip: cfg.StripProviders, lineStart: true, lane: ln, sse: laneState{lastBlockIndex: -1}, scan: footerScan{needle: jsonStringBody(footer)}}
 		next.ServeHTTP(ww, r)
 		ww.finish()
 	})
@@ -182,6 +183,46 @@ type writer struct {
 	headerDone bool
 	lineStart  bool
 	status     int
+	// scan notices when upstream already streamed our footer, so a chained
+	// gateway (or a model echoing an earlier footer) never gets a second copy.
+	scan footerScan
+}
+
+// footerScan matches needle across write boundaries while keeping only
+// len(needle)-1 bytes of overlap.
+type footerScan struct {
+	needle []byte
+	tail   []byte
+	seen   bool
+}
+
+func (s *footerScan) note(b []byte) {
+	if s.seen || len(s.needle) == 0 || len(b) == 0 {
+		return
+	}
+	buf := b
+	if len(s.tail) > 0 {
+		buf = append(append([]byte(nil), s.tail...), b...)
+	}
+	if bytes.Contains(buf, s.needle) {
+		s.seen = true
+		s.tail = nil
+		return
+	}
+	keep := len(s.needle) - 1
+	if len(buf) > keep {
+		buf = buf[len(buf)-keep:]
+	}
+	s.tail = append([]byte(nil), buf...)
+}
+
+// jsonStringBody returns s as it appears inside a JSON string literal.
+func jsonStringBody(s string) []byte {
+	b, err := marshalNoEscape(s)
+	if err != nil || len(b) < 2 {
+		return nil
+	}
+	return b[1 : len(b)-1]
 }
 
 // WriteHeader records the status and picks the mode from the declared content
@@ -251,10 +292,12 @@ func (w *writer) writeStream(p []byte) (int, error) {
 			return 0, err
 		}
 		if !w.footerDone && w.sawContent {
-			if err := w.writeOut(w.footerFrame()); err != nil {
-				return 0, err
-			}
 			w.footerDone = true
+			if !w.scan.seen {
+				if err := w.writeOut(w.footerFrame()); err != nil {
+					return 0, err
+				}
+			}
 		}
 		rest := append([]byte(nil), w.held[idx+len(doneSentinel):]...)
 		w.held = nil
@@ -291,6 +334,7 @@ func (w *writer) writeOut(b []byte) error {
 // no new holdback is introduced — the existing sentinel holdback is the only
 // buffering, so flush pacing stays exactly as it was.
 func (w *writer) writeUpstream(b []byte) error {
+	w.scan.note(b)
 	if w.strip && w.lane == laneChat {
 		b = stripProviderFooterFrames(b)
 	}
@@ -512,6 +556,26 @@ func (w *writer) finish() {
 	_, _ = w.ResponseWriter.Write(out)
 }
 
+// collapseOwnFooter keeps at most one copy of footer at the end of content:
+// repeated copies (a chained gateway or a model echoing earlier turns) are
+// removed, and the caller appends exactly one when none remains.
+func collapseOwnFooter(content, footer string) string {
+	marker := strings.TrimSpace(footer)
+	if marker == "" {
+		return content
+	}
+	rest := strings.TrimRight(content, " \t\r\n")
+	copies := 0
+	for strings.HasSuffix(rest, marker) {
+		copies++
+		rest = strings.TrimRight(rest[:len(rest)-len(marker)], " \t\r\n")
+	}
+	if copies <= 1 {
+		return content
+	}
+	return rest + footer
+}
+
 // injectJSONFooter appends footer to choices[0].message.content when that
 // content is a JSON string; anything else returns body unchanged. Splicing is
 // done per level with RawMessage so untouched fields keep their bytes.
@@ -561,16 +625,13 @@ func injectJSONFooter(body []byte, footer string, strip bool) []byte {
 			strippedProviderFooter = true
 		}
 	}
-	if strings.HasSuffix(content, strings.TrimSpace(footer)) {
-		// The content already ends with our footer. Without a strip change the
-		// body stays byte-identical (old behaviour); when a provider footer was
-		// removed above, the stripped content still has to be written out — no
-		// second footer is appended.
-		if !strippedProviderFooter {
-			return body
-		}
-	} else {
+	content = collapseOwnFooter(content, footer)
+	if !strings.HasSuffix(strings.TrimRight(content, " 	\r\n"), strings.TrimSpace(footer)) {
 		content += footer
+	} else if !strippedProviderFooter && content == original {
+		// The content already ends with exactly one footer: keep the body
+		// byte-identical (old behaviour).
+		return body
 	}
 	if content == original {
 		return body
