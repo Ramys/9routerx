@@ -154,7 +154,13 @@ func (h *ChatHandler) forwardRequest(
 		var ue *upstreamError
 		if errors.As(err, &ue) {
 			if !isModelScopedError(ue.StatusCode, extractErrorText(ue.Body), model, ue.Body) {
-				h.resilienceReport(ctx, provider, cfg, ue.StatusCode, apiKey)
+				if !h.resilienceReportProbe(ctx, provider, cfg, ue.StatusCode, probe, apiKey) {
+					probe.Release()
+				}
+			} else {
+				// The model layer owns this failure; the provider breaker learned
+				// nothing, so return the probe slot instead of stranding it.
+				probe.Release()
 			}
 			return fmt.Errorf("forward to upstream: %w", err)
 		}
@@ -163,12 +169,14 @@ func (h *ChatHandler) forwardRequest(
 		// The client going away is not an upstream failure: it must not charge
 		// the provider-wide breaker for every other account sharing it.
 		if !isClientCanceled(ctx, err) {
-			h.resilienceReport(ctx, provider, cfg, 0, apiKey)
-		} else if probe {
+			if !h.resilienceReportProbe(ctx, provider, cfg, 0, probe, apiKey) {
+				probe.Release()
+			}
+		} else {
 			// The client abandoned this probe before it produced an outcome.
 			// Return the probe slot instead of leaving the breaker to time it
 			// out and escalate the provider-wide cooldown.
-			h.Resilience.ReleaseProbe(providers.ResolveAlias(provider))
+			probe.Release()
 		}
 		return fmt.Errorf("forward to upstream: %w", err)
 	}
@@ -180,7 +188,9 @@ func (h *ChatHandler) forwardRequest(
 	// (see isModelScopedError): charging the provider-wide breaker for it would
 	// answer every other model with 503. The 2xx success is reported here.
 	if resp.StatusCode == http.StatusOK {
-		h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+		if !h.resilienceReportProbe(ctx, provider, cfg, resp.StatusCode, probe, apiKey) {
+			probe.Release()
+		}
 	}
 	release()
 
@@ -194,13 +204,18 @@ func (h *ChatHandler) forwardRequest(
 	if resp.StatusCode != http.StatusOK {
 		respBody, err := io.ReadAll(io.LimitReader(resp.Body, constants.UpstreamErrLimit))
 		if err != nil {
+			probe.Release()
 			return fmt.Errorf("read upstream error body: %w", err)
 		}
 		// One model's failure must not stop the provider's other models: a
 		// 5xx that names the requested model is charged to the per-model
 		// layer (the fallback locks it) and not to the provider breaker.
 		if !isModelScopedError(resp.StatusCode, extractErrorText(respBody), model, respBody) {
-			h.resilienceReport(ctx, provider, cfg, resp.StatusCode, apiKey)
+			if !h.resilienceReportProbe(ctx, provider, cfg, resp.StatusCode, probe, apiKey) {
+				probe.Release()
+			}
+		} else {
+			probe.Release()
 		}
 		return &upstreamError{StatusCode: resp.StatusCode, Body: respBody, Header: resp.Header}
 	}

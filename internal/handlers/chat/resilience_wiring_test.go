@@ -251,8 +251,65 @@ func TestClientCancelReleasesProbeSlot(t *testing.T) {
 	cancel()
 
 	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
-	if !ok || !probe {
+	if !ok || probe == nil {
 		t.Fatalf("released probe slot not reusable: ok=%v probe=%v state=%s", ok, probe, h.Resilience.BreakerStatus(provider).State)
+	}
+	release()
+}
+
+func TestReserveProbeReturnsSlotWhenSemaphoreRefused(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     50 * time.Millisecond,
+		HalfOpenRequests: 2,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 1, Timeout: 50 * time.Millisecond})
+	cfg := resilienceTestConfig()
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(60 * time.Millisecond)
+
+	firstRelease, firstProbe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || firstProbe == nil {
+		t.Fatalf("first probe admission: ok=%v probe=%v", ok, firstProbe)
+	}
+	// The second probe consumes a breaker slot but the account semaphore is
+	// full, so it must return the breaker slot before giving up.
+	if release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg); ok || release != nil || probe != nil {
+		t.Fatalf("second admission ok=%v probe=%v, want refusal", ok, probe)
+	}
+	firstRelease()
+
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe slot not reusable after semaphore refusal: ok=%v probe=%v", ok, probe)
+	}
+	release()
+}
+
+func TestNeutralReportReleasesProbeSlot(t *testing.T) {
+	h, provider := newResilienceTestHandler(t)
+	h.Resilience = resilience.NewController(resilience.BreakerOptions{
+		FailureThreshold: 1,
+		ResetTimeout:     50 * time.Millisecond,
+	}, resilience.SemaphoreOptions{MaxConcurrency: 4, Timeout: time.Second})
+	cfg := resilienceTestConfig()
+
+	h.resilienceReport(context.Background(), provider, cfg, http.StatusServiceUnavailable)
+	time.Sleep(60 * time.Millisecond)
+	release, probe, ok := h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe admission: ok=%v probe=%v", ok, probe)
+	}
+	if h.resilienceReportProbe(context.Background(), provider, cfg, http.StatusUnauthorized, probe) {
+		t.Fatal("a 401 must not report an outcome to the breaker")
+	}
+	probe.Release()
+	release()
+
+	release, probe, ok = h.resilienceAdmitProbe(t.Context(), provider, cfg)
+	if !ok || probe == nil {
+		t.Fatalf("probe slot not reusable after neutral answer: ok=%v probe=%v", ok, probe)
 	}
 	release()
 }
