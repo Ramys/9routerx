@@ -153,7 +153,7 @@ func TestTestConnection_OpenAICompatibleNodeRejectsBadKey(t *testing.T) {
 	}
 }
 
-func TestTestConnection_Quota429DisablesConnection(t *testing.T) {
+func TestTestConnection_Quota429KeepsConnectionActive(t *testing.T) {
 	repo, cleanup := setupProbeTestDB(t)
 	defer cleanup()
 
@@ -184,8 +184,8 @@ func TestTestConnection_Quota429DisablesConnection(t *testing.T) {
 	if err != nil || conn == nil {
 		t.Fatalf("read connection: %v", err)
 	}
-	if conn.IsActive != 0 {
-		t.Error("429 probe did not disable the connection")
+	if conn.IsActive != 1 {
+		t.Error("429 probe deactivated the connection")
 	}
 }
 

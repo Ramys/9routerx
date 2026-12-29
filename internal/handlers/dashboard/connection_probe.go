@@ -1107,10 +1107,4 @@ func (h *DashboardHandler) persistProbeResult(conn *models.ProviderConnection, r
 		return
 	}
 	_ = h.Repo.UpdateConnectionData(conn.ID, string(encoded))
-	// A 429 is a quota verdict on the credential, not a transient transport
-	// blip: disable the row so the selector stops spending requests on it.
-	// The operator re-enables it after the quota resets.
-	if !out.valid && out.status == http.StatusTooManyRequests {
-		_ = h.Repo.SetConnectionStatus(conn.ID, false)
-	}
 }
