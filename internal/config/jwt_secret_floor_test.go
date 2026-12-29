@@ -75,6 +75,38 @@ func TestLoadJWTSecret_PersistsGeneratedKey(t *testing.T) {
 	}
 }
 
+// An existing but weak or placeholder secret file must not become the signing
+// key, and must not be rewritten either.
+func TestLoadJWTSecret_RefusesWeakFile(t *testing.T) {
+	t.Setenv("JWT_SECRET", "")
+	for _, tt := range []struct {
+		name    string
+		content string
+	}{
+		{"short", "secret"},
+		{"placeholder", sampleJWTSecret},
+		{"below floor", strings.Repeat("a", minJWTSecretBytes-1)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "jwt-secret")
+			if err := os.WriteFile(path, []byte(tt.content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := loadJWTSecret(nil, dir); got != "" {
+				t.Fatalf("weak secret file yielded a key of %d bytes; want fail-closed", len(got))
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != tt.content {
+				t.Fatalf("secret file was rewritten: %q", data)
+			}
+		})
+	}
+}
+
 // An unreadable secret path must fail closed instead of signing with a key
 // that was never persisted.
 func TestLoadJWTSecret_RefusesUnreadablePath(t *testing.T) {

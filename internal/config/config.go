@@ -493,14 +493,28 @@ func loadJWTSecret(v *viper.Viper, dataDir string) string {
 	secretFile := filepath.Join(dataDir, "jwt-secret")
 	data, err := os.ReadFile(secretFile)
 	if err == nil {
-		if strings.TrimSpace(string(data)) != "" {
-			// Return the file verbatim: the key's identity is its exact bytes.
-			return string(data)
+		// Return the file verbatim: the key's identity is its exact bytes.
+		// Validate its contents first, though: an existing file is not
+		// trusted just because it is non-empty.
+		trimmed := strings.TrimSpace(string(data))
+		switch {
+		case trimmed == "":
+			// Fail closed: an existing but empty file is not a secret, and
+			// overwriting it could publish a key into a file whose permissions
+			// we do not control. Validate tells the operator how to recover.
+			log.Error("config", "JWT secret file exists but holds no secret; refusing to overwrite it", "file", secretFile)
+			return ""
+		case trimmed == sampleJWTSecret:
+			log.Error("config", "JWT secret file holds the .env.example placeholder; refusing to use it", "file", secretFile)
+			return ""
+		case len(trimmed) < minJWTSecretBytes:
+			log.Error("config", "JWT secret file is shorter than the 128-bit minimum; refusing to use it", "file", secretFile, "length", len(trimmed))
+			return ""
 		}
-		// Fail closed: an existing but empty file is not a secret, and
-		// overwriting it could publish a key into a file whose permissions we
-		// do not control. Validate tells the operator how to recover.
-		log.Error("config", "JWT secret file exists but holds no secret; refusing to overwrite it", "file", secretFile)
+		return string(data)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		log.Error("config", "read JWT secret failed; refusing to generate a new key", "file", secretFile, "error", err)
 		return ""
 	}
 
