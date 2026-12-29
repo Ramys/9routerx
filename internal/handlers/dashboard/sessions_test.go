@@ -74,6 +74,16 @@ func TestHandleSessionMemoriesDefaultsToEmpty(t *testing.T) {
 	}
 }
 
+func TestMemoryStoreSharedPerHandler(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
+	repo, cleanup := setupTestDB(t)
+	t.Cleanup(cleanup)
+	h := NewDashboardHandler(repo)
+	if h.memoryStore() != h.memoryStore() {
+		t.Fatal("memoryStore returned a new store per call; its mutex cannot serialize concurrent distills")
+	}
+}
+
 // The explicit distill call reads the stored session and the memories page
 // then shows its topics, never the session material.
 func TestHandleDistillSessions(t *testing.T) {

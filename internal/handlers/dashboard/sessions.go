@@ -18,11 +18,14 @@ func (h *DashboardHandler) sessionStore() *sessionvault.Store {
 	return sessionvault.New(h.Repo)
 }
 
-// memoryStore is the agent-memory file under the data dir. It is opened per
-// request, like every store the dashboard reads, so a distill run by another
-// request is seen at once.
+// memoryStore is the agent-memory file under the data dir. One store is kept
+// per handler so its mutex serializes concurrent distills; per-request stores
+// would each have their own lock and lose one of two simultaneous updates.
 func (h *DashboardHandler) memoryStore() *agentmemory.Store {
-	return agentmemory.Open(agentmemory.Path(config.ResolveDataDir()))
+	if h.memory == nil {
+		return agentmemory.Open(agentmemory.Path(config.ResolveDataDir()))
+	}
+	return h.memory
 }
 
 // HandleSessions serves GET /api/sessions: the stored web sessions as the
