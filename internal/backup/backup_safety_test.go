@@ -212,7 +212,49 @@ func TestCreateBackupFailurePreservesLastSuccess(t *testing.T) {
 	if st.LastStatus != "error" || st.LastError == "" {
 		t.Fatalf("status = %+v, want error with a message", st)
 	}
-	if _, statErr := os.Stat(target + ".tmp"); !os.IsNotExist(statErr) {
-		t.Fatalf("staging output left behind: %v", statErr)
+	if _, statErr := os.Stat(target); statErr != nil {
+		t.Fatalf("target path changed: %v", statErr)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".backup-staging-") {
+			t.Fatalf("staging output left behind: %s", e.Name())
+		}
+	}
+}
+
+func TestCleanStaleStaging(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * staleStagingAge)
+	mk := func(name string, age time.Time) string {
+		p := filepath.Join(dir, name)
+		if strings.HasSuffix(name, ".tmp") {
+			if err := os.WriteFile(p, []byte("x"), 0600); err != nil {
+				t.Fatalf("write %s: %v", name, err)
+			}
+		} else if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatalf("mkdir %s: %v", name, err)
+		}
+		if err := os.Chtimes(p, age, age); err != nil {
+			t.Fatalf("chtimes %s: %v", name, err)
+		}
+		return p
+	}
+	staleDir := mk(".backup-staging-old", old)
+	staleTmp := mk("backup-old.sqlite.tmp", old)
+	freshDir := mk(".backup-staging-new", time.Now())
+
+	cleanStaleStaging(dir)
+
+	for _, p := range []string{staleDir, staleTmp} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s not removed: %v", filepath.Base(p), err)
+		}
+	}
+	if _, err := os.Stat(freshDir); err != nil {
+		t.Fatalf("fresh staging removed: %v", err)
 	}
 }
