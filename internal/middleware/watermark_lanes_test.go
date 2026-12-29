@@ -338,6 +338,68 @@ func TestWatermarkResponsesStreamInjectsDeltaAndPatchesCarriers(t *testing.T) {
 	}
 }
 
+// jsonBodyForTest encodes s as it appears inside a JSON string literal.
+func jsonBodyForTest(t *testing.T, s string) string {
+	t.Helper()
+	b, err := marshalNoEscape(s)
+	if err != nil || len(b) < 2 {
+		t.Fatalf("marshal %q: %v", s, err)
+	}
+	return string(b[1 : len(b)-1])
+}
+
+// A Claude stream that already carries our footer must not get a second block.
+func TestWatermarkClaudeStreamSkipsDuplicateFooter(t *testing.T) {
+	defer resetSource()
+	footer := footerPrefix + "Node2Mint Rocks"
+	SetSource(freshSource(config{Enabled: true, Text: "Node2Mint Rocks"}))
+	payload, err := marshalNoEscape(map[string]any{
+		"type": "content_block_delta", "index": 0,
+		"delta": map[string]any{"type": "text_delta", "text": footer},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := "event: content_block_delta\ndata: " + string(payload) + "\n\n" +
+		"event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n" +
+		"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(stream))
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, laneRequest("/v1/messages", "{}"))
+	if got := strings.Count(rec.Body.String(), jsonBodyForTest(t, footer)); got != 1 {
+		t.Fatalf("footer copies = %d, want 1 (upstream only):\n%s", got, rec.Body.String())
+	}
+}
+
+// A Responses stream whose done event already carries our footer is not
+// extended a second time, and its carriers are left alone.
+func TestWatermarkResponsesStreamSkipsDuplicateFooter(t *testing.T) {
+	defer resetSource()
+	footer := footerPrefix + "Node2Mint Rocks"
+	SetSource(freshSource(config{Enabled: true, Text: "Node2Mint Rocks"}))
+	escaped := jsonBodyForTest(t, footer)
+	stream := strings.Replace(responsesTextStream,
+		`"text":"hello","logprobs":[]}`,
+		`"text":"`+escaped+`","logprobs":[]}`, 1)
+	if stream == responsesTextStream {
+		t.Fatal("responsesTextStream fixture changed; update the replacement")
+	}
+	h := Watermark(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte(stream))
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, laneRequest("/v1/responses", "{}"))
+	if got := strings.Count(rec.Body.String(), escaped); got != 1 {
+		t.Fatalf("footer copies = %d, want 1 (upstream only):\n%s", got, rec.Body.String())
+	}
+}
+
 // 9. Native streams carry sequence_number: the injected delta takes the done
 // frame's number and every later frame shifts up by one, staying increasing.
 func TestWatermarkResponsesStreamShiftsSequenceNumbers(t *testing.T) {
