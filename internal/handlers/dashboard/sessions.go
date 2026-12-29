@@ -44,7 +44,7 @@ func (h *DashboardHandler) HandleSessions(w http.ResponseWriter, r *http.Request
 // HandleSessionMemories serves GET /api/sessions/memories: the distilled
 // memories, read-only. It never distills: a GET has no side effects.
 func (h *DashboardHandler) HandleSessionMemories(w http.ResponseWriter, r *http.Request) {
-	memories, err := h.memoryStore().All()
+	memories, err := h.memoryStore().AllContext(r.Context())
 	if err != nil {
 		log.Error("sessions", "memory read failed", "error", err)
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "memories: read failed")
