@@ -24,6 +24,10 @@ func resolveFreeMilkEnabled(repo *db.Repo, envDefault bool) bool {
 	return envDefault
 }
 
+// freemilkSeedRead is a seam for the seed race test. Production leaves it a
+// no-op.
+var freemilkSeedRead = func() {}
+
 // seedFreeMilkEnabled copies the env value into settings only when the key has
 // never been stored. Settings are restored before this runs, so a dashboard
 // toggle (or a restored backup) is never overwritten on restart. The presence
@@ -33,6 +37,14 @@ func seedFreeMilkEnabled(repo *db.Repo, envDefault bool) {
 	if repo == nil {
 		return
 	}
+	// Fast path: an existing key needs no write at all, so a restart does not
+	// bump the settings generation and invalidate every settings cache.
+	if raw, err := repo.GetSettingsRaw(); err == nil {
+		if _, ok := raw["freemilkEnabled"]; ok {
+			return
+		}
+	}
+	freemilkSeedRead()
 	err := repo.MutateSettingsRaw(func(existing map[string]any) error {
 		if _, ok := existing["freemilkEnabled"]; ok {
 			return nil

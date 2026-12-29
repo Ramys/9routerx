@@ -136,16 +136,27 @@ func TestFreeMilkGate_SeedDoesNotOverwriteConcurrentWrite(t *testing.T) {
 		t.Fatalf("concurrent dashboard write: %v", err)
 	}
 
+	read := make(chan struct{})
+	release := make(chan struct{})
+	freemilkSeedRead = func() {
+		close(read)
+		<-release
+	}
+	t.Cleanup(func() { freemilkSeedRead = func() {} })
+
 	done := make(chan struct{})
 	go func() {
 		seedFreeMilkEnabled(repo, false)
 		close(done)
 	}()
 
-	time.Sleep(300 * time.Millisecond)
+	// Wait until the seed has read the pre-commit settings, then commit the
+	// concurrent write. No fixed sleep: the overlap is explicit.
+	<-read
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
 		t.Fatalf("commit dashboard write: %v", err)
 	}
+	close(release)
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
