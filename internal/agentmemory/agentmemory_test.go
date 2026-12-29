@@ -4,6 +4,7 @@ package agentmemory
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestStoreWaitStopsWhenContextCanceled(t *testing.T) {
 			go func() { done <- op(ctx) }()
 			select {
 			case err := <-done:
-				if err != context.Canceled {
+				if !errors.Is(err, context.Canceled) {
 					t.Fatalf("err = %v, want context.Canceled", err)
 				}
 			case <-time.After(2 * time.Second):
