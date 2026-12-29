@@ -43,15 +43,7 @@ var auditClock = func() time.Time { return time.Now().UTC() }
 // the error — but the entry is still written as completely as the caller
 // provided it.
 func (r *Repo) InsertAuditLog(ctx context.Context, entry AuditLogEntry) error {
-	if entry.Timestamp == "" {
-		entry.Timestamp = auditClock().Format(time.RFC3339Nano)
-	}
-	if _, err := r.db.ExecContext(ctx,
-		`INSERT INTO auditLog (timestamp, actor, action, target, beforeJSON, afterJSON, ip)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		entry.Timestamp, entry.Actor, entry.Action, entry.Target,
-		entry.BeforeJSON, entry.AfterJSON, entry.IP,
-	); err != nil {
+	if err := r.RecordAuditChainEntry(ctx, entry); err != nil {
 		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil

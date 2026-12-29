@@ -79,7 +79,7 @@ func (r *Repo) RecordAuditChainEntry(ctx context.Context, entry AuditLogEntry) e
 	// Read the previous hash.
 	var prevHash string
 	row := tx.QueryRowContext(ctx,
-		`SELECT entryHash FROM auditLog ORDER BY id DESC LIMIT 1`)
+		`SELECT entryHash FROM auditLog WHERE entryHash != '' ORDER BY id DESC LIMIT 1`)
 	if err := row.Scan(&prevHash); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("audit chain: read prev: %w", err)
 	}
