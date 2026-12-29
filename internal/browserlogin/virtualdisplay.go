@@ -250,14 +250,19 @@ func hasDisplayEnv() bool {
 // displayEnvWithVirtual returns the launch environment for a displayless
 // Linux host: the resolved environment plus the virtual display's DISPLAY.
 func displayEnvWithVirtual(base []string, display string) []string {
+	env := make([]string, 0, len(base)+1)
 	for _, entry := range base {
+		if !strings.HasPrefix(entry, "DISPLAY=") {
+			env = append(env, entry)
+			continue
+		}
 		// An empty DISPLAY= is not a usable display: hasDisplayEnv treats it as
-		// unset, so it must not suppress the virtual one here either.
-		if strings.HasPrefix(entry, "DISPLAY=") && strings.TrimPrefix(entry, "DISPLAY=") != "" {
+		// unset, so drop it and let the virtual one be exported below.
+		if entry != "DISPLAY=" {
 			return base
 		}
 	}
-	return append(append([]string{}, base...), "DISPLAY="+display)
+	return append(env, "DISPLAY="+display)
 }
 
 var _ = context.Background
