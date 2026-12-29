@@ -193,6 +193,20 @@ func TestOrderPoolCandidatesKeepsFirstAndMovesFailedLast(t *testing.T) {
 	}
 }
 
+func TestOrderPoolCandidatesRotatesFromFirst(t *testing.T) {
+	resetPoolURLFailures()
+	t.Cleanup(resetPoolURLFailures)
+	usable := []string{"http://a", "http://b", "http://c"}
+	markPoolURLFailed("pool-5", "http://b")
+	ordered := orderPoolCandidates("pool-5", "http://b", usable)
+	want := []string{"http://c", "http://a", "http://b"}
+	for i := range want {
+		if ordered[i] != want[i] {
+			t.Fatalf("ordered = %v, want %v", ordered, want)
+		}
+	}
+}
+
 // Round-robin over pools must fail over to the next pool when the chosen
 // pool's proxy refuses the connection; later requests keep working on the
 // healthy member because the dead URL is remembered.

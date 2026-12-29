@@ -103,16 +103,15 @@ func orderPoolCandidates(poolID, first string, usable []string) []string {
 		return nil
 	}
 	ordered := make([]string, 0, len(usable))
-	seen := make(map[string]bool, len(usable))
-	if first != "" && !seen[first] {
-		seen[first] = true
-		ordered = append(ordered, first)
-	}
-	for _, u := range usable {
-		if !seen[u] {
-			seen[u] = true
-			ordered = append(ordered, u)
+	start := 0
+	for i, u := range usable {
+		if u == first {
+			start = i
+			break
 		}
+	}
+	for i := 0; i < len(usable); i++ {
+		ordered = append(ordered, usable[(start+i)%len(usable)])
 	}
 	fresh := make([]string, 0, len(ordered))
 	stale := make([]string, 0)
