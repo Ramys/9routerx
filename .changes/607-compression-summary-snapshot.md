@@ -1,0 +1,1 @@
+- Fix the cached compression analytics summary being mutated by request handlers through a shared pointer.
