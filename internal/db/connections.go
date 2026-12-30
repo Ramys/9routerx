@@ -45,6 +45,35 @@ func scanConnection(scan func(dest ...any) error, conn *models.ProviderConnectio
 	return scan(fields...)
 }
 
+// createProviderConnectionTx inserts one connection and seals its payload in
+// the same transaction, so a row never commits with a plaintext credential or
+// exists at all if sealing fails.
+func (r *Repo) createProviderConnectionTx(id, query string, args []any, dataJSON string) error {
+	ctx := context.Background()
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("create provider connection: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("create provider connection: %w", err)
+	}
+	sealed, err := r.sealConnectionDataOn(tx, id, dataJSON)
+	if err != nil {
+		return err
+	}
+	if sealed != dataJSON {
+		if _, err := tx.ExecContext(ctx, `UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
+			return fmt.Errorf("create provider connection: redact data: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("create provider connection: commit: %w", err)
+	}
+	return nil
+}
+
 // CreateProviderConnection inserts a new provider connection carrying just an
 // API key, the shape OAuth imports and CLI provisioning use.
 func (r *Repo) CreateProviderConnection(id, provider, authType, name string, apiKey string) error {
@@ -53,24 +82,11 @@ func (r *Repo) CreateProviderConnection(id, provider, authType, name string, api
 		return fmt.Errorf("marshal provider connection data: %w", err)
 	}
 	now := nowUTC()
-	if _, err = r.db.ExecContext(context.Background(),
+	return r.createProviderConnectionTx(id,
 		`INSERT INTO providerConnections (id, provider, authType, name, isActive, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
-		id, provider, authType, name, string(data), now, now,
-	); err != nil {
-		return fmt.Errorf("create provider connection: %w", err)
-	}
-	// Seal after the insert: the sealed columns are written with one UPDATE per
-	// slot, which needs the row to exist.
-	sealed, err := r.sealOnWrite(id, string(data))
-	if err != nil {
-		return err
-	}
-	if sealed != string(data) {
-		if _, err = r.db.ExecContext(context.Background(), `UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
-			return fmt.Errorf("create provider connection: redact data: %w", err)
-		}
-	}
-	return nil
+		[]any{id, provider, authType, name, string(data), now, now},
+		string(data),
+	)
 }
 
 // CreateProviderConnectionFull inserts a provider connection with an explicit
@@ -89,26 +105,11 @@ func (r *Repo) CreateProviderConnectionFull(id, provider, authType, name string,
 		priorityVal = next
 	}
 	now := nowUTC()
-	_, err := r.db.ExecContext(context.Background(),
+	return r.createProviderConnectionTx(id,
 		`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-		id, provider, authType, name, priorityVal, dataJSON, now, now,
+		[]any{id, provider, authType, name, priorityVal, dataJSON, now, now},
+		dataJSON,
 	)
-	if err != nil {
-		return fmt.Errorf("create provider connection: %w", err)
-	}
-	// Seal after the insert so the credentials land in their own columns and
-	// the stored payload keeps only what the model resolver must read.
-	sealed, err := r.sealOnWrite(id, dataJSON)
-	if err != nil {
-		return err
-	}
-	if sealed == dataJSON {
-		return nil
-	}
-	if _, err = r.db.ExecContext(context.Background(), `UPDATE providerConnections SET data = ? WHERE id = ?`, sealed, id); err != nil {
-		return fmt.Errorf("create provider connection: redact data: %w", err)
-	}
-	return nil
 }
 
 // ResolveDefaultPriority returns the next sequential priority for a provider

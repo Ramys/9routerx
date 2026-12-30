@@ -142,3 +142,49 @@ func TestUpsertProviderConnectionFullKeepsStoredRefreshTokenWithVault(t *testing
 		t.Fatalf("new access token not stored: %s", conn.Data)
 	}
 }
+
+// A create used to INSERT and then seal in separate statements: when sealing
+// failed, the plaintext row stayed committed. The insert and the seal must be
+// one transaction, so a seal failure leaves no row at all.
+func TestCreateProviderConnectionRollsBackWhenSealingFails(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+	v, err := vault.New([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo.SetVault(v)
+
+	if _, err := database.Exec(`CREATE TRIGGER fail_seal BEFORE UPDATE OF secretWrappedDEK ON providerConnections
+		BEGIN SELECT RAISE(ABORT, 'seal blocked'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	cases := []struct {
+		name   string
+		id     string
+		create func() error
+	}{
+		{"full", "conn-fail-full", func() error {
+			return repo.CreateProviderConnectionFull("conn-fail-full", "p", "apikey", "name", nil, `{"apiKey":"secret"}`)
+		}},
+		{"api-key", "conn-fail-key", func() error {
+			return repo.CreateProviderConnection("conn-fail-key", "p", "apikey", "name", "secret")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.create(); err == nil {
+				t.Fatal("expected sealing failure")
+			}
+			var count int
+			if err := database.QueryRow(`SELECT COUNT(*) FROM providerConnections WHERE id = ?`, tc.id).Scan(&count); err != nil {
+				t.Fatalf("count rows: %v", err)
+			}
+			if count != 0 {
+				t.Fatalf("row committed despite seal failure: %d", count)
+			}
+		})
+	}
+}
