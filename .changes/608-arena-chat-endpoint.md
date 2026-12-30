@@ -1,0 +1,1 @@
+- Fix the arena chat endpoint appending `/v1/chat/completions` to provider registry URLs that already end in `/chat/completions`.
