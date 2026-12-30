@@ -1,6 +1,6 @@
 ### Fixed
 
-- Renaming a provider node now rejects a new id that already has an entry in `providerStrategies` or `providerOverrides` with `ErrProviderNodeRenameConflict`, instead of deleting the old entry and silently discarding the mapping.
+- Renaming a provider node now rejects a new id that already has an entry in `providerStrategies` or `providerOverrides` with `ErrProviderNodeRenameConflict`, instead of deleting the old entry and silently discarding the mapping. The dashboard maps this error to HTTP 409 `PROVIDER_NODE_SETTINGS_CONFLICT`.
 
 ### Verification
 
