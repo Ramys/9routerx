@@ -204,7 +204,7 @@ func (r *Repo) SetApiKeyPlanBulk(keyIDs []string, planID string) (int, error) {
 	applied := 0
 	if planID != "" {
 		var exists int
-		err := tx.QueryRow(`SELECT 1 FROM `+planTable+` WHERE id = ?`, planID).Scan(&exists)
+		err := tx.QueryRowContext(context.Background(), `SELECT 1 FROM `+planTable+` WHERE id = ?`, planID).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, fmt.Errorf("plans: bulk apply: plan %q not found", planID)
 		}

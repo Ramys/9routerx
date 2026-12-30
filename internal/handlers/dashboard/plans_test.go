@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/yanstd888/9routerx/internal/db"
 	"github.com/yanstd888/9routerx/internal/keikey"
 	"github.com/yanstd888/9routerx/internal/models"
 )
@@ -235,6 +236,9 @@ func TestApplyPlanToKeysInvalidatesAuthCache(t *testing.T) {
 	}
 	router := setupTestRouter(repo)
 	id, _ := createTestKey(t, router, "Bulk Planned Key")
+	if err := repo.CreatePlan(db.Plan{ID: "plan-after", TenantID: "default", Name: "After", Period: db.PlanPeriodMonthly}); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
 
 	const lookup = "bulk-plan-test-lookup"
 	oldPlan := "plan-before"
