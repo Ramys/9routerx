@@ -1,0 +1,1 @@
+- Fix `DELETE /api/audit?before=` (blank cutoff) clearing the entire audit trail instead of returning 400.
