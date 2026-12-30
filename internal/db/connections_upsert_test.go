@@ -188,3 +188,43 @@ func TestCreateProviderConnectionRollsBackWhenSealingFails(t *testing.T) {
 		})
 	}
 }
+
+// A bundle replace cleared sealed slots and then updated the payload in
+// separate statements: when the update failed, the cleared slots stayed and
+// the credential was gone. The replace must be one transaction.
+func TestReplaceProviderConnectionPayloadFromBundleRollsBackClearedSlots(t *testing.T) {
+	database, cleanup := setupTestDB(t)
+	defer cleanup()
+	repo := NewRepo(database)
+	v, err := vault.New([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("build vault: %v", err)
+	}
+	repo.SetVault(v)
+
+	const id = "conn-bundle"
+	if err := repo.CreateProviderConnection(id, "p", "apikey", "name", "secret"); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+	wrapped, ciphertext, ok, err := repo.GetConnectionSealed(id, SlotSecret)
+	if err != nil || !ok {
+		t.Fatalf("read sealed seed: ok=%v err=%v", ok, err)
+	}
+
+	if _, err := database.Exec(`CREATE TRIGGER fail_data_update BEFORE UPDATE OF data ON providerConnections
+		BEGIN SELECT RAISE(ABORT, 'data update blocked'); END`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	if err := repo.ReplaceProviderConnectionPayloadFromBundle(id, "p", "apikey", "renamed", `{"baseUrl":"https://example.com"}`); err == nil {
+		t.Fatal("expected update failure")
+	}
+
+	afterWrapped, afterCiphertext, afterOK, err := repo.GetConnectionSealed(id, SlotSecret)
+	if err != nil {
+		t.Fatalf("read sealed after failure: %v", err)
+	}
+	if !afterOK || afterWrapped != wrapped || afterCiphertext != ciphertext {
+		t.Fatalf("sealed slot cleared by failed replace: ok=%v wrapped_equal=%v ciphertext_equal=%v",
+			afterOK, afterWrapped == wrapped, afterCiphertext == ciphertext)
+	}
+}

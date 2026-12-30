@@ -453,7 +453,14 @@ func (r *Repo) ReplaceProviderConnectionPayload(id, name, dataJSON string) error
 // the credential field the executor reads, so keeping the old one would pair
 // the new payload with the wrong secret.
 func (r *Repo) ReplaceProviderConnectionPayloadFromBundle(id, provider, authType, name, dataJSON string) error {
-	sealed, err := r.sealOnWrite(id, dataJSON)
+	ctx := context.Background()
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("replace provider connection %s: %w", id, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	sealed, err := r.sealConnectionDataOn(tx, id, dataJSON)
 	if err != nil {
 		return err
 	}
@@ -466,13 +473,13 @@ func (r *Repo) ReplaceProviderConnectionPayloadFromBundle(id, provider, authType
 			if payloadNamesSlot(fields, slot) {
 				continue
 			}
-			if err := r.SetConnectionSealed(id, slot, "", ""); err != nil {
+			if err := r.SetConnectionSealedTx(tx, id, slot, "", ""); err != nil {
 				return err
 			}
 		}
 	}
 	now := nowUTC()
-	res, err := r.db.ExecContext(context.Background(),
+	res, err := tx.ExecContext(ctx,
 		`UPDATE providerConnections SET provider = ?, authType = ?, name = ?, data = ?, updatedAt = ? WHERE id = ?`,
 		provider, authType, name, sealed, now, id,
 	)
@@ -481,6 +488,9 @@ func (r *Repo) ReplaceProviderConnectionPayloadFromBundle(id, provider, authType
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("replace provider connection %s: no such connection", id)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("replace provider connection %s: commit: %w", id, err)
 	}
 	return nil
 }
