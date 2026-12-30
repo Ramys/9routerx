@@ -1019,7 +1019,7 @@ func (r *Repo) GetProviderHourlyErrorRates(ctx context.Context, since string) ([
 			COALESCE(strftime('%Y-%m-%d %H:00:00', timestamp), '') AS hr,
 			COALESCE(provider, 'unknown') AS prov,
 			COUNT(1) AS tot,
-			SUM(CASE WHEN status = 'error' OR status != 'success' THEN 1 ELSE 0 END) AS errs
+			SUM(CASE WHEN status NOT IN ('ok', 'success') THEN 1 ELSE 0 END) AS errs
 		FROM (
 			SELECT timestamp, provider, status FROM usageHistory WHERE timestamp >= ?
 			UNION ALL
