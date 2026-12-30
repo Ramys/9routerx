@@ -368,14 +368,20 @@ func (t *Tracker) FlushHealth() {
 	}
 	now := t.now().UTC()
 	t.mu.Lock()
-	defer t.mu.Unlock()
+	snapshot := make(map[string][]Outcome, len(t.health))
 	for provider, ring := range t.health {
 		pruned := pruneOutcomes(ring, now)
 		t.health[provider] = pruned
 		if len(pruned) == 0 {
 			continue
 		}
-		if err := t.store.SaveFreeProviderHealth(provider, pruned, now); err != nil {
+		snapshot[provider] = pruned
+	}
+	t.mu.Unlock()
+	// Persist outside the lock: the store write can be slow, and holding the
+	// tracker mutex would stall every request-path read meanwhile.
+	for provider, ring := range snapshot {
+		if err := t.store.SaveFreeProviderHealth(provider, ring, now); err != nil {
 			log.Printf("[freeresilience] flush health %s failed: %v", provider, err)
 		}
 	}
