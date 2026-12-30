@@ -52,9 +52,18 @@ func TestBucketAdvance(t *testing.T) {
 	if got := Share("roll"); got != 700 {
 		t.Errorf("share after re-add = %v, want 700", got)
 	}
-	now = now.Add(bucketCount * bucketSpan)
-	if got := Share("roll"); got != 0 {
-		t.Errorf("share after a full window = %v, want 0", got)
+	for _, step := range []struct {
+		advance time.Duration
+		want    float64
+	}{
+		{10 * bucketSpan, 700}, // minute 55: both buckets still inside the 60-minute window
+		{bucketSpan, 200},      // minute 60: the first bucket has aged out
+		{bucketSpan, 0},        // minute 65: the second bucket has aged out
+	} {
+		now = now.Add(step.advance)
+		if got := Share("roll"); got != step.want {
+			t.Errorf("share at %v = %v, want %v", now.Sub(base), got, step.want)
+		}
 	}
 	Add("roll", 200)
 	if got := Share("roll"); got != 200 {
