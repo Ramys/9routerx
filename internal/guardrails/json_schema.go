@@ -97,11 +97,47 @@ func ValidateJSONSchema(schemaJSON string) error {
 	return err
 }
 
-// parseSchemaNode decodes the schema JSON a custom pattern carries.
+// parseSchemaNode decodes the schema JSON a custom pattern carries and checks
+// that every node declares a supported type, so an invalid document cannot
+// become a silently skipped detector at runtime.
 func parseSchemaNode(schemaJSON string) (*jsonSchemaNode, error) {
-	var node jsonSchemaNode
+	var node *jsonSchemaNode
 	if err := json.Unmarshal([]byte(schemaJSON), &node); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("json_schema: invalid schema: %w", err)
 	}
-	return &node, nil
+	if node == nil {
+		return nil, fmt.Errorf("json_schema: invalid schema: schema must be a JSON object")
+	}
+	if err := node.validate(""); err != nil {
+		return nil, fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	return node, nil
+}
+
+// validate checks that the node and all nested nodes declare a type this
+// validator enforces. Unknown or missing types would otherwise match every
+// value because schemaValidate's switch has no matching case.
+func (n *jsonSchemaNode) validate(path string) error {
+	label := pathLabel(path)
+	switch n.Type {
+	case "object", "array", "string", "number", "boolean", "null":
+	case "":
+		return fmt.Errorf("%s: missing type", label)
+	default:
+		return fmt.Errorf("%s: unsupported type %q", label, n.Type)
+	}
+	if n.Items != nil {
+		if err := n.Items.validate(label + "[]"); err != nil {
+			return err
+		}
+	}
+	for name, child := range n.Properties {
+		if child == nil {
+			return fmt.Errorf("%s.properties.%s: schema must be a JSON object", label, name)
+		}
+		if err := child.validate(label + "." + name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
