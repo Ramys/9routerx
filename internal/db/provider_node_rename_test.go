@@ -3,8 +3,8 @@ package db
 
 import (
 	json "encoding/json/v2"
+	"errors"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -25,8 +25,8 @@ func TestRenameProviderNodeRejectsSettingsCollision(t *testing.T) {
 	if err == nil {
 		t.Fatal("RenameProviderNode(old, new) succeeded despite settings collision")
 	}
-	if !strings.Contains(err.Error(), "conflicts with existing settings") {
-		t.Fatalf("RenameProviderNode(old, new) error = %v, want conflict", err)
+	if !errors.Is(err, ErrProviderNodeRenameConflict) {
+		t.Fatalf("RenameProviderNode(old, new) error = %v, want ErrProviderNodeRenameConflict", err)
 	}
 
 	var got string
