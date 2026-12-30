@@ -1,0 +1,1 @@
+- Fix the tool-loop watchdog session map growing past its 2048-entry cap when every session is still fresh.
