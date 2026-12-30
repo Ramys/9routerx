@@ -39,6 +39,7 @@ func TestValidateJSONSchemaRejectsUnknownAndMissingTypes(t *testing.T) {
 		`{}`,
 		`{"type":"object","properties":{"a":{"type":"strng"}}}`,
 		`{"type":"array","items":{"type":"strng"}}`,
+		`{"type":"array","items":null}`,
 		`{"type":"object","properties":{"a":null}}`,
 	} {
 		if err := ValidateJSONSchema(schema); err == nil {

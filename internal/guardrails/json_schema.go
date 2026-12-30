@@ -92,52 +92,82 @@ func pathLabel(path string) string {
 // ValidateJSONSchema checks a schema carried by a json_schema custom pattern.
 // The dashboard uses it before saving a policy so an invalid document cannot
 // become a silently skipped detector at runtime.
+//
+// This is the strict gate for new writes only. Runtime parsing stays lenient so
+// a stored schema with an unsupported node still enforces its valid siblings
+// instead of being dropped as a whole.
 func ValidateJSONSchema(schemaJSON string) error {
-	_, err := parseSchemaNode(schemaJSON)
-	return err
+	var raw any
+	if err := json.Unmarshal([]byte(schemaJSON), &raw); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	if raw == nil {
+		return fmt.Errorf("json_schema: invalid schema: schema must be a JSON object")
+	}
+	if err := validateRawSchema(raw, "$"); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	if _, err := parseSchemaNode(schemaJSON); err != nil {
+		return fmt.Errorf("json_schema: invalid schema: %w", err)
+	}
+	return nil
 }
 
-// parseSchemaNode decodes the schema JSON a custom pattern carries and checks
-// that every node declares a supported type, so an invalid document cannot
-// become a silently skipped detector at runtime.
-func parseSchemaNode(schemaJSON string) (*jsonSchemaNode, error) {
-	var node *jsonSchemaNode
-	if err := json.Unmarshal([]byte(schemaJSON), &node); err != nil {
-		return nil, fmt.Errorf("json_schema: invalid schema: %w", err)
+// validateRawSchema checks the raw JSON tree so an explicit null can be told
+// apart from an omitted field, and every declared node has a supported type.
+func validateRawSchema(value any, path string) error {
+	obj, ok := value.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%s: schema must be a JSON object", path)
 	}
-	if node == nil {
-		return nil, fmt.Errorf("json_schema: invalid schema: schema must be a JSON object")
+	typeValue, ok := obj["type"]
+	if !ok {
+		return fmt.Errorf("%s: missing type", path)
 	}
-	if err := node.validate(""); err != nil {
-		return nil, fmt.Errorf("json_schema: invalid schema: %w", err)
+	schemaType, ok := typeValue.(string)
+	if !ok {
+		return fmt.Errorf("%s: type must be a string", path)
 	}
-	return node, nil
-}
-
-// validate checks that the node and all nested nodes declare a type this
-// validator enforces. Unknown or missing types would otherwise match every
-// value because schemaValidate's switch has no matching case.
-func (n *jsonSchemaNode) validate(path string) error {
-	label := pathLabel(path)
-	switch n.Type {
+	switch schemaType {
 	case "object", "array", "string", "number", "boolean", "null":
-	case "":
-		return fmt.Errorf("%s: missing type", label)
 	default:
-		return fmt.Errorf("%s: unsupported type %q", label, n.Type)
+		return fmt.Errorf("%s: unsupported type %q", path, schemaType)
 	}
-	if n.Items != nil {
-		if err := n.Items.validate(label + "[]"); err != nil {
+	if properties, ok := obj["properties"]; ok {
+		props, ok := properties.(map[string]any)
+		if !ok {
+			return fmt.Errorf("%s.properties: must be an object", path)
+		}
+		for name, child := range props {
+			if err := validateRawSchema(child, path+"."+name); err != nil {
+				return err
+			}
+		}
+	}
+	if items, ok := obj["items"]; ok {
+		if err := validateRawSchema(items, path+"[]"); err != nil {
 			return err
 		}
 	}
-	for name, child := range n.Properties {
-		if child == nil {
-			return fmt.Errorf("%s.properties.%s: schema must be a JSON object", label, name)
+	if required, ok := obj["required"]; ok {
+		list, ok := required.([]any)
+		if !ok {
+			return fmt.Errorf("%s.required: must be an array", path)
 		}
-		if err := child.validate(label + "." + name); err != nil {
-			return err
+		for _, item := range list {
+			if _, ok := item.(string); !ok {
+				return fmt.Errorf("%s.required: entries must be strings", path)
+			}
 		}
 	}
 	return nil
+}
+
+// parseSchemaNode decodes the schema JSON a custom pattern carries.
+func parseSchemaNode(schemaJSON string) (*jsonSchemaNode, error) {
+	var node jsonSchemaNode
+	if err := json.Unmarshal([]byte(schemaJSON), &node); err != nil {
+		return nil, err
+	}
+	return &node, nil
 }
