@@ -1795,6 +1795,12 @@ func buildSystemoneURL(override, cfgURL, cfgPath string) string {
 		return base + "/systemone"
 	}
 	path := strings.TrimRight(cfgPath, "/")
+	if path == "" {
+		return base
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
 	if strings.HasSuffix(base, path) {
 		return base
 	}
