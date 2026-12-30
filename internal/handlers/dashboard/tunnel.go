@@ -463,7 +463,7 @@ func (h *DashboardHandler) HandleTailscaleInstall(w http.ResponseWriter, r *http
 	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 	flusher, _ := w.(http.Flusher)
 	send := func(line string) {
-		_, _ = io.WriteString(w, line)
+		_, _ = io.WriteString(w, line+"\n")
 		if flusher != nil {
 			flusher.Flush()
 		}
@@ -488,7 +488,9 @@ func jsonEscape(s string) string {
 	if err != nil {
 		return "install output could not be encoded"
 	}
-	return string(b)
+	// json.Marshal wraps the result in quotes; callers interpolate this inside
+	// an already-quoted JSON string, so strip the outer quotes.
+	return string(b[1 : len(b)-1])
 }
 
 // tailscaleInstallFn is the seam the install route runs through. The default

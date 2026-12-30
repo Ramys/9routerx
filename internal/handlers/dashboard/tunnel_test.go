@@ -381,3 +381,54 @@ func TestTailscaleInstallRoute_PinsContract(t *testing.T) {
 		t.Fatalf("tailscale-install returned %d, want a contract-fulfilling status", rec.Code)
 	}
 }
+
+func TestTailscaleInstallEmitsNewlineDelimitedJSON(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	if err := repo.UpdateSettingsRaw(map[string]any{
+		"requireLogin":  true,
+		"requireApiKey": true,
+	}); err != nil {
+		t.Fatalf("UpdateSettingsRaw: %v", err)
+	}
+	origInstall := tailscaleInstallFn
+	tailscaleInstallFn = func(ctx context.Context, plan tailscaleInstallPlan) ([]byte, error) {
+		return []byte("installed \"ok\"\nnext"), nil
+	}
+	t.Cleanup(func() {
+		tailscaleInstallFn = origInstall
+	})
+
+	h := NewDashboardHandler(repo)
+	req := httptest.NewRequest(http.MethodPost, "/api/tunnel/tailscale-install", nil)
+	rec := httptest.NewRecorder()
+	h.HandleTailscaleInstall(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.HasSuffix(body, "\n") {
+		t.Fatalf("NDJSON stream does not end with a newline: %q", body)
+	}
+	lines := strings.Split(strings.TrimSuffix(body, "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("got %d lines, want 3: %q", len(lines), body)
+	}
+	wantSteps := []string{"start", "done", "ready"}
+	for i, line := range lines {
+		var rec struct {
+			Step   string `json:"step"`
+			Output string `json:"output"`
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("line %d is not valid JSON: %v (%q)", i, err, line)
+		}
+		if rec.Step != wantSteps[i] {
+			t.Errorf("line %d step = %q, want %q", i, rec.Step, wantSteps[i])
+		}
+		if i == 1 && rec.Output != "installed \"ok\"\nnext" {
+			t.Errorf("done output = %q, want original command output", rec.Output)
+		}
+	}
+}
