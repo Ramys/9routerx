@@ -34,7 +34,7 @@ func multimodalPath(cfg *providers.ProviderConfig, path string) string {
 	case path == "/audio/transcriptions" && cfg.STTURL != "":
 		return cfg.STTURL
 	case strings.HasPrefix(path, "/videos") && cfg.VideoURL != "":
-		return cfg.VideoURL
+		return strings.TrimRight(cfg.VideoURL, "/") + strings.TrimPrefix(path, "/videos")
 	}
 	if strings.Contains(cfg.BaseURL, "/chat/completions") {
 		return strings.Replace(cfg.BaseURL, "/chat/completions", path, 1)
