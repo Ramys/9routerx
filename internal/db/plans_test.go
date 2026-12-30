@@ -243,3 +243,51 @@ func TestSetApiKeyPlanBulkRollback(t *testing.T) {
 		t.Errorf("b2.PlanID = %v, want empty (the failed batch rolled back)", key2.PlanID)
 	}
 }
+
+// TestSetApiKeyPlanBulkRejectsUnknownPlan pins the plan lookup: a bulk apply
+// may not store a plan id that does not exist, and must not touch any key.
+func TestSetApiKeyPlanBulkRejectsUnknownPlan(t *testing.T) {
+	repo := openEphemeralSchemaDB(t)
+	for _, id := range []string{"u1", "u2"} {
+		if err := repo.CreateApiKey(id, "sk-bulk-"+id, "Bulk", "m1"); err != nil {
+			t.Fatalf("CreateApiKey %s: %v", id, err)
+		}
+	}
+	if err := repo.CreatePlan(Plan{ID: "bulk-real", TenantID: "default", Name: "Bulk Real", Period: PlanPeriodMonthly}); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
+
+	applied, err := repo.SetApiKeyPlanBulk([]string{"u1", "u2"}, "bulk-missing")
+	if err == nil {
+		t.Fatal("bulk apply with an unknown plan must fail")
+	}
+	if applied != 0 {
+		t.Errorf("applied = %d, want 0", applied)
+	}
+	for _, id := range []string{"u1", "u2"} {
+		key, err := repo.GetApiKeyByID(id)
+		if err != nil {
+			t.Fatalf("GetApiKeyByID %s: %v", id, err)
+		}
+		if key.PlanID != nil && *key.PlanID != "" {
+			t.Errorf("%s.PlanID = %q, want unchanged", id, *key.PlanID)
+		}
+	}
+
+	applied, err = repo.SetApiKeyPlanBulk([]string{"u1", "u2"}, "bulk-real")
+	if err != nil {
+		t.Fatalf("bulk apply real plan: %v", err)
+	}
+	if applied != 2 {
+		t.Errorf("applied = %d, want 2", applied)
+	}
+	for _, id := range []string{"u1", "u2"} {
+		key, err := repo.GetApiKeyByID(id)
+		if err != nil {
+			t.Fatalf("GetApiKeyByID %s: %v", id, err)
+		}
+		if key.PlanID == nil || *key.PlanID != "bulk-real" {
+			t.Errorf("%s.PlanID = %v, want bulk-real", id, key.PlanID)
+		}
+	}
+}
