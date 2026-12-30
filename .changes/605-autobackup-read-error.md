@@ -1,0 +1,1 @@
+- Fix PATCH `/api/settings/auto-backup` overwriting the stored configuration with defaults after a failed read.
