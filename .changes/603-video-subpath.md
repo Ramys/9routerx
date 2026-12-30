@@ -1,0 +1,1 @@
+- Fix video generation, edit and extension requests losing their subpath when a provider sets `VideoURL`.
