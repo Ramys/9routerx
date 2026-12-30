@@ -302,3 +302,24 @@ func TestCompressionAnalyticsSummaryCachedParityAndAdvance(t *testing.T) {
 			second.TotalRequests, second.TotalTokensSaved, fresh.TotalRequests+1, fresh.TotalTokensSaved+100)
 	}
 }
+
+func TestCompressionAnalyticsSummaryCachedReturnsSnapshot(t *testing.T) {
+	repo, cleanup := setupAnalyticsTestDB(t)
+	defer cleanup()
+	resetCompressionSummaries()
+	t.Cleanup(resetCompressionSummaries)
+
+	win := analyticsrange.Resolve("30d", time.Now().UTC())
+	first, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	if err != nil {
+		t.Fatalf("first cached read: %v", err)
+	}
+	first.Period = "poisoned"
+	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	if err != nil {
+		t.Fatalf("second cached read: %v", err)
+	}
+	if second.Period == "poisoned" {
+		t.Fatal("caller mutation leaked into the cached summary")
+	}
+}

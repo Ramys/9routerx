@@ -102,7 +102,7 @@ func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win ana
 		}
 		entry = &compressionSummaryEntry{summary: summary, sig: sig, fetchedAt: time.Now()}
 		compressionSummaries.entries[cutoff] = entry
-		return summary, nil
+		return snapshotCompressionSummary(summary), nil
 	}
 
 	sig, err := r.compressionSignature()
@@ -117,8 +117,19 @@ func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win ana
 		}
 		entry = &compressionSummaryEntry{summary: summary, sig: sig, fetchedAt: time.Now()}
 		compressionSummaries.entries[cutoff] = entry
-		return summary, nil
+		return snapshotCompressionSummary(summary), nil
 	}
 	entry.fetchedAt = time.Now()
-	return entry.summary, nil
+	return snapshotCompressionSummary(entry.summary), nil
+}
+
+// snapshotCompressionSummary hands each caller its own struct so request
+// metadata (Period) cannot race with or leak into the cached entry. Nested
+// breakdowns stay shared and must be treated as read-only by callers.
+func snapshotCompressionSummary(summary *CompressionAnalyticsSummary) *CompressionAnalyticsSummary {
+	if summary == nil {
+		return nil
+	}
+	out := *summary
+	return &out
 }
