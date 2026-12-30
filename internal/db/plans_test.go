@@ -205,7 +205,7 @@ func TestSetApiKeyPlanBulkRollback(t *testing.T) {
 		t.Fatalf("CreatePlan: %v", err)
 	}
 
-	applied, err := repo.SetApiKeyPlanBulk([]string{"b1", "b2", "b3"}, "bulk-team")
+	applied, err := repo.SetApiKeyPlanBulk(t.Context(), []string{"b1", "b2", "b3"}, "bulk-team")
 	if err != nil {
 		t.Fatalf("bulk apply: %v", err)
 	}
@@ -226,7 +226,7 @@ func TestSetApiKeyPlanBulkRollback(t *testing.T) {
 	if err := repo.SetApiKeyPlan("b2", ""); err != nil {
 		t.Fatalf("reset b2 plan: %v", err)
 	}
-	if _, err := repo.SetApiKeyPlanBulk([]string{"b1", "absent-key", "b3"}, "bulk-team"); err == nil {
+	if _, err := repo.SetApiKeyPlanBulk(t.Context(), []string{"b1", "absent-key", "b3"}, "bulk-team"); err == nil {
 		t.Fatal("bulk apply with an absent key must fail")
 	}
 	for _, id := range []string{"b1", "b3"} {
@@ -257,7 +257,7 @@ func TestSetApiKeyPlanBulkRejectsUnknownPlan(t *testing.T) {
 		t.Fatalf("CreatePlan: %v", err)
 	}
 
-	applied, err := repo.SetApiKeyPlanBulk([]string{"u1", "u2"}, "bulk-missing")
+	applied, err := repo.SetApiKeyPlanBulk(t.Context(), []string{"u1", "u2"}, "bulk-missing")
 	if err == nil {
 		t.Fatal("bulk apply with an unknown plan must fail")
 	}
@@ -274,7 +274,7 @@ func TestSetApiKeyPlanBulkRejectsUnknownPlan(t *testing.T) {
 		}
 	}
 
-	applied, err = repo.SetApiKeyPlanBulk([]string{"u1", "u2"}, "bulk-real")
+	applied, err = repo.SetApiKeyPlanBulk(t.Context(), []string{"u1", "u2"}, "bulk-real")
 	if err != nil {
 		t.Fatalf("bulk apply real plan: %v", err)
 	}
