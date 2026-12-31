@@ -135,6 +135,12 @@ func (r *Repo) getJailbreakDocByKey(key string) (*JailbreakDoc, error) {
 
 // SaveJailbreakPreset saves or updates a preset.
 func (r *Repo) SaveJailbreakPreset(d *JailbreakDoc) error {
+	return r.saveJailbreakPreset(d, false)
+}
+
+// saveJailbreakPreset is SaveJailbreakPreset with an option to keep the
+// existing UpdatedAt stamp; reordering touches Order only.
+func (r *Repo) saveJailbreakPreset(d *JailbreakDoc, keepUpdatedAt bool) error {
 	if d == nil {
 		return fmt.Errorf("nil jailbreak doc")
 	}
@@ -149,7 +155,9 @@ func (r *Repo) SaveJailbreakPreset(d *JailbreakDoc) error {
 			d.CreatedAt = now
 		}
 	}
-	d.UpdatedAt = now
+	if !keepUpdatedAt || d.UpdatedAt == "" {
+		d.UpdatedAt = now
+	}
 	id := d.ID
 	if id == "" {
 		id = "default"
@@ -557,11 +565,11 @@ func (r *Repo) ReorderJailbreakPresets(order []string) error {
 		if err != nil {
 			return err
 		}
-		if doc == nil {
+		if doc == nil || (doc.ID == "" && doc.Prompt == "") {
 			continue // an id that no longer exists is skipped, not an error
 		}
 		doc.Order = i + 1
-		if err := r.SaveJailbreakPreset(doc); err != nil {
+		if err := r.saveJailbreakPreset(doc, true); err != nil {
 			return err
 		}
 	}
