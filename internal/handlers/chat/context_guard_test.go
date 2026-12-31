@@ -265,6 +265,103 @@ func TestContextGuardTruncateKeepsAllLeadingSystemMessages(t *testing.T) {
 	}
 }
 
+// TestContextGuardTruncateHeadCutKeepsToolRepliesWhole pins finding 1: a head
+// cut landing inside a parallel tool reply run must fall back before the
+// owning assistant message, never keep it with only some of its replies.
+// Trigger per the review: first non-system turn is an assistant with 2+
+// tool_calls, headN=2, cut inside the reply run.
+func TestContextGuardTruncateHeadCutKeepsToolRepliesWhole(t *testing.T) {
+	resetContextGuard(t)
+	big := strings.Repeat("m", 50_000)
+	msgs := []guardMessage{
+		{Role: "system", Content: "SYS"},
+		{Role: "assistant", Content: big, ToolCalls: []guardToolCall{{ID: "call_a"}, {ID: "call_b"}}},
+		{Role: "tool", Content: "REPLY-A", ToolCallID: "call_a"},
+		{Role: "tool", Content: "REPLY-B", ToolCallID: "call_b"},
+	}
+	for i := 0; i < 12; i++ {
+		msgs = append(msgs, guardMessage{Role: "user", Content: big})
+	}
+
+	newBody, action, _ := contextGuardDecision("truncate", "", "gpt-4o", 1, guardBody(t, msgs))
+	if action != "truncate" {
+		t.Fatalf("action = %q, want truncate", action)
+	}
+	out := guardMessages(t, newBody)
+	assertToolTurnsWhole(t, out)
+	for _, m := range out {
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			t.Fatalf("assistant tool_calls turn kept at the head cut: %+v", m)
+		}
+	}
+}
+
+// TestContextGuardTruncateTailKeepsLatestUserRequest pins finding 2: when the
+// forward tail scan runs off the end (last messages are tool replies), the
+// latest user request and the whole final tool turn must survive instead of
+// returning a "truncated" body with only the head.
+func TestContextGuardTruncateTailKeepsLatestUserRequest(t *testing.T) {
+	resetContextGuard(t)
+	big := strings.Repeat("m", 80_000)
+	msgs := []guardMessage{{Role: "system", Content: "SYS"}}
+	for i := 0; i < 6; i++ {
+		msgs = append(msgs, guardMessage{Role: "user", Content: big})
+	}
+	msgs = append(msgs, guardMessage{Role: "user", Content: "LATEST-REQUEST"})
+	calls := make([]guardToolCall, 6)
+	for i := range calls {
+		calls[i] = guardToolCall{ID: fmt.Sprintf("call_%d", i)}
+	}
+	msgs = append(msgs, guardMessage{Role: "assistant", Content: big, ToolCalls: calls})
+	for i := range calls {
+		msgs = append(msgs, guardMessage{Role: "tool", Content: "TOOL-RESULT", ToolCallID: calls[i].ID})
+	}
+
+	newBody, action, _ := contextGuardDecision("truncate", "", "gpt-4o", 1, guardBody(t, msgs))
+	if action != "truncate" {
+		t.Fatalf("action = %q, want truncate", action)
+	}
+	if !strings.Contains(string(newBody), "LATEST-REQUEST") {
+		t.Error("latest user request dropped by the truncation")
+	}
+	out := guardMessages(t, newBody)
+	if len(out) >= len(msgs) {
+		t.Fatalf("kept %d messages, want fewer than %d", len(out), len(msgs))
+	}
+	assertToolTurnsWhole(t, out)
+}
+
+// TestContextGuardTruncateStillOverWindowSkips pins finding 3: the retained
+// prompt is re-estimated after truncation, and when it still exceeds the
+// window the guard reports skip instead of forwarding an oversized body as
+// "truncated".
+func TestContextGuardTruncateStillOverWindowSkips(t *testing.T) {
+	resetContextGuard(t)
+	big := strings.Repeat("m", 60_000)
+	msgs := []guardMessage{{Role: "system", Content: "SYS"}}
+	for i := 0; i < 20; i++ {
+		msgs = append(msgs, guardMessage{Role: "user", Content: big})
+	}
+	body := guardBody(t, msgs)
+	if est := estimatePromptTokens(body); est <= 115_200 {
+		t.Fatalf("prompt estimate %d must exceed 90%% of a 128k window", est)
+	}
+	truncated, ok := truncateMiddleBody(body)
+	if !ok {
+		t.Fatal("expected the first truncation to drop messages")
+	}
+	if est := estimatePromptTokens(truncated); est <= 115_200 {
+		t.Fatalf("retained prompt estimate %d must still exceed the window for this fixture", est)
+	}
+	newBody, action, _ := contextGuardDecision("truncate", "", "gpt-4o", 1, body)
+	if action != "skip" {
+		t.Fatalf("action = %q, want skip when the truncated prompt still exceeds the window", action)
+	}
+	if string(newBody) != string(body) {
+		t.Error("skip must leave the body untouched")
+	}
+}
+
 // TestContextGuardTruncateNothingToDropSkips pins that "truncate" reports
 // skip when there is nothing to drop: an 8-message oversized prompt must
 // not be forwarded unchanged under a "truncated" label.

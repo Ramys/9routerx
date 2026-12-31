@@ -133,6 +133,11 @@ func truncateMiddleBody(body []byte) (out []byte, ok bool) {
 		head++
 	}
 	head += min(contextGuardTruncateHeadN, len(messages)-head)
+	// A head landing inside a tool reply run would keep the owning assistant
+	// message with only some of its replies: pull the cut back over them.
+	for head > 0 && head < len(messages) && messageRole(messages[head]) == "tool" {
+		head--
+	}
 	// A head ending on an assistant tool_calls message would orphan its
 	// replies: pull the cut back so the whole turn falls in the middle.
 	for head > 0 && hasToolCalls(messages[head-1]) {
@@ -143,6 +148,27 @@ func truncateMiddleBody(body []byte) (out []byte, ok bool) {
 	// tool_calls message: move forward to the next turn boundary.
 	for tail < len(messages) && messageRole(messages[tail]) == "tool" {
 		tail++
+	}
+	if tail >= len(messages) {
+		// The scan ran off the end: everything from the keep window on is
+		// tool replies. Keeping only the head would drop the latest user
+		// request and every tool result, so rewind the tail to the latest
+		// user message before the final tool turn (at worst its owning
+		// assistant), never below the head.
+		tail = len(messages)
+		for tail > 0 && messageRole(messages[tail-1]) == "tool" {
+			tail--
+		}
+		if tail > 0 && hasToolCalls(messages[tail-1]) {
+			tail--
+		}
+		for tail > 0 && messageRole(messages[tail-1]) != "user" {
+			tail--
+		}
+		if tail > 0 && messageRole(messages[tail-1]) == "user" {
+			tail--
+		}
+		tail = max(tail, head)
 	}
 	kept := make([]any, 0, head+len(messages)-tail)
 	kept = append(kept, messages[:head]...)
@@ -176,8 +202,21 @@ func contextGuardDecision(mode, provider, model string, allConns int, body []byt
 	limit := (window * contextGuardHeadroomPct) / 100
 	reason = fmt.Sprintf("estimated prompt %d tokens exceeds %d-token window for %s", est, limit, model)
 	if mode == "truncate" && allConns == 1 {
-		if truncated, ok := truncateMiddleBody(body); ok {
-			return truncated, "truncate", reason + "; truncated for the only candidate"
+		cur, dropped := body, false
+		for {
+			next, ok := truncateMiddleBody(cur)
+			if !ok {
+				break
+			}
+			cur, dropped = next, true
+			// The retained prompt must fit too: the middle cut alone may
+			// not bring an oversized prompt under the window.
+			if _, fits := providerContextFits(provider, model, estimatePromptTokens(cur)); fits {
+				return cur, "truncate", reason + "; truncated for the only candidate"
+			}
+		}
+		if dropped {
+			return body, "skip", reason + "; truncated prompt still exceeds the window"
 		}
 		return body, "skip", reason + "; nothing to truncate"
 	}
