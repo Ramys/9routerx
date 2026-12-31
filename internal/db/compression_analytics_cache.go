@@ -3,6 +3,8 @@ package db
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -82,7 +84,7 @@ var compressionSummaryLoader = func(ctx context.Context, r *Repo, win analyticsr
 // GetCompressionAnalyticsSummaryCached serves the summary from the window
 // cache. The uncached GetCompressionAnalyticsSummary stays for the tests that
 // pin its statements.
-func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win analyticsrange.Window, rawPeriod string) (*CompressionAnalyticsSummary, error) {
+func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win analyticsrange.Window) (*CompressionAnalyticsSummary, error) {
 	cutoff := ""
 	if !win.Unbounded() {
 		cutoff = win.Cutoff().Format(time.RFC3339)
@@ -126,13 +128,20 @@ func (r *Repo) GetCompressionAnalyticsSummaryCached(ctx context.Context, win ana
 	return snapshotCompressionSummary(summary), nil
 }
 
-// snapshotCompressionSummary hands each caller its own struct so request
-// metadata (Period) cannot race with or leak into the cached entry. Nested
-// breakdowns stay shared and must be treated as read-only by callers.
+// snapshotCompressionSummary hands each caller its own struct and its own
+// maps and slices so nothing a caller mutates can race with or leak into the
+// cached entry.
 func snapshotCompressionSummary(summary *CompressionAnalyticsSummary) *CompressionAnalyticsSummary {
 	if summary == nil {
 		return nil
 	}
 	out := *summary
+	out.ByMode = maps.Clone(summary.ByMode)
+	out.ByProvider = maps.Clone(summary.ByProvider)
+	out.ByModel = maps.Clone(summary.ByModel)
+	out.Trend = slices.Clone(summary.Trend)
+	out.BySkipReason = maps.Clone(summary.BySkipReason)
+	out.TopSavers = slices.Clone(summary.TopSavers)
+	out.RealUsage.BySource = maps.Clone(summary.RealUsage.BySource)
 	return &out
 }

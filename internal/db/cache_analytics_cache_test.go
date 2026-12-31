@@ -272,7 +272,7 @@ func TestCompressionAnalyticsSummaryCachedParityAndAdvance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fresh summary: %v", err)
 	}
-	cached, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	cached, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("cached summary: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestCompressionAnalyticsSummaryCachedParityAndAdvance(t *testing.T) {
 		t.Fatalf("seed second compression row: %v", err)
 	}
 
-	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("second cached read: %v", err)
 	}
@@ -310,16 +310,32 @@ func TestCompressionAnalyticsSummaryCachedReturnsSnapshot(t *testing.T) {
 	t.Cleanup(resetCompressionSummaries)
 
 	win := analyticsrange.Resolve("30d", time.Now().UTC())
-	first, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	first, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("first cached read: %v", err)
 	}
 	first.Period = "poisoned"
-	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win, "30d")
+	wantModes := len(first.ByMode)
+	wantSources := len(first.RealUsage.BySource)
+	if first.ByMode != nil {
+		for k := range first.ByMode {
+			delete(first.ByMode, k)
+		}
+	}
+	if first.RealUsage.BySource != nil {
+		for k := range first.RealUsage.BySource {
+			delete(first.RealUsage.BySource, k)
+		}
+	}
+	second, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), win)
 	if err != nil {
 		t.Fatalf("second cached read: %v", err)
 	}
 	if second.Period == "poisoned" {
 		t.Fatal("caller mutation leaked into the cached summary")
+	}
+	if len(second.ByMode) != wantModes || len(second.RealUsage.BySource) != wantSources {
+		t.Fatalf("caller map mutation leaked into the cached summary: modes %d/%d sources %d/%d",
+			len(second.ByMode), wantModes, len(second.RealUsage.BySource), wantSources)
 	}
 }

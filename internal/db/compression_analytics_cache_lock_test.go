@@ -35,14 +35,14 @@ func TestCompressionSummaryCacheDoesNotHoldLockDuringBuild(t *testing.T) {
 
 	doneA := make(chan error, 1)
 	go func() {
-		_, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), winA, "30d")
+		_, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), winA)
 		doneA <- err
 	}()
 	<-started
 
 	doneB := make(chan error, 1)
 	go func() {
-		_, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), winB, "7d")
+		_, err := repo.GetCompressionAnalyticsSummaryCached(context.Background(), winB)
 		doneB <- err
 	}()
 
