@@ -420,12 +420,30 @@ func (h *ChatHandler) HandleVideoExtensions(w http.ResponseWriter, r *http.Reque
 	h.forwardMultimodal(w, r, ctx, "/videos/extensions", body)
 }
 
+// validVideoRequestID reports whether id is a single safe path segment. The
+// id is concatenated into the upstream video URL that carries the provider
+// credential, and ServeMux hands PathValue the unescaped segment, so "../../x"
+// or "x?foo=bar" would otherwise rewrite the upstream path or query.
+func validVideoRequestID(id string) bool {
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	for _, c := range id {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '-', c == '_', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // HandleVideoGet polls async video job status by request ID.
 // GET /v1/videos/{id}
 func (h *ChatHandler) HandleVideoGet(w http.ResponseWriter, r *http.Request) {
 	requestID := r.PathValue("id")
-	if requestID == "" {
-		handlerutil.WriteJSONError(w, http.StatusBadRequest, "missing video request ID")
+	if !validVideoRequestID(requestID) {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "invalid video request ID")
 		return
 	}
 
