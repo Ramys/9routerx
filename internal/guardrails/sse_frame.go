@@ -175,6 +175,12 @@ func sliceOf(v any) []any {
 func setPayloadText(payload map[string]any, values []string) {
 	i := 0
 	next := func() string {
+		if i >= len(values) {
+			// A caller that supplied fewer values than the payload has judged
+			// slots must not panic mid-stream. Empty is the safe fallback: the
+			// slot's original text may be exactly what a policy redacted.
+			return ""
+		}
 		v := values[i]
 		i++
 		return v
