@@ -65,7 +65,8 @@ func newProbeRelayClient(relayURL, upstreamURL, secret string) *http.Client {
 		return probeRelayErrorClient(errors.New("relay: invalid upstream url"))
 	}
 	return proxy.ForbidDirectReplay(&http.Client{
-		Timeout: connectionProbeTimeout,
+		Timeout:       connectionProbeTimeout,
+		CheckRedirect: probeRedirectPolicy,
 		Transport: &probeRelayRoundTripper{
 			// Its own transport with Proxy unset: the relay host is dialed
 			// directly, and an ambient HTTP_PROXY must not intercept it.

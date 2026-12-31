@@ -254,6 +254,61 @@ func TestProbeRelayClient_KeepsRelayPathWhenUpstreamUnknown(t *testing.T) {
 	}
 }
 
+// A relay 30x to another origin must not be followed: the probe carries a
+// credential to the endpoint the operator configured, and the relay is that
+// endpoint. Without the redirect policy the client chased the hop and the
+// relay saw the request again.
+func TestProbeRelayClient_RefusesCrossOriginRedirect(t *testing.T) {
+	var hits int32
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		http.Redirect(w, r, "http://elsewhere.invalid/next", http.StatusFound)
+	}))
+	defer relay.Close()
+
+	client := newProbeRelayClient(relay.URL, "", "")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.openai.com/v1/models", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	if _, err := client.Do(req); err == nil {
+		t.Fatal("relay probe followed a cross-origin redirect")
+	}
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("relay received %d requests, want 1", got)
+	}
+}
+
+// A same-origin hop stays allowed: relays commonly redirect a path.
+func TestProbeRelayClient_FollowsSameOriginRedirect(t *testing.T) {
+	var hits int32
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&hits, 1) == 1 {
+			http.Redirect(w, r, "/next", http.StatusMovedPermanently)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer relay.Close()
+
+	client := newProbeRelayClient(relay.URL, "", "")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.openai.com/v1/models", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("same-origin redirect: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := atomic.LoadInt32(&hits); got != 2 {
+		t.Errorf("relay received %d requests, want 2", got)
+	}
+}
+
 // The test endpoint on a connection bound to an edge-relay pool with no baseUrl
 // must probe through the relay. Before the fix the relay client came back nil,
 // connectionProbeDo substituted defaultProbeClient, and the stored credential

@@ -10,6 +10,7 @@ import (
 	"github.com/yanstd888/9routerx/internal/handlerutil"
 	"github.com/yanstd888/9routerx/internal/models"
 	"github.com/yanstd888/9routerx/internal/providers"
+	"github.com/yanstd888/9routerx/internal/proxy"
 )
 
 // Inference prefers the minted agent key. It can expire independently of
@@ -46,18 +47,24 @@ func (h *DashboardHandler) writeNousModels(w http.ResponseWriter, r *http.Reques
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "no Nous credential configured")
 		return
 	}
-	if !canRefresh || (bearer != "" && !connectionTokenExpired("nous", data)) {
-		if serveNousCatalog(w, r, conn, bearer, canRefresh, data) {
-			return
-		}
-	}
-	// A bound pool with no usable URL must abort here: a nil client would be
-	// replaced by a default-transport one inside refreshConnectionToken, and
-	// the stored Nous refresh token would leave from the host's own egress.
+	// Resolve the pool before any catalogue or refresh request: a nil client
+	// would be replaced by a default-transport one inside serveNousCatalog or
+	// refreshConnectionToken, and the stored Nous credential would leave from
+	// the host's own egress.
 	client, _, err := h.probeHTTPClient(data, raw)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
 		return
+	}
+	// The catalogue read must take the same assigned egress as the refresh,
+	// and must never be replayed directly after a pool refusal.
+	if client != nil {
+		r = r.WithContext(withProbeClient(r.Context(), proxy.ForbidDirectReplay(client)))
+	}
+	if !canRefresh || (bearer != "" && !connectionTokenExpired("nous", data)) {
+		if serveNousCatalog(w, r, conn, bearer, canRefresh, data) {
+			return
+		}
 	}
 	tokens := h.refreshConnectionToken(r.Context(), conn.ID, "nous", data, client)
 	if tokens == nil {
