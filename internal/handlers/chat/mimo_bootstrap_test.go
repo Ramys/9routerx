@@ -4,6 +4,7 @@ package chat
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"sync"
@@ -112,9 +113,14 @@ func TestGetMimoJWTBootstrapTimesOut(t *testing.T) {
 	http.DefaultClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		if _, ok := req.Context().Deadline(); !ok {
 			t.Error("bootstrap request context has no deadline")
+			return nil, errors.New("bootstrap request context has no deadline")
 		}
-		<-req.Context().Done()
-		return nil, req.Context().Err()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("bootstrap mock: request context was not canceled within 5s")
+		}
 	})}
 	t.Cleanup(func() { http.DefaultClient = oldClient })
 
@@ -127,5 +133,80 @@ func TestGetMimoJWTBootstrapTimesOut(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Fatalf("bootstrap took %v, want a bounded wait", elapsed)
+	}
+}
+
+// One caller canceling its wait must not cancel the shared bootstrap for the
+// callers still waiting on it.
+func TestGetMimoJWTSharedBootstrapSurvivesCanceledCaller(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var startedOnce, releaseOnce sync.Once
+	t.Cleanup(func() { releaseOnce.Do(func() { close(release) }) })
+
+	reqCtx := make(chan context.Context, 1)
+	oldClient := http.DefaultClient
+	http.DefaultClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		startedOnce.Do(func() { close(started) })
+		reqCtx <- req.Context()
+		select {
+		case <-release:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+		return mimoTestResponse("shared-jwt"), nil
+	})}
+	t.Cleanup(func() { http.DefaultClient = oldClient })
+
+	restore := resetMimoJWT(t)
+	defer restore()
+
+	callerA, cancelA := context.WithCancel(context.Background())
+	defer cancelA()
+	errA := make(chan error, 1)
+	go func() {
+		_, err := getMimoJWT(callerA)
+		errA <- err
+	}()
+	<-started
+	fetchCtx := <-reqCtx
+
+	jwtB := make(chan string, 1)
+	errB := make(chan error, 1)
+	go func() {
+		jwt, err := getMimoJWT(context.Background())
+		if err != nil {
+			errB <- err
+			return
+		}
+		jwtB <- jwt
+	}()
+
+	cancelA()
+	select {
+	case err := <-errA:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("caller A error = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("caller A did not cancel its wait")
+	}
+	select {
+	case <-fetchCtx.Done():
+		releaseOnce.Do(func() { close(release) })
+		t.Fatal("caller A's cancellation canceled the shared bootstrap request")
+	case <-time.After(100 * time.Millisecond):
+	}
+	releaseOnce.Do(func() { close(release) })
+
+	select {
+	case jwt := <-jwtB:
+		if jwt != "shared-jwt" {
+			t.Fatalf("caller B JWT = %q, want shared-jwt", jwt)
+		}
+	case err := <-errB:
+		t.Fatalf("caller B got %v, want the shared JWT: caller A's cancellation leaked into the shared bootstrap", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("caller B did not receive the shared bootstrap result")
 	}
 }

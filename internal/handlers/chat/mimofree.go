@@ -183,13 +183,18 @@ func getMimoJWT(ctx context.Context) (string, error) {
 		return jwt, nil
 	}
 
-	v, err, _ := mimoJWTFlight.Do("bootstrap", func() (any, error) {
+	// The flight is shared across callers, so the bootstrap must not inherit
+	// the initiating caller's cancellation: one client disconnecting would
+	// otherwise cancel the HTTP request for everyone waiting on it.
+	// WithoutCancel detaches the fetch from any single caller and the timeout
+	// bounds it; DoChan lets each caller cancel only its own wait.
+	ch := mimoJWTFlight.DoChan("bootstrap", func() (any, error) {
 		if jwt, ok := cachedMimoJWT(); ok {
 			return jwt, nil
 		}
-		ctx, cancel := context.WithTimeout(ctx, mimoBootstrapTimeout)
+		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mimoBootstrapTimeout)
 		defer cancel()
-		jwt, err := fetchMimoJWT(ctx)
+		jwt, err := fetchMimoJWT(fetchCtx)
 		if err != nil {
 			return "", err
 		}
@@ -198,10 +203,16 @@ func getMimoJWT(ctx context.Context) (string, error) {
 		mimoJWTMu.Unlock()
 		return jwt, nil
 	})
-	if err != nil {
-		return "", err
+
+	select {
+	case res := <-ch:
+		if res.Err != nil {
+			return "", res.Err
+		}
+		return res.Val.(string), nil
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
-	return v.(string), nil
 }
 
 // fetchMimoJWT bootstraps a JWT from the MiMo free endpoint.
