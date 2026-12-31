@@ -313,7 +313,11 @@ func (h *MediaHandler) tryCodexImageConn(w http.ResponseWriter, r *http.Request,
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
 	}
 	refreshed, _, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshed != "" {
+	if err != nil {
+		log.Warn("media", "codex OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 

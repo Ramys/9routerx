@@ -79,8 +79,12 @@ func (h *ChatHandler) forwardGeminiNativeRequest(
 	if err != nil {
 		log.Warn("gemini", "token refresh error", "conn", connectionID, "error", err)
 	} else {
-		apiKey = refreshedKey
 		projectID = pid
+	}
+	// A failed persist still returns the rotated token: use it for this
+	// request instead of replaying the expired one.
+	if refreshedKey != "" {
+		apiKey = refreshedKey
 	}
 
 	if (provider == "antigravity" || provider == "gemini-cli") && projectID == "" && !projectProbeCached(connectionID) {
@@ -95,7 +99,10 @@ func (h *ChatHandler) forwardGeminiNativeRequest(
 			// only hammers the onboarding RPCs (the 429 source) without helping.
 			log.Info("gemini", "force refresh OAuth token", "conn", connectionID)
 			refreshedKey, pid2, err2 := h.forceRefreshOAuthToken(connectionID)
-			if err2 == nil && refreshedKey != "" {
+			if err2 != nil {
+				log.Warn("gemini", "force refresh error", "conn", connectionID, "error", err2)
+			}
+			if refreshedKey != "" {
 				apiKey = refreshedKey
 				if pid2 != "" {
 					projectID = pid2
@@ -256,18 +263,23 @@ func (h *ChatHandler) refreshOAuthTokenIfExpired(connectionID, currentToken stri
 		},
 		func() (string, error) {
 			res, rerr := h.refreshOAuthLocked(connectionID, currentToken)
-			if rerr != nil {
+			if res.passthrough {
 				return "", rerr
 			}
-			if res.passthrough {
-				return "", nil
-			}
-			return res.token, nil
+			// A failed persist still rotated the token, so hand it to this
+			// request even though the error stays visible to the caller.
+			return res.token, rerr
 		},
 	)
 	if outcome.Err != nil {
-		// A failed refresh is not a reason to hand one caller's credential to
-		// another: each caller keeps the token it arrived with.
+		// A failed persist still leaves a rotated token that works for this
+		// request: prefer it over the stale arrival token, which the upstream
+		// would reject and whose refresh token is already spent.
+		if outcome.Token != "" {
+			return outcome.Token, projectID, outcome.Err
+		}
+		// A failed exchange is not a reason to hand one caller's credential
+		// to another: each caller keeps the token it arrived with.
 		return currentToken, projectID, outcome.Err
 	}
 	if outcome.Token != "" {
@@ -438,7 +450,10 @@ func (h *ChatHandler) refreshOAuthLocked(connectionID, currentToken string) (oau
 		newPID = refreshResult.ProjectID
 	}
 	if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
-		return oauthTokenResult{}, err
+		// The exchange already spent the single-use refresh token. Keep the
+		// rotated access token usable for this request while still reporting
+		// the failed write-back to the caller.
+		return oauthTokenResult{token: refreshResult.AccessToken, projectID: newPID}, err
 	}
 	log.Info("oauth", "token refreshed", "provider", provider, "project", newPID)
 	h.clearOAuthAccountPark(connectionID)
@@ -462,10 +477,9 @@ func (h *ChatHandler) forceRefreshOAuthToken(connectionID string) (string, strin
 		forced = res
 		return ferr
 	})
-	if err != nil {
-		return "", "", err
-	}
-	return forced.token, forced.projectID, nil
+	// Even on a persist error the rotated token is returned: it is usable for
+	// this request, and the error stays visible to the caller.
+	return forced.token, forced.projectID, err
 }
 
 // forceRefreshLocked is the body of a forced refresh, run while the caller
@@ -524,7 +538,7 @@ func (h *ChatHandler) forceRefreshLocked(connectionID string) (oauthTokenResult,
 			newPID = result.ProjectID
 		}
 		if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
-			return oauthTokenResult{}, err
+			return oauthTokenResult{token: result.AccessToken, projectID: newPID}, err
 		}
 		h.clearOAuthAccountPark(connectionID)
 		return oauthTokenResult{token: result.AccessToken, projectID: newPID}, nil
@@ -565,7 +579,7 @@ func (h *ChatHandler) forceRefreshLocked(connectionID string) (oauthTokenResult,
 		pid = v
 	}
 	if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
-		return oauthTokenResult{}, err
+		return oauthTokenResult{token: tokenResp.AccessToken, projectID: pid}, err
 	}
 
 	h.clearOAuthAccountPark(connectionID)

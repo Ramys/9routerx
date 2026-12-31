@@ -55,18 +55,26 @@ func TestOAuthRefreshReportsPersistFailure(t *testing.T) {
 	t.Run("lazy", func(t *testing.T) {
 		h, cleanup := seedUnpersistableConnection(t, provider)
 		defer cleanup()
-		if _, err := h.refreshOAuthLocked("conn-persist", "old-access-secret"); err == nil {
+		res, err := h.refreshOAuthLocked("conn-persist", "old-access-secret")
+		if err == nil {
 			t.Fatal("refresh reported success although the rotated token could not be persisted")
 		} else if !strings.Contains(err.Error(), "conn-persist") {
 			t.Fatalf("error does not name the connection: %v", err)
+		}
+		if res.token != "rotated-access-secret" {
+			t.Fatalf("rotated token not kept for the current request: %q", res.token)
 		}
 	})
 
 	t.Run("forced", func(t *testing.T) {
 		h, cleanup := seedUnpersistableConnection(t, provider)
 		defer cleanup()
-		if _, _, err := h.forceRefreshOAuthToken("conn-persist"); err == nil {
+		token, _, err := h.forceRefreshOAuthToken("conn-persist")
+		if err == nil {
 			t.Fatal("forced refresh reported success although the rotated token could not be persisted")
+		}
+		if token != "rotated-access-secret" {
+			t.Fatalf("rotated token not kept for the current request: %q", token)
 		}
 	})
 
@@ -84,8 +92,20 @@ func TestOAuthRefreshReportsPersistFailure(t *testing.T) {
 
 		h, cleanup := seedUnpersistableConnection(t, stdProvider)
 		defer cleanup()
-		if _, _, err := h.forceRefreshOAuthToken("conn-persist"); err == nil {
+		// NewChatHandler registered a standard refresher for stdProvider from
+		// KnownOAuthConfigs; drop it so the forced refresh falls back to the
+		// standard OAuth2 path and exercises the fallback write-back.
+		oauth.Unregister(stdProvider)
+		t.Cleanup(func() { oauth.Unregister(stdProvider) })
+
+		token, _, err := h.forceRefreshOAuthToken("conn-persist")
+		if err == nil {
 			t.Fatal("standard fallback reported success although the token could not be persisted")
+		} else if !strings.Contains(err.Error(), "persist refreshed OAuth token") {
+			t.Fatalf("error does not identify the persistence failure: %v", err)
+		}
+		if token != "std-access-secret" {
+			t.Fatalf("rotated token not kept for the current request: %q", token)
 		}
 	})
 }
