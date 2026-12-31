@@ -186,8 +186,18 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 		return searchError(http.StatusUnauthorized, fmt.Sprintf("no API key found for antigravity connection %s", conn.ID))
 	}
 
-	projectID := ""
-	if conn != nil && conn.Data != "" {
+	// Refresh token if expired, same as the image/STT paths.
+	refreshedKey, pid, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
+	if err != nil {
+		log.Warn("media", "antigravity OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshedKey != "" {
+		apiKey = refreshedKey
+	}
+
+	projectID := pid
+	if projectID == "" && conn != nil && conn.Data != "" {
 		var d struct {
 			ProjectID            string `json:"projectId"`
 			ProviderSpecificData struct {
