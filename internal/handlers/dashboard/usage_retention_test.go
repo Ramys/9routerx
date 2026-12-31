@@ -33,7 +33,9 @@ func TestRequestedLedgerDays(t *testing.T) {
 		{name: "empty body defers to setting", target: "/x", want: 0},
 		{name: "shared body with other keys defers", target: "/x", body: `{}`, want: 0},
 		{name: "query wins over body", target: "/x?days=10", body: `{"days":99}`, want: 10},
-		{name: "malformed body leaves days unset", target: "/x", body: `not json`, want: 0},
+		{name: "malformed body is refused", target: "/x", body: `not json`, wantErr: true},
+		{name: "wrongly typed days is refused", target: "/x", body: `{"days":"thirty"}`, wantErr: true},
+		{name: "truncated body is refused", target: "/x", body: `{"days":`, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -137,5 +139,58 @@ func TestIsDryRun(t *testing.T) {
 		if got := isDryRun(r); got != tt.want {
 			t.Errorf("isDryRun(%q) = %v, want %v", tt.query, got, tt.want)
 		}
+	}
+}
+
+// A prune body that cannot be read or decoded must not be mistaken for an
+// absent one: the fallback would delete with the configured window, which the
+// caller never asked for. The seeded old row is what a fallback would prune, so
+// its survival is the assertion that PruneUsageHistory never ran.
+func TestHandlePruneUsageHistoryRejectsUnreadableBody(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		limit      int64
+		wantStatus int
+	}{
+		{name: "wrongly typed days", body: `{"days":"thirty"}`, wantStatus: http.StatusBadRequest},
+		{name: "truncated JSON", body: `{"days":`, wantStatus: http.StatusBadRequest},
+		{name: "over the body limit", body: `{"days":30}`, limit: 4, wantStatus: http.StatusRequestEntityTooLarge},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, cleanup := setupTestDB(t)
+			defer cleanup()
+
+			if _, err := repo.RawDB().Exec(
+				`INSERT INTO settings (id, data) VALUES (1, '{"usageHistoryRetentionDays":1}')`); err != nil {
+				t.Fatalf("seed settings: %v", err)
+			}
+			if _, err := repo.RawDB().Exec(
+				`INSERT INTO usageHistory (timestamp, provider, apiKey, clientKey, promptTokens, completionTokens)
+				 VALUES ('2000-01-01T00:00:00Z', 'openai', '', '', 10, 5)`); err != nil {
+				t.Fatalf("seed usageHistory: %v", err)
+			}
+
+			h := &DashboardHandler{Repo: repo}
+			req := httptest.NewRequest(http.MethodPost, "/api/settings/database/prune-usage", strings.NewReader(tt.body))
+			if tt.limit > 0 {
+				req.Body = http.MaxBytesReader(httptest.NewRecorder(), req.Body, tt.limit)
+			}
+			rec := httptest.NewRecorder()
+			h.HandlePruneUsageHistory(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			var rows int
+			if err := repo.RawDB().QueryRow(`SELECT COUNT(*) FROM usageHistory`).Scan(&rows); err != nil {
+				t.Fatalf("count usageHistory: %v", err)
+			}
+			if rows != 1 {
+				t.Errorf("usageHistory rows = %d, want 1: an unreadable body pruned with the fallback window", rows)
+			}
+		})
 	}
 }
