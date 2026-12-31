@@ -19,7 +19,9 @@ func TestRemapPlacesReplacementOnce(t *testing.T) {
 			original: "abcdef",
 			masked:   "abcXef",
 			spans:    []int{3, 3},
-			want:     []string{"abcX", "ef"},
+			// The change starts at offset 3, which is the second frame's first
+			// byte, so the first frame is untouched.
+			want: []string{"abc", "Xef"},
 		},
 		{
 			name:     "trailing insertion",
@@ -33,7 +35,14 @@ func TestRemapPlacesReplacementOnce(t *testing.T) {
 			original: "abcdef",
 			masked:   "abcXef",
 			spans:    []int{3, 0, 3},
-			want:     []string{"abcX", "", "ef"},
+			want:     []string{"abc", "", "Xef"},
+		},
+		{
+			name:     "separate matches stay in their own frames",
+			original: "secret {\"cmd\":\"secret\"}",
+			masked:   "[REDACTED] {\"cmd\":\"[REDACTED]\"}",
+			spans:    []int{7, 16},
+			want:     []string{"[REDACTED] ", "{\"cmd\":\"[REDACTED]\"}"},
 		},
 		{
 			name:     "change inside a later frame",
