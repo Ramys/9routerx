@@ -949,6 +949,19 @@ func TestJailbreakImportTextStripsHTML(t *testing.T) {
 	}
 }
 
+// A tag whose name only starts with "head" must not open the skipped region:
+// <header> is not <head>, and </header> left the old prefix-matched skip depth
+// stuck, so everything after it was dropped.
+func TestJailbreakImportTextKeepsContentAfterHeader(t *testing.T) {
+	body := []byte(`<html><body><header>Nav</header><p>keep me</p></body></html>`)
+	got := jailbreakImportText(body, "text/html")
+	for _, want := range []string{"Nav", "keep me"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("text %q is missing %q", got, want)
+		}
+	}
+}
+
 // A URL with no file name still names its preset, from the host.
 func TestJailbreakURLName(t *testing.T) {
 	tests := []struct {
