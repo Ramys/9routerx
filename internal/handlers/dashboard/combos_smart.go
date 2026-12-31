@@ -97,6 +97,10 @@ func (h *DashboardHandler) HandleComboSmartPreview(w http.ResponseWriter, r *htt
 	})
 }
 
+// smartLoadBeforeReconcile is a test seam for the window between the handler's
+// initial read and ReconcileCombo's transaction. Production leaves it nil.
+var smartLoadBeforeReconcile func()
+
 // HandleComboSmartLoad handles POST /api/combos/{id}/smart/load.
 //
 // It is the write half of the preview: the operator has a rule list in the
@@ -130,7 +134,9 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		return
 	}
 	var rules []smart.Rule
+	rulesFromBody := false
 	if _, ok := body["matchRules"]; ok {
+		rulesFromBody = true
 		rules, err = smart.DecodeRules(body["matchRules"])
 	} else {
 		rules, err = smart.ParseRules(combo.MatchRules)
@@ -170,12 +176,36 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 	// The write goes through ReconcileCombo so the membership and the rule
 	// snapshots land in one transaction, the same way the automatic half does
 	// it: a read-modify-write racing an operator edit would otherwise drop the
-	// edit. The rules travel with the models because the snapshot each rule
-	// carries is what a later reconcile reads to know which members it owns.
+	// edit. The plan is recomputed from the row the transaction reads so a
+	// concurrent edit is merged rather than overwritten, and so the snapshot
+	// each rule carries is the one the plan refreshed.
+	if smartLoadBeforeReconcile != nil {
+		smartLoadBeforeReconcile()
+	}
+	var reconcileErr error
 	changed, err := h.Repo.ReconcileCombo(r.Context(), id,
-		func(models []string, _ []smart.Rule) ([]string, []smart.Rule, bool) {
-			return res.Models, rules, true
+		func(models []string, storedRules []smart.Rule) ([]string, []smart.Rule, bool) {
+			planRules := rules
+			if !rulesFromBody {
+				planRules = storedRules
+			}
+			newModels, newRules, dirty, err := smart.Reconcile(models, planRules, candidates)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
+			res.Models = newModels
+			if dirty {
+				res.Added, res.Removed = stringDiff(models, newModels)
+			} else {
+				res.Added, res.Removed = nil, nil
+			}
+			return newModels, newRules, dirty
 		})
+	if reconcileErr != nil {
+		writeSmartRuleError(w, "INVALID_RULE", reconcileErr.Error())
+		return
+	}
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
