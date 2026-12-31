@@ -41,6 +41,7 @@ var (
 	tailscaleExec  = func(ctx context.Context, bin string, args ...string) ([]byte, error) {
 		return exec.CommandContext(ctx, bin, args...).CombinedOutput()
 	}
+	tunnelEnableFn = tunnel.Enable
 )
 
 // findTailscaleBin searches for the tailscale executable across PATH and well-known locations.
@@ -248,13 +249,23 @@ func (h *DashboardHandler) HandleTunnelEnable(w http.ResponseWriter, r *http.Req
 			log.Warn("tunnel", "could not persist tunnel token; a restore will need it re-entered", "error", err)
 		}
 	}
+	cfSettings := map[string]any{}
 	if strings.TrimSpace(req.CFAPIToken) != "" {
-		if err := h.Repo.UpdateSettingsRaw(map[string]any{"tunnelCfApiToken": req.CFAPIToken}); err != nil {
-			log.Warn("tunnel", "could not persist Cloudflare API token; Auto Setup will need it re-entered", "error", err)
+		cfSettings["tunnelCfApiToken"] = req.CFAPIToken
+	}
+	if strings.TrimSpace(req.CFAccountID) != "" {
+		cfSettings["tunnelCfAccountId"] = req.CFAccountID
+	}
+	if strings.TrimSpace(req.CFZone) != "" {
+		cfSettings["tunnelCfZone"] = req.CFZone
+	}
+	if len(cfSettings) > 0 {
+		if err := h.Repo.UpdateSettingsRaw(cfSettings); err != nil {
+			log.Warn("tunnel", "could not persist Cloudflare API settings; Auto Setup will need them re-entered", "error", err)
 		}
 	}
 
-	res, err := tunnel.Enable(r.Context(), tunnel.Options{
+	res, err := tunnelEnableFn(r.Context(), tunnel.Options{
 		CustomShortID: req.ShortID,
 		Token:         req.Token,
 		CustomDomain:  req.CustomDomain,
