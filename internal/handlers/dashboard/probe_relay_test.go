@@ -186,6 +186,74 @@ func TestProbeRelayClient_DerivesTargetFromRequestWhenUpstreamUnknown(t *testing
 	}
 }
 
+// A relay secret gates the relay function, so it must never cross a plaintext
+// link: production RelayTransportWithSecret refuses it, and the probe must too.
+func TestProbeRelayClient_RefusesSecretOverPlainHTTP(t *testing.T) {
+	var hits int32
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer relay.Close()
+
+	client := newProbeRelayClient(relay.URL, "https://api.openai.com/v1/models", "s3cret")
+	if client == nil {
+		t.Fatal("a refused relay must still produce a failing client, not nil")
+	}
+	if !proxy.ForbidsDirectReplay(client) {
+		t.Error("the refused relay client must forbid the direct replay")
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.openai.com/v1/models", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	if _, err := client.Do(req); err == nil {
+		t.Error("a secret over http must fail, not dial")
+	}
+	if atomic.LoadInt32(&hits) != 0 {
+		t.Error("the relay was dialed with a secret over plaintext")
+	}
+}
+
+// A relay deployed at a non-root path (Netlify's /.netlify/functions/relay)
+// must be asked at that path. Rewriting the dial URL to "/" missed the function
+// and could even read a default page as a 2xx.
+func TestProbeRelayClient_KeepsRelayPathWhenUpstreamUnknown(t *testing.T) {
+	var gotRequestPath, gotQuery, gotTarget, gotPath string
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotRequestPath = r.URL.Path
+		gotQuery = r.URL.RawQuery
+		gotTarget = r.Header.Get("x-relay-target")
+		gotPath = r.Header.Get("x-relay-path")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer relay.Close()
+
+	client := newProbeRelayClient(relay.URL+"/.netlify/functions/relay?token=abc", "", "")
+	if client == nil {
+		t.Fatal("a relay pool must produce a probe client, got nil")
+	}
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://api.openai.com/v1/models", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("probe through relay: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if gotRequestPath != "/.netlify/functions/relay" {
+		t.Errorf("request path = %q, want the relay's own path", gotRequestPath)
+	}
+	if gotQuery != "token=abc" {
+		t.Errorf("request query = %q, want the relay's own query", gotQuery)
+	}
+	if gotTarget != "https://api.openai.com" || gotPath != "/v1/models" {
+		t.Errorf("relay headers = %q + %q, want the provider origin and path", gotTarget, gotPath)
+	}
+}
+
 // The test endpoint on a connection bound to an edge-relay pool with no baseUrl
 // must probe through the relay. Before the fix the relay client came back nil,
 // connectionProbeDo substituted defaultProbeClient, and the stored credential
