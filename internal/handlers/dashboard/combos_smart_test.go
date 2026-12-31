@@ -470,4 +470,121 @@ func TestNoRulesMeansNoWork(t *testing.T) {
 	}
 }
 
+func TestSmartLoadPersistsRuleOnlyEdit(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+	seedSmartNode(t, repo.RawDB(), "node-kenari", "kenari", "deepseek-v4")
+
+	rec := postJSON(t, router, "/api/combos", map[string]any{
+		"id":         "ds-all",
+		"name":       "ds-all",
+		"models":     []string{},
+		"matchRules": []any{map[string]any{"pattern": "kenari/deepseek*", "mode": "glob"}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create combo = %d: %s", rec.Code, rec.Body.String())
+	}
+	if members, _ := comboModels(mustCombo(t, repo, "ds-all").Models); !slices.Contains(members, "kenari/deepseek-v4") {
+		t.Fatalf("members = %v, want the model materialized", members)
+	}
+
+	// Narrow the pattern without changing membership: the preview adds and
+	// removes nothing, but the edited rule must still be stored.
+	rec = postJSON(t, router, "/api/combos/ds-all/smart/load", map[string]any{
+		"matchRules": []any{map[string]any{"id": "r1", "pattern": "kenari/deepseek-v4", "mode": "glob"}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("smart load = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Added   []string `json:"added"`
+		Removed []string `json:"removed"`
+		Changed bool     `json:"changed"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !out.Changed {
+		t.Error("changed = false, want the rule-only edit persisted")
+	}
+	if len(out.Added) != 0 || len(out.Removed) != 0 {
+		t.Errorf("added = %v, removed = %v; want an empty membership delta", out.Added, out.Removed)
+	}
+	stored, err := repo.GetComboRules(context.Background(), "ds-all")
+	if err != nil {
+		t.Fatalf("GetComboRules: %v", err)
+	}
+	storedRules, err := smart.ParseRules(stored)
+	if err != nil {
+		t.Fatalf("ParseRules: %v", err)
+	}
+	if len(storedRules) != 1 || storedRules[0].Pattern != "kenari/deepseek-v4" {
+		t.Fatalf("stored rules = %+v, want the narrowed pattern", storedRules)
+	}
+	if !slices.Contains(storedRules[0].Resolved, "kenari/deepseek-v4") {
+		t.Errorf("stored rule snapshot = %v, want the matching model", storedRules[0].Resolved)
+	}
+
+	// Pressing the button again with the same rules is a true no-op.
+	rec = postJSON(t, router, "/api/combos/ds-all/smart/load", map[string]any{
+		"matchRules": []any{map[string]any{"id": "r1", "pattern": "kenari/deepseek-v4", "mode": "glob"}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second smart load = %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal second: %v", err)
+	}
+	if out.Changed {
+		t.Error("a second load with the same rules must report no change")
+	}
+}
+
+func TestSmartLoadPersistsRuleDeletionWithNoMembers(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+
+	// A rule that matches nothing: deleting it changes no member, so only a
+	// rule comparison can notice the edit.
+	rec := postJSON(t, router, "/api/combos", map[string]any{
+		"id":         "orphan",
+		"name":       "orphan",
+		"models":     []string{},
+		"matchRules": []any{map[string]any{"pattern": "ghost/*", "mode": "glob"}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create combo = %d: %s", rec.Code, rec.Body.String())
+	}
+	before, err := repo.GetComboRules(context.Background(), "orphan")
+	if err != nil {
+		t.Fatalf("GetComboRules: %v", err)
+	}
+	if !smart.HasRules(before) {
+		t.Fatalf("stored rules = %q, want the rule persisted first", before)
+	}
+
+	rec = postJSON(t, router, "/api/combos/orphan/smart/load", map[string]any{"matchRules": []any{}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("smart load = %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Changed bool `json:"changed"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if !out.Changed {
+		t.Error("changed = false, want the deleted rule persisted")
+	}
+	after, err := repo.GetComboRules(context.Background(), "orphan")
+	if err != nil {
+		t.Fatalf("GetComboRules: %v", err)
+	}
+	if smart.HasRules(after) {
+		t.Fatalf("stored rules = %q, want the deleted rule gone", after)
+	}
+}
+
 var _ = fmt.Sprintf
