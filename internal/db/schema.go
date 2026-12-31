@@ -1278,6 +1278,8 @@ func addColumnIfMissing(db schemaExec, table, column, definition string) error {
 		return fmt.Errorf("core schema: inspect %s: %w", table, err)
 	}
 	defer func() { _ = rows.Close() }()
+	upperDef := strings.ToUpper(definition)
+	needsUnique := strings.Contains(upperDef, "UNIQUE") || strings.Contains(upperDef, "PRIMARY KEY")
 	var (
 		cid, notNull, pk int
 		name, colType    string
@@ -1288,14 +1290,15 @@ func addColumnIfMissing(db schemaExec, table, column, definition string) error {
 			return fmt.Errorf("core schema: scan %s columns: %w", table, err)
 		}
 		if name == column {
+			if needsUnique {
+				return ensureUniqueColumnIndex(db, table, column)
+			}
 			return nil
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("core schema: read %s columns: %w", table, err)
 	}
-	upperDef := strings.ToUpper(definition)
-	needsUnique := strings.Contains(upperDef, "UNIQUE") || strings.Contains(upperDef, "PRIMARY KEY")
 	safe := definition
 	for _, frag := range []string{"PRIMARY KEY AUTOINCREMENT", "PRIMARY KEY", "UNIQUE"} {
 		safe = strings.ReplaceAll(safe, frag, "")
@@ -1313,11 +1316,18 @@ func addColumnIfMissing(db schemaExec, table, column, definition string) error {
 	// guarantee for the added column (multiple NULLs stay allowed, exactly
 	// like a UNIQUE column).
 	if needsUnique {
-		idx := fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (%s)",
-			schemaQuoteIdent("ux_"+table+"_"+column), schemaQuoteIdent(table), schemaQuoteIdent(column))
-		if _, err := db.ExecContext(context.Background(), idx); err != nil {
-			return fmt.Errorf("core schema: unique index for %s.%s: %w", table, column, err)
-		}
+		return ensureUniqueColumnIndex(db, table, column)
+	}
+	return nil
+}
+
+// ensureUniqueColumnIndex restores the UNIQUE guarantee ALTER TABLE ADD COLUMN
+// cannot carry, including for a column that already exists without it.
+func ensureUniqueColumnIndex(db schemaExec, table, column string) error {
+	idx := fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (%s)",
+		schemaQuoteIdent("ux_"+table+"_"+column), schemaQuoteIdent(table), schemaQuoteIdent(column))
+	if _, err := db.ExecContext(context.Background(), idx); err != nil {
+		return fmt.Errorf("core schema: unique index for %s.%s: %w", table, column, err)
 	}
 	return nil
 }
