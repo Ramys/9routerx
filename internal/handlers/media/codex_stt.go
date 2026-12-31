@@ -116,7 +116,11 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		return fmt.Errorf("no API key found for codex connection %s", conn.ID)
 	}
 	refreshed, _, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
-	if err == nil && refreshed != "" {
+	if err != nil {
+		log.Warn("media", "codex OAuth token refresh error", "conn", conn.ID, "error", err)
+	}
+	// A failed persist still returns the rotated token.
+	if refreshed != "" {
 		apiKey = refreshed
 	}
 
@@ -168,7 +172,11 @@ func (h *MediaHandler) tryCodexSTTConn(w http.ResponseWriter, r *http.Request, b
 		_ = resp.Body.Close()
 		cancel()
 		forced, _, ferr := h.ChatH.ForceRefreshOAuthToken(conn.ID)
-		if ferr == nil && forced != "" && forced != apiKey {
+		if ferr != nil {
+			log.Warn("media", "codex OAuth forced refresh error", "conn", conn.ID, "error", ferr)
+		}
+		// A failed persist still returns the rotated token.
+		if forced != "" && forced != apiKey {
 			apiKey = forced
 			resp, cancel, err = h.postCodexTranscribe(r.Context(), connData, apiKey, accountID, wav)
 			if err != nil {
