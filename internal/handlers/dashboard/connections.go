@@ -391,13 +391,15 @@ func sanitizeProviderConnection(c *models.ProviderConnection) map[string]any {
 			"profileArn", "accessKeyId", "profile",
 		} {
 			if v, ok := psd[f]; ok && v != nil {
-				if f == "connectionProxyUrl" {
-					if s, isStr := v.(string); isStr {
-						out[f] = maskURLUserInfo(s)
-						continue
-					}
+				// Any of these can carry a URL with userinfo (baseUrl,
+				// azureEndpoint, resourceUrl, gheUrl, connectionProxyUrl, ...).
+				// Mask every string instead of keeping a field list that the
+				// next URL field would silently fall out of.
+				if s, isStr := v.(string); isStr {
+					out[f] = maskURLUserInfo(s)
+				} else {
+					out[f] = v
 				}
-				out[f] = v
 			}
 		}
 		if len(out) > 0 {
