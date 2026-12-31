@@ -258,6 +258,7 @@ func remap(original, masked string, spans []int) []string {
 
 	out := make([]string, len(spans))
 	pos := 0
+	placed := false
 	for i, size := range spans {
 		// Clamp: a frame whose text is empty must not advance the cursor past
 		// the text, or the slice below runs off the end of the string.
@@ -268,10 +269,12 @@ func remap(original, masked string, spans []int) []string {
 		var b strings.Builder
 		// Text before the change keeps its original place.
 		b.WriteString(original[pos:clamp(prefix, pos, end)])
-		// The replacement lands whole in the frame the change begins in, so a
-		// redacted value is never split across two deltas.
-		if pos <= prefix && prefix <= end {
+		// The replacement lands whole in the first frame that reaches it, so a
+		// redacted value is never split across two deltas or written twice at a
+		// frame boundary.
+		if !placed && end >= prefix {
 			b.WriteString(replacement)
+			placed = true
 		}
 		// Text after the change is unchanged in both strings, so it maps one
 		// to one.
