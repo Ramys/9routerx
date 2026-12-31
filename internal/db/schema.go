@@ -1285,19 +1285,28 @@ func addColumnIfMissing(db schemaExec, table, column, definition string) error {
 		name, colType    string
 		dflt             sql.NullString
 	)
+	found := false
 	for rows.Next() {
 		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
 			return fmt.Errorf("core schema: scan %s columns: %w", table, err)
 		}
 		if name == column {
-			if needsUnique {
-				return ensureUniqueColumnIndex(db, table, column)
-			}
-			return nil
+			found = true
 		}
+	}
+	// Close the cursor before any write: the pool may hold a single connection,
+	// and querying inside an open row iterator would wait on itself forever.
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("core schema: close %s columns: %w", table, err)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("core schema: read %s columns: %w", table, err)
+	}
+	if found {
+		if needsUnique {
+			return ensureUniqueColumnIndex(db, table, column)
+		}
+		return nil
 	}
 	safe := definition
 	for _, frag := range []string{"PRIMARY KEY AUTOINCREMENT", "PRIMARY KEY", "UNIQUE"} {

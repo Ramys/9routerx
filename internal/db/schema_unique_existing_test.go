@@ -7,6 +7,7 @@ import "testing"
 func TestAddColumnIfMissingRestoresUniqueIndexOnExistingColumn(t *testing.T) {
 	repo := openEphemeralSchemaDB(t)
 	conn := repo.RawDB()
+	conn.SetMaxOpenConns(1)
 	if _, err := conn.Exec(`CREATE TABLE t_unique (code TEXT)`); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
