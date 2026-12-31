@@ -58,8 +58,11 @@ func (r usageResult) toResponse() map[string]any {
 		if r.plan != "" {
 			out["plan"] = r.plan
 		}
-		if len(r.quotas) > 0 {
-			out["quotas"] = r.quotas
+		// extra must survive the message path too: the codex no-windows
+		// branch carries the reset-credit count here and the dashboard
+		// reads it off the response, not off the Go struct.
+		for k, v := range r.extra {
+			out[k] = v
 		}
 		return out
 	}
