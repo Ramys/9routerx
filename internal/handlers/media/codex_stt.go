@@ -85,7 +85,12 @@ func (h *MediaHandler) handleCodexSTT(w http.ResponseWriter, r *http.Request, bo
 		if attemptErr == nil {
 			return nil
 		}
-		if !handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure() {
+		// Keep the previous failure when the probe policy asks for it, but
+		// never drop the only error we have: a nil lastErr would end the loop
+		// reporting success after a failed attempt. The decision is always
+		// evaluated so the recorder still pairs the failure with its account.
+		keepPrevious := handlerutil.ProbeConnectionRecorderFrom(r.Context()).KeepPreviousFailure()
+		if lastErr == nil || !keepPrevious {
 			lastErr = attemptErr
 		}
 		if usePinned {
