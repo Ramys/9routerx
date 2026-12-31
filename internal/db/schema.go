@@ -703,6 +703,7 @@ var keiRouterTables = []tableDef{
 			{"resetDay", "INTEGER NOT NULL DEFAULT 1"},
 			{"usedThisPeriod", "INTEGER NOT NULL DEFAULT 0"},
 			{"lastUpdated", "TEXT NOT NULL DEFAULT ''"},
+			{"periodStart", "TEXT NOT NULL DEFAULT ''"},
 		},
 	},
 	// FASE 10.0 web-executor session pool: one sealed browser-session
