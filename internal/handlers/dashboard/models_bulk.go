@@ -116,7 +116,10 @@ func (h *DashboardHandler) saveCustomModelsBatch(w http.ResponseWriter, r *http.
 		// The same rules a single save applies, asked without writing: a batch must
 		// not accept a name the single-save path refuses, or a caller that retries
 		// one line at a time would see it rejected only then.
-		if code, detail, conflict := h.nameConflict(nsCustomModel, modelID); conflict {
+		if code, detail, conflict, err := h.nameConflict(nsCustomModel, modelID); err != nil {
+			skipped = append(skipped, customModelBatchSkip{ID: modelID, Reason: "could not check the name against existing entries", Code: "NAME_CHECK_FAILED"})
+			continue
+		} else if conflict {
 			skipped = append(skipped, customModelBatchSkip{ID: modelID, Reason: detail, Code: code})
 			continue
 		}

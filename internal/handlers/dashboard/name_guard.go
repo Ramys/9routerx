@@ -45,9 +45,16 @@ const (
 // not refuse either. It guards the write only, so rows that already collide
 // keep working — nothing is migrated or hidden.
 //
-// Returns true when it has already written the 409 and the caller must return.
+// Returns true when it has already written the response (the 409, or a 500 when
+// the collision check itself failed) and the caller must return.
 func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, name string) bool {
-	code, detail, conflict := h.nameConflict(namespace, name)
+	code, detail, conflict, err := h.nameConflict(namespace, name)
+	if err != nil {
+		// A failed read is not an absent alias: proceeding would write the name
+		// and only find out later, if ever, that it was already taken.
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "could not check the name against existing entries")
+		return true
+	}
 	if !conflict {
 		return false
 	}
@@ -56,17 +63,18 @@ func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, 
 }
 
 // nameConflict answers what writing name into namespace would collide with,
-// without writing anything.
+// without writing anything. A non-nil error means the answer is unknown (a
+// lookup failed), so the caller must refuse rather than assume no collision.
 //
 // It is the one definition of the rules, split out of guardNameCollision because
 // the bulk save (POST /api/models/custom with a `models` array) reports one
 // refused line per entry instead of answering one 409: sharing this decision is
 // what keeps a batch from being refused by a rule the single save would not
 // apply, or the other way round.
-func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail string, conflict bool) {
+func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail string, conflict bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || namespace == nsCustomModel {
-		return "", "", false
+		return "", "", false, nil
 	}
 
 	if namespace != nsCombo {
@@ -74,19 +82,23 @@ func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail st
 			return "COMBO_NAME_CONFLICT",
 				"a combo named \"" + name + "\" already answers to this name, and a bare request for \"" + name +
 					"\" is the combo, so the " + namespaceLabel(namespace) + " would never be reached; rename one of them",
-				true
+				true, nil
 		}
 	}
 
 	if namespace != nsModelAlias {
-		if target, err := h.Repo.GetModelAlias(name); err == nil && target != "" {
+		target, lookupErr := h.Repo.GetModelAlias(name)
+		if lookupErr != nil {
+			return "", "", false, lookupErr
+		}
+		if target != "" {
 			return "MODEL_ALIAS_CONFLICT",
 				"a model alias \"" + name + "\" already resolves this name, and an alias is consulted before a combo, so the combo would be unreachable; rename one of them",
-				true
+				true, nil
 		}
 	}
 
-	return "", "", false
+	return "", "", false, nil
 }
 
 // namespaceLabel names the bare-name space the caller is writing into, so a
