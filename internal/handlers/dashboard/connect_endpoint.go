@@ -33,6 +33,10 @@ func (h *DashboardHandler) HandleConnectClient(w http.ResponseWriter, r *http.Re
 			"unknown client: "+body.Client+" (the nine adapters are listed in the picker)")
 		return
 	}
+	if strings.TrimSpace(body.APIKey) == "" {
+		handlerutil.WriteJSONError(w, http.StatusBadRequest, "apiKey is required")
+		return
+	}
 	if required, ok := adapter.(clientconfig.ModelRequiredAdapter); ok && required.RequiresModel() && strings.TrimSpace(body.Model) == "" {
 		handlerutil.WriteJSONError(w, http.StatusUnprocessableEntity,
 			"model is required for "+adapter.ID()+" — pick a model in the form")
