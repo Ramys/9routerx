@@ -356,6 +356,26 @@ func (h *ChatHandler) oauthRefreshNeeded(connectionID string) (needs bool, proje
 	return true, projectID, nil
 }
 
+// persistRefreshedConnection writes a rotated token payload back to the
+// connection and reports a failed write as an error. The exchange already
+// spent the single-use refresh token, so a silent failure would leave the DB
+// holding a dead one and the connection could never refresh again. No retry:
+// the honest signal is an error so the operator can re-authenticate.
+func (h *ChatHandler) persistRefreshedConnection(connectionID, provider string, existing map[string]any) error {
+	mergedJSON, err := json.Marshal(existing)
+	if err != nil {
+		log.Error("oauth", "marshal conn data failed", "conn", connectionID, "error", err)
+		return fmt.Errorf("marshal refreshed OAuth connection %s: %w", connectionID, err)
+	}
+	// Through the repo, not a raw UPDATE: sealOnWrite is what keeps the
+	// refreshed access/refresh tokens out of cleartext when the vault is on.
+	if err := h.Repo.UpdateConnectionData(connectionID, string(mergedJSON)); err != nil {
+		log.Error("oauth", "persist refreshed token failed", "provider", provider, "conn", connectionID, "error", err)
+		return fmt.Errorf("persist refreshed OAuth token for %s: %w", connectionID, err)
+	}
+	return nil
+}
+
 // refreshOAuthLocked performs the exchange and persists the result. The caller
 // must hold the connection's refresh lock.
 func (h *ChatHandler) refreshOAuthLocked(connectionID, currentToken string) (oauthTokenResult, error) {
@@ -413,17 +433,12 @@ func (h *ChatHandler) refreshOAuthLocked(connectionID, currentToken string) (oau
 	if refreshResult.ProjectID != "" {
 		existing["projectId"] = refreshResult.ProjectID
 	}
-	mergedJSON, err := json.Marshal(existing)
-	if err != nil {
-		log.Error("oauth", "marshal connection data failed", "conn", connectionID, "error", err)
-	} else {
-		// Through the repo, not a raw UPDATE: sealOnWrite is what keeps the
-		// refreshed access/refresh tokens out of cleartext when the vault is on.
-		_ = h.Repo.UpdateConnectionData(connectionID, string(mergedJSON))
-	}
 	newPID := projectID
 	if refreshResult.ProjectID != "" {
 		newPID = refreshResult.ProjectID
+	}
+	if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
+		return oauthTokenResult{}, err
 	}
 	log.Info("oauth", "token refreshed", "provider", provider, "project", newPID)
 	h.clearOAuthAccountPark(connectionID)
@@ -504,15 +519,12 @@ func (h *ChatHandler) forceRefreshLocked(connectionID string) (oauthTokenResult,
 		}
 		oauth.MergeProviderSpecificData(existing, result.ProviderSpecificData)
 		existing["expiresAt"] = time.Now().Add(time.Duration(result.ExpiresIn) * time.Second).Format(time.RFC3339)
-		mergedJSON, err := json.Marshal(existing)
-		if err != nil {
-			log.Error("oauth", "marshal conn data failed", "conn", connectionID, "error", err)
-		} else {
-			_ = h.Repo.UpdateConnectionData(connectionID, string(mergedJSON))
-		}
 		newPID := oauthData.ProjectID
 		if result.ProjectID != "" {
 			newPID = result.ProjectID
+		}
+		if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
+			return oauthTokenResult{}, err
 		}
 		h.clearOAuthAccountPark(connectionID)
 		return oauthTokenResult{token: result.AccessToken, projectID: newPID}, nil
@@ -548,19 +560,16 @@ func (h *ChatHandler) forceRefreshLocked(connectionID string) (oauthTokenResult,
 	for k, v := range update {
 		existing[k] = v
 	}
-	mergedJSON, err := json.Marshal(existing)
-	if err != nil {
-		log.Error("oauth", "marshal conn data failed", "conn", connectionID, "error", err)
-	} else {
-		_ = h.Repo.UpdateConnectionData(connectionID, string(mergedJSON))
-	}
-
-	h.clearOAuthAccountPark(connectionID)
-
 	pid := ""
 	if v, ok := existing["projectId"].(string); ok {
 		pid = v
 	}
+	if err := h.persistRefreshedConnection(connectionID, provider, existing); err != nil {
+		return oauthTokenResult{}, err
+	}
+
+	h.clearOAuthAccountPark(connectionID)
+
 	log.Info("oauth", "token refreshed", "provider", provider, "project", pid)
 	return oauthTokenResult{token: tokenResp.AccessToken, projectID: pid}, nil
 }
