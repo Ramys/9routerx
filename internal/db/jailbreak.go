@@ -118,22 +118,26 @@ func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 // Unlike GetJailbreakPreset it does not treat an empty prompt as absent, so a
 // rules-only preset still counts as taken.
 func (r *Repo) JailbreakPresetExists(id string) (bool, error) {
-	key := jailbreakDocPrefix + id
+	keys := []string{jailbreakDocPrefix + id}
 	if id == "default" {
-		key = jailbreakDocKey
+		// GetJailbreakPreset reads the legacy doc:default row too, so a
+		// duplicate with id "default" must not overwrite either stored preset.
+		keys = []string{jailbreakDocKey, jailbreakDocPrefix + "default"}
 	}
-	var one int
-	err := r.db.QueryRowContext(context.Background(),
-		`SELECT 1 FROM kv WHERE scope = ? AND key = ? LIMIT 1`,
-		jailbreakScope, key,
-	).Scan(&one)
-	if err == sql.ErrNoRows {
-		return false, nil
+	for _, key := range keys {
+		var one int
+		err := r.db.QueryRowContext(context.Background(),
+			`SELECT 1 FROM kv WHERE scope = ? AND key = ? LIMIT 1`,
+			jailbreakScope, key,
+		).Scan(&one)
+		if err == nil {
+			return true, nil
+		}
+		if err != sql.ErrNoRows {
+			return false, err
+		}
 	}
-	if err != nil {
-		return false, err
-	}
-	return true, nil
+	return false, nil
 }
 
 func (r *Repo) getJailbreakDocByKey(key string) (*JailbreakDoc, error) {
