@@ -102,3 +102,73 @@ func TestHandleSearch_AntigravityRefreshesExpiredOAuthToken(t *testing.T) {
 		t.Errorf("token refresher called %d times, want 1", got)
 	}
 }
+
+// A disconnected client must stop waiting for a shared token refresh; the
+// refresh itself keeps running so its rotated credentials are persisted.
+func TestHandleSearch_AntigravityStopsWaitingForRefreshOnCancel(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	finished := make(chan struct{})
+
+	oauth.ResetRefreshCache()
+	previous := oauth.Get("antigravity")
+	oauth.Register("antigravity", func(context.Context, *oauth.Params) (*oauth.TokenResult, error) {
+		close(started)
+		<-release
+		close(finished)
+		return &oauth.TokenResult{AccessToken: "ag-fresh-token", RefreshToken: "ag-fresh-refresh", ExpiresIn: 3600}, nil
+	})
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+		<-finished
+		oauth.ResetRefreshCache()
+		if previous == nil {
+			oauth.Unregister("antigravity")
+			return
+		}
+		oauth.Register("antigravity", previous)
+	})
+
+	database, cleanup := setupMultimodalTestDB(t)
+	defer cleanup()
+
+	connData, _ := json.Marshal(map[string]any{
+		"apiKey":       "ag-stale-token",
+		"accessToken":  "ag-stale-token",
+		"refreshToken": "ag-refresh-token",
+		"expiresAt":    time.Now().Add(-time.Hour).UTC().Format(time.RFC3339),
+		"projectId":    "test-project-id",
+	})
+	if _, err := database.Exec(`INSERT INTO providerConnections (id, provider, authType, name, priority, isActive, data, createdAt, updatedAt) VALUES
+		('conn-ag-oauth', 'antigravity', 'oauth', 'Antigravity OAuth Test', 1, 1, ?, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z')`, string(connData)); err != nil {
+		t.Fatalf("seed connection: %v", err)
+	}
+
+	handler := newTestMediaHandler(db.NewRepo(database))
+	body := `{"model":"antigravity/search","query":"latest AI news"}`
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest("POST", "/v1/search", strings.NewReader(body)).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	done := make(chan struct{})
+	go func() {
+		handler.HandleSearch(rec, req)
+		close(done)
+	}()
+
+	<-started
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("search handler kept waiting for token refresh after the client canceled")
+	}
+	if rec.Code != 499 {
+		t.Fatalf("expected 499 after cancellation, got %d: %s", rec.Code, rec.Body.String())
+	}
+}

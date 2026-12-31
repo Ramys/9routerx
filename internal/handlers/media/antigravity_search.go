@@ -186,8 +186,27 @@ func (h *MediaHandler) tryAntigravitySearchConn(w http.ResponseWriter, r *http.R
 		return searchError(http.StatusUnauthorized, fmt.Sprintf("no API key found for antigravity connection %s", conn.ID))
 	}
 
-	// Refresh token if expired, same as the image/STT paths.
-	refreshedKey, pid, err := h.ChatH.RefreshOAuthTokenIfExpired(conn.ID, apiKey)
+	// Refresh token if expired, same as the image/STT paths. The shared refresh
+	// keeps running when the client disconnects so rotated credentials are not
+	// lost, but this request stops waiting for it.
+	type refreshResult struct {
+		key string
+		pid string
+		err error
+	}
+	refreshCh := make(chan refreshResult, 1)
+	go func(connectionID, token string) {
+		key, pid, err := h.ChatH.RefreshOAuthTokenIfExpired(connectionID, token)
+		refreshCh <- refreshResult{key: key, pid: pid, err: err}
+	}(conn.ID, apiKey)
+	var refreshedKey, pid string
+	var err error
+	select {
+	case res := <-refreshCh:
+		refreshedKey, pid, err = res.key, res.pid, res.err
+	case <-r.Context().Done():
+		return searchError(chat.StatusClientClosedRequest, "client closed request")
+	}
 	if err != nil {
 		log.Warn("media", "antigravity OAuth token refresh error", "conn", conn.ID, "error", err)
 	}
