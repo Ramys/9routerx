@@ -1331,12 +1331,112 @@ func addColumnIfMissing(db schemaExec, table, column, definition string) error {
 }
 
 // ensureUniqueColumnIndex restores the UNIQUE guarantee ALTER TABLE ADD COLUMN
-// cannot carry, including for a column that already exists without it.
+// cannot carry, including for a column that already exists without it. A
+// column already protected by a primary key or a single-column unique index
+// needs no second index.
 func ensureUniqueColumnIndex(db schemaExec, table, column string) error {
+	covered, err := columnHasUniqueGuarantee(db, table, column)
+	if err != nil {
+		return err
+	}
+	if covered {
+		return nil
+	}
 	idx := fmt.Sprintf("CREATE UNIQUE INDEX IF NOT EXISTS %s ON %s (%s)",
 		schemaQuoteIdent("ux_"+table+"_"+column), schemaQuoteIdent(table), schemaQuoteIdent(column))
 	if _, err := db.ExecContext(context.Background(), idx); err != nil {
 		return fmt.Errorf("core schema: unique index for %s.%s: %w", table, column, err)
 	}
 	return nil
+}
+
+// columnHasUniqueGuarantee reports whether column is already covered by a
+// primary key or a single-column unique index.
+func columnHasUniqueGuarantee(db schemaExec, table, column string) (bool, error) {
+	ctx := context.Background()
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("PRAGMA table_info(%s)", schemaQuoteIdent(table)))
+	if err != nil {
+		return false, fmt.Errorf("core schema: inspect %s constraint: %w", table, err)
+	}
+	var (
+		cid, notNull, pk int
+		name, colType    string
+		dflt             sql.NullString
+	)
+	primary := false
+	for rows.Next() {
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return false, fmt.Errorf("core schema: scan %s constraint: %w", table, err)
+		}
+		if name == column && pk > 0 {
+			primary = true
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return false, fmt.Errorf("core schema: close %s constraint: %w", table, err)
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("core schema: read %s constraint: %w", table, err)
+	}
+	if primary {
+		return true, nil
+	}
+
+	idxRows, err := db.QueryContext(ctx, `SELECT name FROM pragma_index_list(?) WHERE "unique" = 1`, table)
+	if err != nil {
+		return false, fmt.Errorf("core schema: inspect %s indexes: %w", table, err)
+	}
+	var indexes []string
+	for idxRows.Next() {
+		var idx string
+		if err := idxRows.Scan(&idx); err != nil {
+			_ = idxRows.Close()
+			return false, fmt.Errorf("core schema: scan %s indexes: %w", table, err)
+		}
+		indexes = append(indexes, idx)
+	}
+	if err := idxRows.Close(); err != nil {
+		return false, fmt.Errorf("core schema: close %s indexes: %w", table, err)
+	}
+	if err := idxRows.Err(); err != nil {
+		return false, fmt.Errorf("core schema: read %s indexes: %w", table, err)
+	}
+
+	for _, idx := range indexes {
+		cols, err := indexColumns(db, idx)
+		if err != nil {
+			return false, err
+		}
+		if len(cols) == 1 && cols[0] == column {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// indexColumns lists the columns an index covers.
+func indexColumns(db schemaExec, index string) ([]string, error) {
+	rows, err := db.QueryContext(context.Background(), `SELECT name FROM pragma_index_info(?)`, index)
+	if err != nil {
+		return nil, fmt.Errorf("core schema: inspect index %s: %w", index, err)
+	}
+	var cols []string
+	for rows.Next() {
+		var name sql.NullString
+		if err := rows.Scan(&name); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("core schema: scan index %s: %w", index, err)
+		}
+		if name.Valid {
+			cols = append(cols, name.String)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("core schema: close index %s: %w", index, err)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("core schema: read index %s: %w", index, err)
+	}
+	return cols, nil
 }
