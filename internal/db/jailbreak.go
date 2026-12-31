@@ -413,23 +413,25 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 		`SELECT key FROM kv WHERE scope = ? AND (key LIKE ? OR key = ?)`,
 		jailbreakScope, jailbreakDocPrefix+"%", jailbreakDocKey,
 	)
-	if pErr == nil {
-		defer func() { _ = pRows.Close() }()
-		for pRows.Next() {
-			var pk string
-			if pRows.Scan(&pk) == nil {
-				if pk == jailbreakDocKey || pk == jailbreakDocPrefix+"default" {
-					validPresets["default"] = true
-				} else if strings.HasPrefix(pk, jailbreakDocPrefix) {
-					validPresets[pk[len(jailbreakDocPrefix):]] = true
-				}
-			}
+	if pErr != nil {
+		return nil, fmt.Errorf("list jailbreak presets: %w", pErr)
+	}
+	defer func() { _ = pRows.Close() }()
+	for pRows.Next() {
+		var pk string
+		if err := pRows.Scan(&pk); err != nil {
+			return nil, fmt.Errorf("scan jailbreak preset: %w", err)
 		}
-		// A partial read here would silently drop presets from the valid set,
-		// which unbinds every model armed to them. Fail instead.
-		if err := pRows.Err(); err != nil {
-			return nil, fmt.Errorf("list jailbreak presets: %w", err)
+		if pk == jailbreakDocKey || pk == jailbreakDocPrefix+"default" {
+			validPresets["default"] = true
+		} else if strings.HasPrefix(pk, jailbreakDocPrefix) {
+			validPresets[pk[len(jailbreakDocPrefix):]] = true
 		}
+	}
+	// A partial read here would silently drop presets from the valid set,
+	// which unbinds every model armed to them. Fail instead.
+	if err := pRows.Err(); err != nil {
+		return nil, fmt.Errorf("list jailbreak presets: %w", err)
 	}
 
 	rows, err := r.db.QueryContext(
@@ -446,7 +448,7 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 	for rows.Next() {
 		var k, raw string
 		if err := rows.Scan(&k, &raw); err != nil {
-			continue
+			return nil, fmt.Errorf("scan jailbreak model config: %w", err)
 		}
 		var cfg JailbreakModelConfig
 		if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
@@ -466,13 +468,16 @@ func (r *Repo) ListJailbreakModelConfigs() (map[string]JailbreakModelConfig, err
 		// Only the delete button removes a row.
 		out[k[len(jailbreakModelPrefix):]] = cfg
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list jailbreak model configs: %w", err)
+	}
 	for _, k := range orphaned {
 		_, _ = r.db.ExecContext(context.Background(), `DELETE FROM kv WHERE scope = ? AND key = ?`, jailbreakScope, k)
 	}
 	if len(orphaned) > 0 {
 		r.invalidateJailbreakRuleset()
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // GetJailbreakDocForModel returns the resolved preset document for a single
