@@ -194,13 +194,28 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 				reconcileErr = err
 				return models, storedRules, false
 			}
+			// A concurrent edit may already have added every model the rules
+			// claim, leaving membership untouched: Reconcile then reports no
+			// change, but the submitted rules and their refreshed snapshots
+			// still have to be stored. Compare the encoded lists so a
+			// rules-only change is written too.
+			storedEncoded, err := smart.EncodeRules(storedRules)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
+			newEncoded, err := smart.EncodeRules(newRules)
+			if err != nil {
+				reconcileErr = err
+				return models, storedRules, false
+			}
 			res.Models = newModels
 			if dirty {
 				res.Added, res.Removed = stringDiff(models, newModels)
 			} else {
 				res.Added, res.Removed = nil, nil
 			}
-			return newModels, newRules, dirty
+			return newModels, newRules, dirty || storedEncoded != newEncoded
 		})
 	if reconcileErr != nil {
 		writeSmartRuleError(w, "INVALID_RULE", reconcileErr.Error())

@@ -529,4 +529,73 @@ func TestSmartLoadMergesConcurrentComboEdit(t *testing.T) {
 	}
 }
 
+func TestSmartLoadStoresRulesWhenConcurrentEditAddsModel(t *testing.T) {
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	router := setupTestRouter(repo)
+	seedSmartNode(t, repo.RawDB(), "node-kenari", "kenari", "deepseek-v4")
+
+	rec := postJSON(t, router, "/api/combos", map[string]any{
+		"id": "ds-all", "name": "ds-all", "models": []string{},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create combo = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// A concurrent edit adds the very model the submitted rule matches before
+	// ReconcileCombo's transaction. The plan then finds the membership already
+	// satisfied and reports no change, so only the rule comparison can still
+	// persist the submitted rules and their refreshed snapshot.
+	var hookErr error
+	smartLoadBeforeReconcile = func() {
+		_, hookErr = repo.RawDB().Exec(
+			`UPDATE combos SET models = ? WHERE id = ?`,
+			`["kenari/deepseek-v4"]`, "ds-all",
+		)
+	}
+	defer func() { smartLoadBeforeReconcile = nil }()
+
+	rec = postJSON(t, router, "/api/combos/ds-all/smart/load", map[string]any{
+		"matchRules": []any{map[string]any{"pattern": "kenari/deepseek*", "mode": "glob"}},
+	})
+	if hookErr != nil {
+		t.Fatalf("concurrent edit: %v", hookErr)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("smart load = %d: %s", rec.Code, rec.Body.String())
+	}
+	var res map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if changed, _ := res["changed"].(bool); !changed {
+		t.Fatalf("changed = %v, want true: the rules were stored", res["changed"])
+	}
+	if added, _ := res["added"].([]any); len(added) != 0 {
+		t.Errorf("added = %v, want empty: membership did not change", added)
+	}
+
+	stored, err := repo.GetComboRules(context.Background(), "ds-all")
+	if err != nil {
+		t.Fatalf("GetComboRules: %v", err)
+	}
+	rules, err := smart.ParseRules(stored)
+	if err != nil {
+		t.Fatalf("ParseRules: %v", err)
+	}
+	if len(rules) != 1 || rules[0].Pattern != "kenari/deepseek*" {
+		t.Fatalf("stored rules = %+v, want the submitted rule", rules)
+	}
+	if !slices.Contains(rules[0].Resolved, "kenari/deepseek-v4") {
+		t.Errorf("rule snapshot = %v, want the refreshed resolved model", rules[0].Resolved)
+	}
+	models, err := comboModels(mustCombo(t, repo, "ds-all").Models)
+	if err != nil {
+		t.Fatalf("comboModels: %v", err)
+	}
+	if len(models) != 1 || models[0] != "kenari/deepseek-v4" {
+		t.Errorf("models = %v, want the concurrent membership preserved once", models)
+	}
+}
+
 var _ = fmt.Sprintf
