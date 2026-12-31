@@ -1,6 +1,6 @@
 ### Fixed
 - Dashboard connection probes bound to an edge relay no longer fall back to the host IP with the stored provider credential when the relay client cannot be built. An unusable relay or upstream now yields a failing, no-direct-replay client, and an empty upstream relays the probe request URL. A malformed non-relay proxy URL is also refused.
-- A relay secret is refused over a non-https relay, matching the production relay transport, and the probe keeps the relay's own Path/RawPath/RawQuery (Netlify's `/.netlify/functions/relay`) instead of rewriting the dial URL to `/`. Relay probe clients now carry the probe redirect policy: a relay 30x to another origin is refused, a same-origin hop is followed.
+- A relay secret is refused over a non-https relay, matching the production relay transport, and the probe keeps the relay's own Path/RawPath/RawQuery (Netlify's `/.netlify/functions/relay`) instead of rewriting the dial URL to `/`. Relay probe clients now carry the probe redirect policy: a relay 30x to another origin is refused, a same-origin hop is followed. The relay target follows each request URL, so a connection whose base URL is the API root (`.../v1`) still forwards catalogue probes to `.../v1/models`.
 - The Nous model catalogue resolves the bound proxy pool before any catalogue read or token refresh, and aborts with 502 when the pool has no usable URL. The catalogue request runs through the pool client marked no-direct-replay, so neither an unexpired token nor a pasted key leaves from the host's own egress.
 
 ### Verification

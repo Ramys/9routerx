@@ -110,16 +110,12 @@ func (t *probeRelayRoundTripper) RoundTrip(req *http.Request) (*http.Response, e
 		base = http.DefaultTransport
 	}
 
-	target := t.target
+	target, ok := splitRelayTarget(req.URL.String())
+	if !ok {
+		target = t.target
+	}
 	if target.origin == "" {
-		// No provider base URL on the connection (registry-default providers):
-		// the probe request itself is the destination, so relay that instead of
-		// dropping the target headers and letting the relay guess.
-		var ok bool
-		target, ok = splitRelayTarget(req.URL.String())
-		if !ok {
-			return nil, errors.New("relay: request has no usable target")
-		}
+		return nil, errors.New("relay: request has no usable target")
 	}
 
 	relayed := req.Clone(req.Context())

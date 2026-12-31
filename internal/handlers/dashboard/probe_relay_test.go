@@ -61,6 +61,38 @@ func TestProbeRelayClient_RoutesThroughTheRelay(t *testing.T) {
 	}
 }
 
+// A configured base URL is often the API root (https://host/v1) while the
+// probe requests a child path (/v1/models). The relay destination must follow
+// the actual request URL, as production relay headers do, or the probe asks
+// the relay for the bare base path and misreads the response.
+func TestProbeRelayClient_UsesRequestTargetWhenUpstreamIsBase(t *testing.T) {
+	var gotTarget, gotPath string
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTarget = r.Header.Get("x-relay-target")
+		gotPath = r.Header.Get("x-relay-path")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer relay.Close()
+
+	client := newProbeRelayClient(relay.URL, "https://inference-api.nousresearch.com/v1", "")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "https://inference-api.nousresearch.com/v1/models", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("probe through relay: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if gotTarget != "https://inference-api.nousresearch.com" {
+		t.Errorf("x-relay-target = %q, want the request origin", gotTarget)
+	}
+	if gotPath != "/v1/models" {
+		t.Errorf("x-relay-path = %q, want the request path", gotPath)
+	}
+}
+
 // The relay's own scheme must be honoured, not forced to https: a self-hosted
 // relay on http would otherwise get a TLS handshake it cannot answer.
 func TestProbeRelayClient_KeepsRelayScheme(t *testing.T) {
