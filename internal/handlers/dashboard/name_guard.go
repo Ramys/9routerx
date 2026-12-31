@@ -62,14 +62,14 @@ func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, 
 }
 
 // nameConflict answers what writing name into namespace would collide with,
-// without writing anything.
+// without writing anything. A non-nil error means the answer is unknown (a
+// lookup failed), so the caller must refuse rather than assume no collision.
 //
 // It is the one definition of the rules, split out of guardNameCollision because
 // the bulk save (POST /api/models/custom with a `models` array) reports one
 // refused line per entry instead of answering one 409: sharing this decision is
 // what keeps a batch from being refused by a rule the single save would not
 // apply, or the other way round.
-//
 // A lookup error is returned, never folded into "no conflict": an unreadable
 // repo must refuse the write, or the guard silently stops guarding exactly when
 // the database is unhealthy.

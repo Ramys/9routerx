@@ -264,6 +264,27 @@ func TestGuardNameCollision(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("a failed alias lookup refuses the write instead of assuming no alias", func(t *testing.T) {
+		h, cleanup := seed(t)
+		defer cleanup()
+
+		// Closing the handle is the one way to make the alias read fail without
+		// a seam in the concrete repo. The guard must answer 500: treating the
+		// error as "no alias" would let the combo write proceed and leave the
+		// new combo unreachable behind the alias it never saw.
+		if err := h.Repo.RawDB().Close(); err != nil {
+			t.Fatalf("close db: %v", err)
+		}
+
+		rec := httptest.NewRecorder()
+		if !h.guardNameCollision(rec, nsCombo, "fresh-combo") {
+			t.Fatal("guardNameCollision = false, want true after a failed lookup")
+		}
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body %s)", rec.Code, rec.Body)
+		}
+	})
 }
 
 // A failed lookup must refuse the write, not read as "no conflict": the guard is
