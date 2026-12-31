@@ -82,7 +82,10 @@ func (r *Repo) SaveJailbreakDoc(d *JailbreakDoc) error {
 func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 	if id == "" || id == "default" {
 		doc, err := r.getJailbreakDocByKey(jailbreakDocKey)
-		if err == nil && doc.Prompt != "" {
+		if err != nil {
+			return nil, err
+		}
+		if doc.Prompt != "" {
 			doc.ID = "default"
 			if doc.Name == "" {
 				doc.Name = "Default"
@@ -90,7 +93,10 @@ func (r *Repo) GetJailbreakPreset(id string) (*JailbreakDoc, error) {
 			return doc, nil
 		}
 		doc, err = r.getJailbreakDocByKey(jailbreakDocPrefix + "default")
-		if err == nil && doc.Prompt != "" {
+		if err != nil {
+			return nil, err
+		}
+		if doc.Prompt != "" {
 			doc.ID = "default"
 			if doc.Name == "" {
 				doc.Name = "Default"
