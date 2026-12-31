@@ -28,7 +28,9 @@ func TestEncodePayloadWritesEveryJudgedSlot(t *testing.T) {
 			name:   "change inside the second slot",
 			slots:  []string{"abc", "def"},
 			masked: "abcXef",
-			want:   []string{"abcX", "ef"},
+			// The change starts at offset 3, the second slot's first byte, so
+			// the first slot is untouched.
+			want: []string{"abc", "Xef"},
 		},
 		{
 			name:   "replacement covers both slots",
