@@ -300,11 +300,40 @@ func connectionSecretHint(data map[string]any) string {
 // secret material, and a proxy URL's userinfo is exactly that.
 func maskURLUserInfo(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || u.User == nil {
+	if err != nil {
+		return stripUserInfo(raw)
+	}
+	if u.User == nil {
 		return raw
 	}
 	u.User = url.User("***")
 	return u.String()
+}
+
+// stripUserInfo drops the userinfo section of a URL the parser rejected.
+// url.Parse returns a nil URL on malformed input, so the raw value is all
+// there is; cut everything between the scheme separator and the last '@'
+// before the first '/', '?' or '#'. A value with no scheme separator but an
+// '@' collapses to a constant marker, since its userinfo cannot be located.
+func stripUserInfo(raw string) string {
+	sep := strings.Index(raw, "://")
+	if sep < 0 {
+		if strings.Contains(raw, "@") {
+			return "***"
+		}
+		return raw
+	}
+	rest := raw[sep+3:]
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority := rest[:end]
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return raw
+	}
+	return raw[:sep+3] + authority[at+1:] + rest[end:]
 }
 
 // sanitizeProviderConnection mirrors upstream sanitize(): only safe fields,
