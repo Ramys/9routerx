@@ -124,6 +124,15 @@ func (h *ChatHandler) MimoFreeChat(ctx context.Context, w http.ResponseWriter, b
 			return fmt.Errorf("mimo re-bootstrap: %w", err)
 		}
 		req.Header.Set(constants.HeaderAuthorization, constants.AuthPrefixBearer+jwt)
+		// The first Do consumed req.Body, so the retry would send an empty
+		// payload while ContentLength still advertises the original length.
+		if req.GetBody == nil {
+			return fmt.Errorf("mimo retry: request body cannot be replayed")
+		}
+		req.Body, err = req.GetBody()
+		if err != nil {
+			return fmt.Errorf("mimo retry body: %w", err)
+		}
 		resp, err = h.Client.Do(req)
 		if err != nil {
 			return fmt.Errorf("mimo retry: %w", err)
