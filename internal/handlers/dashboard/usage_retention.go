@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -141,7 +142,7 @@ func requestedLedgerDays(r *http.Request) (int, error) {
 		return parseLedgerDays(raw)
 	}
 	if raw := r.URL.Query().Get("before"); raw != "" {
-		return daysFromBefore(raw)
+		return daysFromBefore(raw, time.Now())
 	}
 	var body pruneUsageRequest
 	parsed, err := decodeOptionalJSON(r, &body)
@@ -156,7 +157,7 @@ func requestedLedgerDays(r *http.Request) (int, error) {
 			return *body.Days, nil
 		}
 		if body.Before != "" {
-			return daysFromBefore(body.Before)
+			return daysFromBefore(body.Before, time.Now())
 		}
 	}
 	return 0, nil
@@ -188,7 +189,7 @@ func validateLedgerDays(days int) error {
 // boundary rule. The derived window is validated against the same ceiling as a
 // literal day count, so an ancient date cannot ask for a scan the ceiling exists
 // to bound.
-func daysFromBefore(before string) (int, error) {
+func daysFromBefore(before string, now time.Time) (int, error) {
 	when, err := time.Parse(time.RFC3339, before)
 	if err != nil {
 		when, err = time.Parse("2006-01-02", before)
@@ -196,14 +197,17 @@ func daysFromBefore(before string) (int, error) {
 			return 0, errBadLedgerBefore
 		}
 	}
-	since := time.Since(when)
+	since := now.Sub(when)
 	if since <= 0 {
 		return 0, errLedgerBeforeFuture
 	}
-	// A cutoff less than a day in the past rounds to zero, which the caller reads
-	// as "not configured" and the handler then refuses with the wrong
-	// explanation. One day is the smallest window that means anything here.
-	days := max(int(since.Hours()/24), 1)
+	// Round up, never down: the repository prunes rows older than now-days*24h,
+	// so a floored window moves the cutoff later than the requested instant and
+	// deletes rows the caller asked to keep (a date-only cutoff parses as
+	// midnight UTC, so flooring loses most of a day). One day is the smallest
+	// window that means anything: a cutoff less than a day in the past must not
+	// round to the zero the caller reads as "not configured".
+	days := max(int(math.Ceil(since.Hours()/24)), 1)
 	if err := validateLedgerDays(days); err != nil {
 		return 0, err
 	}

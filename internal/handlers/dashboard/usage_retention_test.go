@@ -2,6 +2,7 @@
 package dashboard
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,56 +69,72 @@ func TestRequestedLedgerDays(t *testing.T) {
 
 // An explicit cutoff is converted into the day window the repository takes, and
 // the derived value answers the same ceilings and refusals as a literal count.
+// The clock is injected so the day-boundary cases are exact: the repository
+// prunes rows older than now-days*24h, so the window must round UP to the
+// elapsed time and never shrink the keep-range below the requested instant.
 func TestDaysFromBefore(t *testing.T) {
-	now := time.Now().UTC()
+	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
-	t.Run("a past date yields the equivalent window", func(t *testing.T) {
-		got, err := daysFromBefore(now.AddDate(0, 0, -40).Format("2006-01-02"))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 40 {
-			t.Errorf("days = %d, want 40", got)
-		}
-	})
+	tests := []struct {
+		name    string
+		before  string
+		want    int
+		wantErr error
+	}{
+		{
+			name:   "a date-only cutoff keeps the whole elapsed day",
+			before: "2026-06-14", // midnight UTC, 36h before now
+			want:   2,
+		},
+		{
+			name:   "1.9 days rounds up to 2",
+			before: now.Add(-45*time.Hour - 36*time.Minute).Format(time.RFC3339),
+			want:   2,
+		},
+		{
+			name:   "an exact multiple of a day stays exact",
+			before: now.Add(-72 * time.Hour).Format(time.RFC3339),
+			want:   3,
+		},
+		{
+			name:   "less than a day rounds up to one, never zero",
+			before: now.Add(-1 * time.Hour).Format(time.RFC3339),
+			want:   1,
+		},
+		{
+			name:    "a future instant is refused",
+			before:  now.Add(48 * time.Hour).Format(time.RFC3339),
+			wantErr: errLedgerBeforeFuture,
+		},
+		{
+			name:    "an unparseable cutoff is refused",
+			before:  "last tuesday",
+			wantErr: errBadLedgerBefore,
+		},
+		{
+			name:    "an ancient cutoff is refused by the ceiling",
+			before:  "1800-01-01",
+			wantErr: errLedgerDaysTooWide,
+		},
+	}
 
-	t.Run("an RFC3339 instant is accepted", func(t *testing.T) {
-		got, err := daysFromBefore(now.Add(-72 * time.Hour).Format(time.RFC3339))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 3 {
-			t.Errorf("days = %d, want 3", got)
-		}
-	})
-
-	t.Run("the same day rounds up to one day, never zero", func(t *testing.T) {
-		got, err := daysFromBefore(now.Add(-1 * time.Hour).Format(time.RFC3339))
-		if err != nil {
-			t.Fatalf("daysFromBefore: %v", err)
-		}
-		if got != 1 {
-			t.Errorf("days = %d, want 1 (a window must never round to the 'not configured' zero)", got)
-		}
-	})
-
-	t.Run("a future instant is refused", func(t *testing.T) {
-		if _, err := daysFromBefore(now.Add(48 * time.Hour).Format(time.RFC3339)); err == nil {
-			t.Error("daysFromBefore accepted an instant in the future")
-		}
-	})
-
-	t.Run("an unparseable cutoff is refused", func(t *testing.T) {
-		if _, err := daysFromBefore("last tuesday"); err == nil {
-			t.Error("daysFromBefore accepted an unparseable cutoff")
-		}
-	})
-
-	t.Run("an ancient cutoff is refused by the ceiling", func(t *testing.T) {
-		if _, err := daysFromBefore("1800-01-01"); err == nil {
-			t.Error("daysFromBefore accepted a date far beyond the ceiling")
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := daysFromBefore(tt.before, now)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("daysFromBefore(%q) error = %v, want %v", tt.before, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("daysFromBefore: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("daysFromBefore(%q) = %d, want %d", tt.before, got, tt.want)
+			}
+		})
+	}
 }
 
 // ?dryRun= only accepts the affirmative spellings; anything else must be read as
