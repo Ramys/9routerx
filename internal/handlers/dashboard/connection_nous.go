@@ -51,7 +51,14 @@ func (h *DashboardHandler) writeNousModels(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	client, _, _ := h.probeHTTPClient(data, raw)
+	// A bound pool with no usable URL must abort here: a nil client would be
+	// replaced by a default-transport one inside refreshConnectionToken, and
+	// the stored Nous refresh token would leave from the host's own egress.
+	client, _, err := h.probeHTTPClient(data, raw)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
+		return
+	}
 	tokens := h.refreshConnectionToken(r.Context(), conn.ID, "nous", data, client)
 	if tokens == nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "Nous token refresh failed")

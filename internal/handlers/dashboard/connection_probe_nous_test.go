@@ -89,6 +89,43 @@ func TestNousConnectionOAuthBearer(t *testing.T) {
 	}
 }
 
+// A bound pool with no usable URL must refuse the catalogue refresh instead of
+// letting refreshConnectionToken swap in a default-transport client: the stored
+// refresh token would leave from the host's own egress.
+func TestNousModelsRefusesUnusablePoolBeforeRefresh(t *testing.T) {
+	repo, cleanup := setupProbeTestDB(t)
+	defer cleanup()
+
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO proxyPools (id, isActive, data, createdAt, updatedAt) VALUES ('pool-nous-empty', 1, '{"urls":[],"type":"vercel"}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+	); err != nil {
+		t.Fatalf("insert pool: %v", err)
+	}
+	if err := repo.CreateProviderConnectionFull("n", "nous", "oauth", "Nous", nil,
+		`{"refreshToken":"r","expiresAt":"2000-01-01T00:00:00Z","providerSpecificData":{"proxyPoolId":"pool-nous-empty"}}`); err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+
+	refreshes := 0
+	original := oauth.Get("nous")
+	t.Cleanup(func() { oauth.Register("nous", original) })
+	t.Cleanup(oauth.ResetRefreshCache)
+	oauth.Register("nous", func(context.Context, *oauth.Params) (*oauth.TokenResult, error) {
+		refreshes++
+		return &oauth.TokenResult{AccessToken: "fresh"}, nil
+	})
+
+	h := NewDashboardHandler(repo)
+	rec := httptest.NewRecorder()
+	h.writeConnectionModels(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/providers/n/models", nil), "n")
+	if rec.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502 for an unusable bound pool", rec.Code)
+	}
+	if refreshes != 0 {
+		t.Errorf("refresh ran %d times, want 0: the pool error must abort first", refreshes)
+	}
+}
+
 func TestNousCatalogAndSync(t *testing.T) {
 	const rows = `[{"id":"org/chat","name":"Chat","context_length":4096},{"id":"org/img","architecture":{"output_modalities":["image"]}}]`
 	for _, tc := range []struct {
