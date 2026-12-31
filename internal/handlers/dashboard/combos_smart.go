@@ -125,6 +125,11 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusNotFound, "combo not found")
 		return
 	}
+	storedRulesRaw, err := h.Repo.GetComboRules(r.Context(), id)
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	body, err := readJSONBody(w, r)
 	if err != nil {
 		return
@@ -133,7 +138,7 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 	if _, ok := body["matchRules"]; ok {
 		rules, err = smart.DecodeRules(body["matchRules"])
 	} else {
-		rules, err = smart.ParseRules(combo.MatchRules)
+		rules, err = smart.ParseRules(storedRulesRaw)
 	}
 	if err != nil {
 		writeSmartRuleError(w, "INVALID_RULE", err.Error())
@@ -153,20 +158,29 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	res, err := smart.Preview(members, rules, candidates)
+	newModels, newRules, dirty, err := smart.Reconcile(members, rules, candidates)
+	if err != nil {
+		writeSmartRuleError(w, "INVALID_RULE", err.Error())
+		return
+	}
+	// A rule-only edit (a changed pattern that selects the same models, or a
+	// deleted rule whose models are already gone) leaves the membership delta
+	// empty, but the rule list itself still has to be persisted.
+	ruleChanged, err := smartRulesChanged(storedRulesRaw, newRules)
 	if err != nil {
 		writeSmartRuleError(w, "INVALID_RULE", err.Error())
 		return
 	}
 	// Nothing to do is not an error: the operator pressed the button and the
 	// rules already describe the membership.
-	if len(res.Added) == 0 && len(res.Removed) == 0 {
+	if !dirty && !ruleChanged {
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"combo": combo.Name, "added": []string{}, "removed": []string{},
-			"models": res.Models, "changed": false,
+			"models": newModels, "changed": false,
 		})
 		return
 	}
+	added, removed := stringDiff(members, newModels)
 	// The write goes through ReconcileCombo so the membership and the rule
 	// snapshots land in one transaction, the same way the automatic half does
 	// it: a read-modify-write racing an operator edit would otherwise drop the
@@ -174,7 +188,7 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 	// carries is what a later reconcile reads to know which members it owns.
 	changed, err := h.Repo.ReconcileCombo(r.Context(), id,
 		func(models []string, _ []smart.Rule) ([]string, []smart.Rule, bool) {
-			return res.Models, rules, true
+			return newModels, newRules, true
 		})
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusInternalServerError, err.Error())
@@ -185,17 +199,37 @@ func (h *DashboardHandler) HandleComboSmartLoad(w http.ResponseWriter, r *http.R
 		// written, and saying so beats reporting a delta that never landed.
 		handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 			"combo": combo.Name, "added": []string{}, "removed": []string{},
-			"models": res.Models, "changed": false,
+			"models": newModels, "changed": false,
 		})
 		return
 	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"combo":   combo.Name,
-		"added":   res.Added,
-		"removed": res.Removed,
-		"models":  res.Models,
+		"added":   added,
+		"removed": removed,
+		"models":  newModels,
 		"changed": true,
 	})
+}
+
+// smartRulesChanged reports whether the rule list that would be stored differs
+// from the one already on the row. Both sides are compared in canonical encoded
+// form because the stored column may be blank or "null" for a combo with no
+// rules.
+func smartRulesChanged(storedRaw string, next []smart.Rule) (bool, error) {
+	stored, err := smart.ParseRules(storedRaw)
+	if err != nil {
+		return false, err
+	}
+	storedEnc, err := smart.EncodeRules(stored)
+	if err != nil {
+		return false, err
+	}
+	nextEnc, err := smart.EncodeRules(next)
+	if err != nil {
+		return false, err
+	}
+	return storedEnc != nextEnc, nil
 }
 
 // decodeComboRules reads the matchRules field of a combo write.
