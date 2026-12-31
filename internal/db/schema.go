@@ -1358,6 +1358,7 @@ func columnHasUniqueGuarantee(db schemaExec, table, column string) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("core schema: inspect %s constraint: %w", table, err)
 	}
+	defer func() { _ = rows.Close() }()
 	var (
 		cid, notNull, pk int
 		name, colType    string
@@ -1366,7 +1367,6 @@ func columnHasUniqueGuarantee(db schemaExec, table, column string) (bool, error)
 	primary := false
 	for rows.Next() {
 		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
-			_ = rows.Close()
 			return false, fmt.Errorf("core schema: scan %s constraint: %w", table, err)
 		}
 		if name == column && pk > 0 {
@@ -1387,11 +1387,11 @@ func columnHasUniqueGuarantee(db schemaExec, table, column string) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("core schema: inspect %s indexes: %w", table, err)
 	}
+	defer func() { _ = idxRows.Close() }()
 	var indexes []string
 	for idxRows.Next() {
 		var idx string
 		if err := idxRows.Scan(&idx); err != nil {
-			_ = idxRows.Close()
 			return false, fmt.Errorf("core schema: scan %s indexes: %w", table, err)
 		}
 		indexes = append(indexes, idx)
@@ -1421,11 +1421,11 @@ func indexColumns(db schemaExec, index string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("core schema: inspect index %s: %w", index, err)
 	}
+	defer func() { _ = rows.Close() }()
 	var cols []string
 	for rows.Next() {
 		var name sql.NullString
 		if err := rows.Scan(&name); err != nil {
-			_ = rows.Close()
 			return nil, fmt.Errorf("core schema: scan index %s: %w", index, err)
 		}
 		if name.Valid {
