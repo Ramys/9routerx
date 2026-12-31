@@ -2,6 +2,7 @@
 package dashboard
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -45,14 +46,12 @@ const (
 // not refuse either. It guards the write only, so rows that already collide
 // keep working — nothing is migrated or hidden.
 //
-// Returns true when it has already written the response (the 409, or a 500 when
-// the collision check itself failed) and the caller must return.
+// Returns true when it has already written a response (the 409 or a 500 for a
+// failed lookup) and the caller must return.
 func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, name string) bool {
 	code, detail, conflict, err := h.nameConflict(namespace, name)
 	if err != nil {
-		// A failed read is not an absent alias: proceeding would write the name
-		// and only find out later, if ever, that it was already taken.
-		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "could not check the name against existing entries")
+		handlerutil.WriteInternalError(w, "dashboard", "failed to check name collision", err)
 		return true
 	}
 	if !conflict {
@@ -71,6 +70,9 @@ func (h *DashboardHandler) guardNameCollision(w http.ResponseWriter, namespace, 
 // refused line per entry instead of answering one 409: sharing this decision is
 // what keeps a batch from being refused by a rule the single save would not
 // apply, or the other way round.
+// A lookup error is returned, never folded into "no conflict": an unreadable
+// repo must refuse the write, or the guard silently stops guarding exactly when
+// the database is unhealthy.
 func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail string, conflict bool, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || namespace == nsCustomModel {
@@ -78,7 +80,11 @@ func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail st
 	}
 
 	if namespace != nsCombo {
-		if combo, err := h.Repo.GetComboByName(name); err == nil && combo != nil {
+		combo, err := h.Repo.GetComboByName(name)
+		if err != nil {
+			return "", "", false, fmt.Errorf("check combo name %q: %w", name, err)
+		}
+		if combo != nil {
 			return "COMBO_NAME_CONFLICT",
 				"a combo named \"" + name + "\" already answers to this name, and a bare request for \"" + name +
 					"\" is the combo, so the " + namespaceLabel(namespace) + " would never be reached; rename one of them",
@@ -87,9 +93,9 @@ func (h *DashboardHandler) nameConflict(namespace, name string) (code, detail st
 	}
 
 	if namespace != nsModelAlias {
-		target, lookupErr := h.Repo.GetModelAlias(name)
-		if lookupErr != nil {
-			return "", "", false, lookupErr
+		target, err := h.Repo.GetModelAlias(name)
+		if err != nil {
+			return "", "", false, fmt.Errorf("check model alias %q: %w", name, err)
 		}
 		if target != "" {
 			return "MODEL_ALIAS_CONFLICT",
