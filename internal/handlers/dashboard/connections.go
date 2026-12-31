@@ -998,6 +998,10 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 	}
 
 	dataStr := existing.Data
+	// dataOpaque marks a submitted `data` payload that is not a JSON object.
+	// Like create, the update stores such a legacy payload verbatim, so the
+	// dataMap re-encode below must not overwrite it.
+	dataOpaque := false
 	if hasData || hasPSD || hasAssignedModel || hasProxyPool || hasAPIKey || hasScheduleWeight {
 		dataMap := make(map[string]any)
 		if existing.Data != "" {
@@ -1020,6 +1024,7 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 					}
 				} else {
 					dataStr = d
+					dataOpaque = true
 				}
 			case map[string]any:
 				for k, v := range d {
@@ -1092,8 +1097,10 @@ func (h *DashboardHandler) HandleUpdateConnection(w http.ResponseWriter, r *http
 			}
 		}
 
-		if b, err := json.Marshal(dataMap); err == nil {
-			dataStr = string(b)
+		if !dataOpaque {
+			if b, err := json.Marshal(dataMap); err == nil {
+				dataStr = string(b)
+			}
 		}
 	}
 
