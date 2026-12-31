@@ -302,6 +302,11 @@ func TestTeamUsageAttributionFollowsTheKey(t *testing.T) {
 	createTeamRow(t, repo, "alpha", "Alpha", 0, "")
 	createTeamRow(t, repo, "beta", "Beta", 0, "")
 
+	if _, err := repo.RawDB().Exec(
+		`INSERT INTO apiKeys (id, key, createdAt) VALUES ('key-1', 'sk-key-1', '2026-11-01T00:00:00Z')`,
+	); err != nil {
+		t.Fatalf("seed api key: %v", err)
+	}
 	if err := repo.SetApiKeyBillingTeam("key-1", "alpha"); err != nil {
 		t.Fatalf("assign alpha: %v", err)
 	}
