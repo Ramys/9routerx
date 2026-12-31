@@ -873,8 +873,15 @@ func htmlToText(s string) string {
 		// prefix match on the open paired with an exact match on the close
 		// would leave skip stuck above zero for the rest of the document.
 		name := tag
-		if j := strings.IndexAny(name, " 	\r\n"); j >= 0 {
+		closing := strings.HasPrefix(name, "/")
+		if closing {
+			name = name[1:]
+		}
+		if j := strings.IndexAny(name, " 	\r\n\f/"); j >= 0 {
 			name = name[:j]
+		}
+		if closing {
+			name = "/" + name
 		}
 		switch name {
 		case "script", "style", "head":

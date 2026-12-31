@@ -962,6 +962,27 @@ func TestJailbreakImportTextKeepsContentAfterHeader(t *testing.T) {
 	}
 }
 
+// HTML also ends a tag name at a form feed or a slash. Missing either boundary
+// made "<script\fsrc=x>" and "<script/>" open no skipped region, so script text
+// leaked into the imported prompt.
+func TestJailbreakImportTextTagNameBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"form feed", "<script\fsrc=x>hidden</script><p>keep</p>"},
+		{"self closing slash", "<script/>hidden</script><p>keep</p>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := jailbreakImportText([]byte(tt.body), "text/html")
+			if strings.Contains(got, "hidden") || !strings.Contains(got, "keep") {
+				t.Fatalf("text %q should drop %q and keep %q", got, "hidden", "keep")
+			}
+		})
+	}
+}
+
 // A URL with no file name still names its preset, from the host.
 func TestJailbreakURLName(t *testing.T) {
 	tests := []struct {
