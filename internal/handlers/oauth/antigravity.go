@@ -225,10 +225,12 @@ func (h *OAuthHandler) HandleAntigravityExchange(w http.ResponseWriter, r *http.
 		infoURL := googleOAuthUserInfoURL + "?access_token=" + url.QueryEscape(tokenData.AccessToken)
 		if info, err := fetchOAuthUserInfo(r.Context(), infoURL, tokenData.AccessToken, nil); err == nil {
 			if v, ok := info["email"].(string); ok {
-				email = strings.ToLower(strings.TrimSpace(v))
+				email = v
 			}
 		}
 	}
+	// Both identity sources must derive the same connection id for one account.
+	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "could not identify antigravity account from token response")
 		return
