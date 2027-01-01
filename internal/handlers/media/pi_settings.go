@@ -81,9 +81,10 @@ func piInstalled() bool {
 	return err == nil
 }
 
-// readPiConfig parses models.json whole. An unreadable or unparsable file
-// reads as "no config", which is how upstream readConfig behaves.
-func readPiConfig() map[string]any {
+// readPiConfig parses models.json whole. A missing file reads as "no config";
+// a present file that cannot be read or parsed is an error, so a caller never
+// writes over a config it failed to understand.
+func readPiConfig() (map[string]any, error) {
 	agent, root := piModelsPaths()
 	for _, path := range []string{agent, root} {
 		if path == "" {
@@ -91,14 +92,21 @@ func readPiConfig() map[string]any {
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			continue
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		var config map[string]any
-		if json.Unmarshal(raw, &config) == nil && config != nil {
-			return config
+		if err := json.Unmarshal(raw, &config); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
+		if config == nil {
+			return nil, fmt.Errorf("parse %s: not a JSON object", path)
+		}
+		return config, nil
 	}
-	return nil
+	return nil, nil
 }
 
 // piGatewayPortRE matches the previous default gateway port (888) after a
@@ -143,7 +151,11 @@ func (h *PiHandler) HandleGet(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	config := readPiConfig()
+	config, err := readPiConfig()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to read pi settings")
+		return
+	}
 	handlerutil.WriteJSON(w, http.StatusOK, map[string]any{
 		"installed":  true,
 		"config":     redactPiSecrets(config),
@@ -229,7 +241,13 @@ func (h *PiHandler) HandlePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing := readPiConfig()
+	existing, err := readPiConfig()
+	if err != nil {
+		// The file is there but cannot be understood: rewriting it would
+		// discard whatever the user or pi put in it.
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "Failed to update pi settings")
+		return
+	}
 	if existing == nil {
 		existing = map[string]any{}
 	}
