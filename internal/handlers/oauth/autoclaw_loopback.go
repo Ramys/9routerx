@@ -38,6 +38,9 @@ type autoclawLoopbackServer struct {
 	waiters  int
 	port     int
 	idleFor  time.Duration
+	// gen tags every idle timer so a callback that fired before a newer login
+	// re-armed it cannot stop the listener that login installed.
+	gen uint64
 }
 
 func newAutoclawLoopbackServer(port int, idleFor time.Duration) *autoclawLoopbackServer {
@@ -94,11 +97,16 @@ func (s *autoclawLoopbackServer) release() {
 	shutdownLoopback(srv, idle)
 }
 
-// stop closes the listener regardless of outstanding waiters. It is the idle
-// backstop: a login whose callback never arrives cannot hold the port or a
-// waiter forever.
-func (s *autoclawLoopbackServer) stop() {
+// expireIdle is the idle backstop: a login whose callback never arrives
+// cannot hold the port or a waiter forever. It only acts when the generation
+// it was armed with is still current, so a stale callback that fired before a
+// newer login re-armed the timer leaves that login's listener alone.
+func (s *autoclawLoopbackServer) expireIdle(gen uint64) {
 	s.mu.Lock()
+	if gen != s.gen {
+		s.mu.Unlock()
+		return
+	}
 	srv, idle := s.takeLocked()
 	s.mu.Unlock()
 	shutdownLoopback(srv, idle)
@@ -108,6 +116,7 @@ func (s *autoclawLoopbackServer) stop() {
 // that still need shutting down. The caller must hold s.mu and must not
 // perform I/O while holding it.
 func (s *autoclawLoopbackServer) takeLocked() (*http.Server, *time.Timer) {
+	s.gen++ // invalidate an idle callback already past its timer's Stop
 	srv, idle := s.srv, s.idle
 	s.srv, s.listener, s.idle = nil, nil, nil
 	s.waiters = 0
@@ -120,7 +129,9 @@ func (s *autoclawLoopbackServer) armIdleLocked() {
 	if s.idle != nil {
 		s.idle.Stop()
 	}
-	s.idle = time.AfterFunc(s.idleFor, s.stop)
+	s.gen++
+	gen := s.gen
+	s.idle = time.AfterFunc(s.idleFor, func() { s.expireIdle(gen) })
 }
 
 func (s *autoclawLoopbackServer) addrLocked() string {
