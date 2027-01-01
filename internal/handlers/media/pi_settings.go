@@ -424,19 +424,36 @@ func strAny(v any) string {
 }
 
 // writePiConfig marshals with the two-space indent pi's own tooling writes.
-// GS-04: models.json carries a plaintext apiKey, so it is written 0600 and an
-// existing file is tightened too (os.WriteFile does not change the mode of a
-// file that already exists).
+// GS-04: models.json carries a plaintext apiKey, so it is written 0600. The
+// write goes to a 0600 temp file in the same directory and is renamed over the
+// target: a crash or short write leaves the previous config intact instead of
+// truncating it, and the rename also tightens an existing loose file (which
+// os.WriteFile would not).
 func writePiConfig(path string, config map[string]any) error {
 	out, err := json.Marshal(config, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("marshal pi models.json: %w", err)
 	}
-	if err := os.WriteFile(path, out, 0o600); err != nil {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".models-*.json")
+	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		return fmt.Errorf("chmod %s: %w", path, err)
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(out); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
 }
