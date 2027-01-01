@@ -3,3 +3,4 @@
 
 ## Verification
 - Claims verified against `internal/db/settings.go` (default), `internal/middleware/watermark.go` (default text) and `web/src/components/ProfileSettingsView.svelte` (UI labels). Documentation only.
+
