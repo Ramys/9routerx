@@ -133,3 +133,35 @@ func TestAutoclawLoopbackUnansweredCallbackReleasesPort(t *testing.T) {
 		t.Error("a login started after the idle window did not rebind the port")
 	}
 }
+
+// A timer that fired just before a new login re-armed it must not stop the
+// listener that login installed: the callback carries its generation and a
+// stale one is a no-op.
+func TestAutoclawLoopbackStaleIdleTimerSparesNewLogin(t *testing.T) {
+	s := newTestLoopbackServer(time.Minute)
+	if err := s.start(); err != nil {
+		t.Fatalf("start first login: %v", err)
+	}
+	s.mu.Lock()
+	stale := s.gen
+	s.mu.Unlock()
+
+	if err := s.start(); err != nil {
+		t.Fatalf("start second login: %v", err)
+	}
+
+	// The first timer's callback runs late, after the second login re-armed.
+	s.expireIdle(stale)
+
+	addr := loopbackAddr(t, s)
+	if addr == "" {
+		t.Fatal("stale idle timer stopped the listener a new login installed")
+	}
+	if code := loopbackCallback(t, addr, "login-after-stale-timer"); code != http.StatusOK {
+		t.Fatalf("callback after stale timer status = %d, want 200", code)
+	}
+
+	s.release()
+	s.release()
+	waitListenerDown(t, s)
+}
