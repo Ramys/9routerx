@@ -207,6 +207,37 @@ func TestMediaInputCap_CountsBareBase64ImageFields(t *testing.T) {
 	}
 }
 
+// TestMediaInputCap_ChargesSiblingKeysToTheirOwnMember is red before the fix:
+// member[depth] was only ever grown, never refreshed, so a container reopening
+// at a depth an earlier sibling had used inherited that sibling's name. Base64
+// under the second key was charged to the first: {"images":[…],"notes":[…]} counted
+// the notes payload as an image, and the reverse order made images measure as
+// notes and vanish.
+func TestMediaInputCap_ChargesSiblingKeysToTheirOwnMember(t *testing.T) {
+	payload := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("a"), 8<<10))
+	if len(payload) < 1024 {
+		t.Fatalf("fixture too small to be treated as base64: %d bytes", len(payload))
+	}
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"images first", `{"images":["` + payload + `"],"notes":["` + payload + `"]}`},
+		{"notes first", `{"notes":["` + payload + `"],"images":["` + payload + `"]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			use, err := measureMediaInput("application/json", []byte(tc.body))
+			if err != nil {
+				t.Fatalf("measure: %v", err)
+			}
+			if use.Items != 1 {
+				t.Errorf("measured %d item(s), want 1: only the payload under \"images\" is media", use.Items)
+			}
+		})
+	}
+}
+
 // TestMediaInputCap_IgnoresProseInImageField guards the other direction: the
 // base64 sniff must not treat an ordinary sentence in a media-named field as
 // media, or every request mentioning an image would count as one.
