@@ -152,6 +152,11 @@ func zcodePollContext(ctx context.Context, provider, flowID string, session map[
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// A gateway error page can still carry a JSON data payload; never let
+		// it be read as a poll verdict (pending/ready).
+		return t, fmt.Errorf("poll response HTTP %d: %s", resp.StatusCode, firstN(string(raw), 200))
+	}
 
 	var out struct {
 		Data *struct {
