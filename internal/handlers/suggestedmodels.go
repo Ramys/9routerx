@@ -399,7 +399,7 @@ func HandleSuggestedModels(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if !allowLocal {
-				return handlerutil.AssertPublicURL(target)
+				return handlerutil.AssertPublicURLContext(req.Context(), target)
 			}
 			return nil
 		},
