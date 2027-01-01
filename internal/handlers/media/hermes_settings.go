@@ -479,8 +479,8 @@ func writeFileAtomic(path string, data []byte) error {
 		if tmp == "" {
 			return
 		}
-		f.Close()
-		os.Remove(tmp)
+		_ = f.Close()
+		_ = os.Remove(tmp)
 	}()
 	if err := writeTempData(f, data); err != nil {
 		return err
