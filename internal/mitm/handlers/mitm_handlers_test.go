@@ -180,33 +180,31 @@ func pipeJSONTestServer(t *testing.T, payload string) {
 	t.Cleanup(func() { proxyBase = oldBase })
 }
 
-func TestPipeJSON_NormalBodyPassesThrough(t *testing.T) {
-	expected := `{"choices":[{"message":{"content":"ok"}}]}`
-	pipeJSONTestServer(t, expected)
-	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
-	w := httptest.NewRecorder()
-	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
-	if w.Code != http.StatusOK || w.Body.String() != expected {
-		t.Fatalf("expected 200 %q, got %d %q", expected, w.Code, w.Body.String())
+func TestPipeJSON_BodyCap(t *testing.T) {
+	normal := `{"choices":[{"message":{"content":"ok"}}]}`
+	exactCap := strings.Repeat("y", constants.MaxUpstreamBodyBytes)
+	tests := []struct {
+		name        string
+		payload     string
+		wantStatus  int
+		wantPayload string
+	}{
+		{name: "normal body passes through", payload: normal, wantStatus: http.StatusOK, wantPayload: normal},
+		{name: "exact cap passes byte for byte", payload: exactCap, wantStatus: http.StatusOK, wantPayload: exactCap},
+		{name: "body over cap rejected", payload: strings.Repeat("x", constants.MaxUpstreamBodyBytes+1), wantStatus: http.StatusBadGateway},
 	}
-}
-
-func TestPipeJSON_BodyOverCapRejected(t *testing.T) {
-	pipeJSONTestServer(t, strings.Repeat("x", constants.MaxUpstreamBodyBytes+1))
-	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
-	w := httptest.NewRecorder()
-	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
-	if w.Code != http.StatusBadGateway {
-		t.Fatalf("expected 502 for oversized upstream body, got %d", w.Code)
-	}
-}
-
-func TestPipeJSON_ExactCapPasses(t *testing.T) {
-	pipeJSONTestServer(t, strings.Repeat("y", constants.MaxUpstreamBodyBytes))
-	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
-	w := httptest.NewRecorder()
-	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200 for body exactly at cap, got %d", w.Code)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pipeJSONTestServer(t, tt.payload)
+			body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
+			w := httptest.NewRecorder()
+			HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
+			if w.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", w.Code, tt.wantStatus)
+			}
+			if tt.wantPayload != "" && w.Body.String() != tt.wantPayload {
+				t.Fatalf("body mismatch: got %d bytes, want %d bytes byte for byte", w.Body.Len(), len(tt.wantPayload))
+			}
+		})
 	}
 }
