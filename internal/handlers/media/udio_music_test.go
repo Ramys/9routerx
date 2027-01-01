@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yanstd888/9routerx/internal/handlers/chat"
 	"github.com/yanstd888/9routerx/internal/proxy"
@@ -86,5 +87,49 @@ func TestUdioCookieAndBlockedURL(t *testing.T) {
 	_, err := udioGuardURL(context.Background(), "http://169.254.169.254/latest/meta-data")
 	if err == nil || !strings.Contains(err.Error(), "blocked") {
 		t.Fatalf("metadata endpoint error = %v", err)
+	}
+}
+
+// TestUdioHandlerHonorsDeadline stalls one upstream call and checks the
+// handler still returns once udioDeadline expires: the deadline must bound
+// the generate POST and the poll GET, not just the poll loop condition.
+func TestUdioHandlerHonorsDeadline(t *testing.T) {
+	oldDeadline := udioDeadline
+	udioDeadline = 100 * time.Millisecond
+	t.Cleanup(func() { udioDeadline = oldDeadline })
+
+	stall := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+			_, _ = w.Write([]byte(`{"track_ids":["a"]}`))
+		}
+	}
+	for _, stallOn := range []string{"/api/generate-proxy", "/api/songs"} {
+		t.Run(stallOn, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case stallOn:
+					stall(w, r)
+				case "/api/generate-proxy":
+					_, _ = w.Write([]byte(`{"track_ids":["a"]}`))
+				default:
+					t.Errorf("unexpected path %q", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			h := &MediaHandler{ChatH: &chat.ChatHandler{Client: server.Client()}}
+			req := httptest.NewRequest(http.MethodPost, "/v1/music/generations", strings.NewReader(`{}`))
+			rec := httptest.NewRecorder()
+			start := time.Now()
+			h.handleUdioMusic(rec, req, MusicGenerationRequest{Prompt: "test"}, "session=abc", server.URL+"/api/generate-proxy", nil)
+			if elapsed := time.Since(start); elapsed > time.Second {
+				t.Fatalf("handler took %v, want it bounded by udioDeadline", elapsed)
+			}
+			if rec.Code == http.StatusOK {
+				t.Fatalf("status = %d, want an error once the deadline expires", rec.Code)
+			}
+		})
 	}
 }

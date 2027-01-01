@@ -25,13 +25,15 @@ const (
 	udioDefaultBaseURL = "https://www.udio.com/api/generate-proxy"
 	udioStatusPath     = "/api/songs"
 	udioPollInterval   = 5 * time.Second
-	udioDeadline       = 300 * time.Second
 	udioMaxAudioBytes  = 50 << 20
 	udioMaxRedirects   = 3
 	udioRequestTimeout = 60 * time.Second
 )
 
 var (
+	// udioDeadline is injectable in tests, same as the other media poll lanes.
+	udioDeadline = 300 * time.Second
+
 	errUdioDownload = errors.New("failed to download Udio audio")
 	errUdioBlocked  = errors.New("udio endpoint blocked by SSRF guard")
 	errUdioTooLarge = errors.New("udio audio exceeds download limit")
@@ -134,7 +136,8 @@ func (h *MediaHandler) handleUdioMusic(w http.ResponseWriter, r *http.Request, r
 		handlerutil.WriteJSONError(w, http.StatusUnauthorized, "Udio session cookie is required")
 		return
 	}
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), udioDeadline)
+	defer cancel()
 	generateURL := udioGenerateURL(base)
 	guarded, err := udioGuardURL(ctx, generateURL)
 	if err != nil {
@@ -178,9 +181,8 @@ func (h *MediaHandler) handleUdioMusic(w http.ResponseWriter, r *http.Request, r
 		return
 	}
 
-	deadline := time.Now().Add(udioDeadline)
 	var audio []byte
-	for time.Now().Before(deadline) {
+	for {
 		songs, err := udioFetchSongs(ctx, client, cookie, udioStatusURL(base, generated.TrackIDs))
 		if err == nil {
 			for _, song := range songs {
