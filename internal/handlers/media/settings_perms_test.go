@@ -52,6 +52,37 @@ func TestWritePiConfigReplacesAtomically(t *testing.T) {
 	}
 }
 
+// A models.json symlink is a pointer to a managed config: the write must update
+// the referent and keep the link, not replace it with a regular file.
+func TestWritePiConfigKeepsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "managed.json")
+	link := filepath.Join(dir, "models.json")
+	if err := os.WriteFile(target, []byte(`{"old":true}`), 0o600); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unsupported: %v", err)
+	}
+	if err := writePiConfig(link, map[string]any{"providers": map[string]any{}}); err != nil {
+		t.Fatalf("writePiConfig: %v", err)
+	}
+	fi, err := os.Lstat(link)
+	if err != nil {
+		t.Fatalf("lstat: %v", err)
+	}
+	if fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("models.json symlink was replaced by a regular file")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read target: %v", err)
+	}
+	if strings.Contains(string(got), "old") || !strings.Contains(string(got), "providers") {
+		t.Fatalf("referent not updated: %s", got)
+	}
+}
+
 // A failure after the temp file is written (rename over a non-empty directory)
 // leaves the previous target untouched and cleans the temp file up.
 func TestWritePiConfigFailureKeepsTarget(t *testing.T) {

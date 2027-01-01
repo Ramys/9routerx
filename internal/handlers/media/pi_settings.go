@@ -416,22 +416,25 @@ func writePiConfig(path string, config map[string]any) error {
 	if err != nil {
 		return fmt.Errorf("marshal pi models.json: %w", err)
 	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".models-*.json")
 	if err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	tmpPath := tmp.Name()
 	if _, err := tmp.Write(out); err != nil {
-		tmp.Close()
-		os.Remove(tmpPath)
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if err := tmp.Close(); err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if err := os.Rename(tmpPath, path); err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
