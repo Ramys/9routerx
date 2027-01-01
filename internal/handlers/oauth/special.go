@@ -305,9 +305,9 @@ var (
 // GET /api/oauth/kimchi/authorize
 func (h *OAuthHandler) HandleKimchiAuthorize(w http.ResponseWriter, r *http.Request) {
 	redirectURI := callbackRedirectURI(r)
-	state := r.URL.Query().Get("state")
+	state := queryOrRandomState(w, r)
 	if state == "" {
-		state = randomString(32)
+		return
 	}
 	p := url.Values{"callback": {redirectURI}, "state": {state}}
 	authURL := kimchiAppBase + "/cli-auth?" + p.Encode()
