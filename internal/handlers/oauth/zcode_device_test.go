@@ -56,6 +56,30 @@ func TestZcodePollRejectsNon2xxBody(t *testing.T) {
 	}
 }
 
+// A non-2xx poll error must not be reclassified as pending by the shared
+// devicePoll message matching even when the error body mentions "pending".
+func TestDevicePollZcodeRejectsNon2xxEvenWhenBodySaysPending(t *testing.T) {
+	orig := deviceClient.Transport
+	t.Cleanup(func() { deviceClient.Transport = orig })
+	t.Setenv("ZCODE_OAUTH_ORIGIN", "https://zcode.test")
+	deviceClient.Transport = deviceRoundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusBadGateway,
+			Header:     http.Header{},
+			Body:       io.NopCloser(strings.NewReader(`{"data":{"status":"ready","token":"jwt"},"message":"pending"}`)),
+		}, nil
+	})
+
+	_, status, errMsg := devicePoll(context.Background(), "zcode", "flow-1",
+		map[string]any{"pollToken": "poll-token"})
+	if status != "error" {
+		t.Fatalf("status = %q, want error", status)
+	}
+	if errMsg == "" {
+		t.Fatal("expected error message for non-2xx poll response")
+	}
+}
+
 // A re-login mints a new plan JWT and bumps token_version, which kills the
 // previously stored credential. Keying the connection on the token hash would
 // leave the old row active and rotation would keep dialling a dead token, so
