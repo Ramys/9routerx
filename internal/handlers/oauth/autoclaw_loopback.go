@@ -41,6 +41,10 @@ type autoclawLoopbackServer struct {
 	// gen tags every idle timer so a callback that fired before a newer login
 	// re-armed it cannot stop the listener that login installed.
 	gen uint64
+	// listenerGen tags the running listener. A waiter carries the generation
+	// it joined, so a release from a login whose listener is already gone
+	// cannot decrement a newer login's waiter count.
+	listenerGen uint64
 }
 
 func newAutoclawLoopbackServer(port int, idleFor time.Duration) *autoclawLoopbackServer {
@@ -53,20 +57,29 @@ var autoclawLoopback = newAutoclawLoopbackServer(autoclawLoopbackPort, autoclawL
 // listener is up yet. The mutex is held across the bind so two concurrent
 // authorize calls cannot both try to claim the port and one of them fail with
 // "address already in use" against a listener this process already owns.
-func (s *autoclawLoopbackServer) start() error {
+//
+// It returns the listener generation the waiter joined; release must be given
+// that same value so a waiter from a listener that has since been torn down is
+// ignored instead of closing the newer one.
+func (s *autoclawLoopbackServer) start() (uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.waiters++
 	if s.listener != nil {
 		s.armIdleLocked()
-		return nil
+		return s.listenerGen, nil
 	}
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", s.addrLocked())
 	if err != nil {
 		s.waiters--
-		return err
+		return 0, err
 	}
-	srv := &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second}
+	s.listenerGen++
+	gen := s.listenerGen
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.serveHTTP(w, r, gen)
+	})
 	s.listener = ln
 	s.srv = srv
 	s.armIdleLocked()
@@ -76,15 +89,19 @@ func (s *autoclawLoopbackServer) start() error {
 			log.Warn("oauth", "autoclaw loopback listener stopped", "err", serveErr.Error())
 		}
 	}()
-	return nil
+	return gen, nil
 }
 
-// release drops one waiter. The shared listener closes once the last waiter
-// leaves — after its callback lands, or once the authorize call giving up
-// releases it — so it never outlives the logins it serves and never dies
-// while one is still in flight.
-func (s *autoclawLoopbackServer) release() {
+// release drops one waiter from the listener generation it joined. A stale
+// release from a login whose listener was already torn down (idle backstop or
+// last waiter) is ignored: the listener it served is gone, and its waiter must
+// not count against the listener a newer login installed.
+func (s *autoclawLoopbackServer) release(gen uint64) {
 	s.mu.Lock()
+	if gen == 0 || gen != s.listenerGen {
+		s.mu.Unlock()
+		return
+	}
 	if s.waiters > 0 {
 		s.waiters--
 	}
@@ -152,10 +169,12 @@ func shutdownLoopback(srv *http.Server, idle *time.Timer) {
 	}
 }
 
-// ServeHTTP shows the provider's redirect values for the operator to paste
+// serveHTTP shows the provider's redirect values for the operator to paste
 // into the connect modal. The registered redirect URI is fixed to this
-// listener, so there is no dashboard relay to hand the code to.
-func (s *autoclawLoopbackServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// listener, so there is no dashboard relay to hand the code to. gen is the
+// listener generation that served the request, so the release it schedules
+// cannot touch a newer listener.
+func (s *autoclawLoopbackServer) serveHTTP(w http.ResponseWriter, r *http.Request, gen uint64) {
 	if r.URL.Path != autoclawLoopbackPath {
 		http.NotFound(w, r)
 		return
@@ -175,5 +194,5 @@ state: %s</textarea><p>You can close this window afterwards.</p></body></html>`,
 	}
 	// One callback answers one waiter, not the shared listener: a concurrent
 	// login must still be able to land its own redirect here.
-	go s.release()
+	go s.release(gen)
 }

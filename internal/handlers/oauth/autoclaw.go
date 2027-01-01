@@ -181,7 +181,8 @@ func (h *OAuthHandler) HandleAutoclawAuthorize(w http.ResponseWriter, r *http.Re
 	// chat.z.ai accepts only the redirect URI registered for the AutoClaw
 	// OAuth client. Bind it for the duration of the login and relay the code
 	// into the dashboard's callback poller.
-	if err := autoclawLoopback.start(); err != nil {
+	srv, err := autoclawLoopback.start()
+	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusConflict, "autoclaw oauth: local callback listener: "+err.Error())
 		return
 	}
@@ -199,14 +200,14 @@ func (h *OAuthHandler) HandleAutoclawAuthorize(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		// No authorize URL, so no redirect can land: give the waiter back now
 		// instead of holding the shared listener until the idle window ends.
-		autoclawLoopback.release()
+		autoclawLoopback.release(srv)
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	respPayload, _ := data["data"].(map[string]any)
 	authURL, _ := respPayload["oauth_url"].(string)
 	if authURL == "" {
-		autoclawLoopback.release()
+		autoclawLoopback.release(srv)
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "autoclaw oauth: missing oauth_url")
 		return
 	}
