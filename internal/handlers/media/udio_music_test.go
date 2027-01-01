@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,6 +44,38 @@ func TestUdioDownloadBounded(t *testing.T) {
 	}
 	if string(data) != "udio-bytes" {
 		t.Fatalf("audio = %q", data)
+	}
+}
+
+func TestUdioRedirectStaysGuarded(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/final", http.StatusFound)
+	})
+	mux.HandleFunc("/final", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("audio"))
+	})
+	mux.HandleFunc("/metadata", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://169.254.169.254/latest/meta-data", http.StatusFound)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx := proxy.WithAllowLoopback(context.Background())
+	get := func(path string) (*http.Response, error) {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+path, nil)
+		if err != nil {
+			t.Fatalf("request: %v", err)
+		}
+		return udioDo(server.Client(), request)
+	}
+	resp, err := get("/start")
+	if err != nil {
+		t.Fatalf("loopback redirect: %v", err)
+	}
+	_ = resp.Body.Close()
+	_, err = get("/metadata")
+	if err == nil || !errors.Is(err, errUdioBlocked) {
+		t.Fatalf("metadata redirect error = %v, want %v", err, errUdioBlocked)
 	}
 }
 

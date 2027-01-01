@@ -67,6 +67,24 @@ func udioGuardURL(ctx context.Context, raw string) (context.Context, error) {
 	return ctx, nil
 }
 
+// udioDo sends one request through a copy of client that re-runs udioGuardURL
+// on every redirect hop. The shared client follows redirects on its own, so
+// without this a 302 to a private or metadata address would bypass the guard
+// that judged only the first URL.
+func udioDo(client *http.Client, request *http.Request) (*http.Response, error) {
+	guarded := *client
+	guarded.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= udioMaxRedirects {
+			return errUdioDownload
+		}
+		if _, err := udioGuardURL(req.Context(), req.URL.String()); err != nil {
+			return err
+		}
+		return nil
+	}
+	return guarded.Do(request)
+}
+
 func udioCookie(connData *chat.ConnectionData) string {
 	if connData == nil {
 		return ""
@@ -143,7 +161,7 @@ func (h *MediaHandler) handleUdioMusic(w http.ResponseWriter, r *http.Request, r
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Cookie", cookie)
-	resp, err := client.Do(httpReq)
+	resp, err := udioDo(client, httpReq)
 	if err != nil {
 		handlerutil.WriteJSONError(w, http.StatusBadGateway, "Udio request failed")
 		return
@@ -214,7 +232,7 @@ func udioFetchSongs(ctx context.Context, client *http.Client, cookie, target str
 		return nil, err
 	}
 	request.Header.Set("Cookie", cookie)
-	response, err := client.Do(request)
+	response, err := udioDo(client, request)
 	if err != nil {
 		return nil, err
 	}
@@ -236,54 +254,35 @@ func udioFetchSongs(ctx context.Context, client *http.Client, cookie, target str
 func udioDownload(ctx context.Context, client *http.Client, raw string) ([]byte, error) {
 	requestCtx, cancel := context.WithTimeout(ctx, udioRequestTimeout)
 	defer cancel()
-	current := raw
-	for hop := 0; hop <= udioMaxRedirects; hop++ {
-		guarded, err := udioGuardURL(requestCtx, current)
-		if err != nil {
-			return nil, err
-		}
-		request, err := http.NewRequestWithContext(guarded, http.MethodGet, current, nil)
-		if err != nil {
-			return nil, err
-		}
-		response, err := client.Do(request)
-		if err != nil {
-			if errors.Is(err, context.DeadlineExceeded) {
-				return nil, errUdioTimeout
-			}
-			return nil, err
-		}
-		if response.StatusCode >= 300 && response.StatusCode < 400 {
-			location := response.Header.Get("Location")
-			_ = response.Body.Close()
-			if hop == udioMaxRedirects || location == "" {
-				return nil, errUdioDownload
-			}
-			base, err := url.Parse(current)
-			if err != nil {
-				return nil, errUdioDownload
-			}
-			next, err := base.Parse(location)
-			if err != nil {
-				return nil, errUdioDownload
-			}
-			current = next.String()
-			continue
-		}
-		buf, err := io.ReadAll(io.LimitReader(response.Body, udioMaxAudioBytes+1))
-		_ = response.Body.Close()
-		if err != nil {
-			return nil, err
-		}
-		if response.StatusCode != http.StatusOK {
-			return nil, errUdioDownload
-		}
-		if len(buf) > udioMaxAudioBytes {
-			return nil, errUdioTooLarge
-		}
-		return buf, nil
+	guarded, err := udioGuardURL(requestCtx, raw)
+	if err != nil {
+		return nil, err
 	}
-	return nil, errUdioDownload
+	request, err := http.NewRequestWithContext(guarded, http.MethodGet, raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	// Redirects are followed by the guarded client, so every hop is judged by
+	// udioGuardURL and capped at udioMaxRedirects.
+	response, err := udioDo(client, request)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, errUdioTimeout
+		}
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	buf, err := io.ReadAll(io.LimitReader(response.Body, udioMaxAudioBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, errUdioDownload
+	}
+	if len(buf) > udioMaxAudioBytes {
+		return nil, errUdioTooLarge
+	}
+	return buf, nil
 }
 
 func sanitizeUdioError(err error) string {
