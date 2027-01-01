@@ -243,9 +243,15 @@ func (h *HeadroomHandler) HandleHeadroomProxy(w http.ResponseWriter, r *http.Req
 	// x-9r-password were forwarded to a Headroom URL from settings, which a
 	// write token can point at any host. They are stripped for every target,
 	// loopback included.
+	// Accept-Encoding is stripped too: forwarded verbatim, the client's
+	// preference makes the transport skip its own gzip negotiation, so a
+	// compressed dashboard HTML reaches RewriteDashboardHTML as opaque bytes
+	// while the copied Content-Encoding tells the client to decode them.
+	// Without it the transport negotiates gzip itself and transparently
+	// decompresses the response.
 	for k, vv := range r.Header {
 		lk := strings.ToLower(k)
-		if hopByHopHeaders[lk] || lk == "host" || strings.HasPrefix(lk, "x-9r-") {
+		if hopByHopHeaders[lk] || lk == "host" || lk == "accept-encoding" || strings.HasPrefix(lk, "x-9r-") {
 			continue
 		}
 		for _, v := range vv {
