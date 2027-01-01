@@ -383,6 +383,20 @@ Yes: 9RouterX uses the same default port (`20128`) and the same SQLite schema (`
 9RouterX publishes `ghcr.io/yanstd888/9routerx:latest`. Mount a data volume, set `DATA_DIR=/data`, set `HOST=0.0.0.0` so the published port is reachable (the default bind is `127.0.0.1`), and set `INITIAL_PASSWORD` because a remote login with the default password is refused. The full command is in [Deployment](#deployment).
 </details>
 
+<details>
+<summary><strong>What is the footer watermark, and can I turn it off or change its text?</strong></summary>
+
+9RouterX appends a small footer watermark to answers on the API-key completion lanes (Chat Completions, Claude Messages and OpenAI Responses, streaming and non-streaming alike) so every answer carries the community signpost. Turns that only call tools or reason carry no answer text and are left untouched. It is **enabled by default** with this text:
+
+```
+Support & Join our community :
+9RouterX - https://yanstd888.github.io/9routerx/
+Telegram - https://t.me/aiclub_id
+```
+
+To turn it off or change the text, open **Dashboard → Settings → Response Watermark**: flip **Enable Response Watermark** off to stop injecting the footer, or edit **Footer text** to use your own string (clearing the text also disables the footer). Changes land on the next response. The **Strip provider footers** toggle follows the watermark switch unless you set it explicitly. Disabling the watermark does not change any other behavior; it only stops appending the footer block, which is rendered after a blank line and a `---` rule.
+</details>
+
 ## Contributing
 
 Issues and pull requests use templates, so pick the right one rather than opening a blank report:
