@@ -117,6 +117,11 @@ func TestWriteHermesConfig_ReadOnlyDirKeepsOldConfig(t *testing.T) {
 		t.Fatalf("chmod dir: %v", err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if probe, err := os.CreateTemp(dir, "probe-*"); err == nil {
+		_ = probe.Close()
+		_ = os.Remove(probe.Name())
+		t.Skip("directory permissions are not enforced for this user")
+	}
 
 	if err := writeHermesConfig(home, "new: true\n"); err == nil {
 		t.Fatal("writeHermesConfig into a read-only dir should fail")
