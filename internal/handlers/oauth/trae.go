@@ -104,7 +104,12 @@ func traeAllowedLoginOrigin(raw string) bool {
 func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Request) {
 	traceID := r.URL.Query().Get("state")
 	if traceID == "" {
-		traceID = randomUUID()
+		id, err := randomUUID()
+		if err != nil {
+			handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate login trace id")
+			return
+		}
+		traceID = id
 	}
 	redirectURI := callbackRedirectURI(r)
 	loginHost := ""
@@ -149,7 +154,11 @@ func (h *OAuthHandler) HandleTraeAuthorize(w http.ResponseWriter, r *http.Reques
 	if !strings.HasPrefix(host, "http") {
 		host = "https://" + strings.TrimLeft(host, "/")
 	}
-	machineID := randomUUID()
+	machineID, err := randomUUID()
+	if err != nil {
+		handlerutil.WriteJSONError(w, http.StatusInternalServerError, "failed to generate machine id")
+		return
+	}
 	p := url.Values{
 		"login_version": {"1"}, "auth_from": {"trae"}, "login_channel": {"native_ide"},
 		"plugin_version": {"local"}, "auth_type": {"local"}, "client_id": {traeClientID},
@@ -364,12 +373,12 @@ func trimTokenPrefix(s string) string {
 	return s
 }
 
-func randomUUID() string {
+func randomUUID() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return randomString(32)
+		return "", fmt.Errorf("generate UUID: %w", err)
 	}
 	b[6] = (b[6] & 0x0f) | 0x40
 	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }
