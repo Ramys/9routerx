@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/yanstd888/9routerx/internal/constants"
 )
 
 func TestHandleKiro_RemoveSystemPrompt(t *testing.T) {
@@ -163,5 +165,48 @@ func TestHandleAntigravity_CatalogPreserve(t *testing.T) {
 	}
 	if capturedUA != "antigravity/2.23.0" {
 		t.Errorf("generation should override User-Agent to 2.23.0, got %q", capturedUA)
+	}
+}
+
+func pipeJSONTestServer(t *testing.T, payload string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(payload))
+	}))
+	t.Cleanup(srv.Close)
+	oldBase := proxyBase
+	proxyBase = srv.URL
+	t.Cleanup(func() { proxyBase = oldBase })
+}
+
+func TestPipeJSON_NormalBodyPassesThrough(t *testing.T) {
+	expected := `{"choices":[{"message":{"content":"ok"}}]}`
+	pipeJSONTestServer(t, expected)
+	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
+	w := httptest.NewRecorder()
+	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
+	if w.Code != http.StatusOK || w.Body.String() != expected {
+		t.Fatalf("expected 200 %q, got %d %q", expected, w.Code, w.Body.String())
+	}
+}
+
+func TestPipeJSON_BodyOverCapRejected(t *testing.T) {
+	pipeJSONTestServer(t, strings.Repeat("x", constants.MaxUpstreamBodyBytes+1))
+	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
+	w := httptest.NewRecorder()
+	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 for oversized upstream body, got %d", w.Code)
+	}
+}
+
+func TestPipeJSON_ExactCapPasses(t *testing.T) {
+	pipeJSONTestServer(t, strings.Repeat("y", constants.MaxUpstreamBodyBytes))
+	body := []byte(`{"model":"test-model","messages":[{"role":"user","content":"hi"}]}`)
+	w := httptest.NewRecorder()
+	HandleKiro(w, httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(string(body))), body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for body exactly at cap, got %d", w.Code)
 	}
 }
